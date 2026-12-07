@@ -1,0 +1,175 @@
+import mongoose from 'mongoose';
+
+const invoiceItemSchema = new mongoose.Schema(
+  {
+    srNo: { type: Number, required: true },
+    currency: { type: String, required: true, uppercase: true },
+    si: { type: String, default: '' },
+    peAmount: { type: Number, required: true, min: 0 },
+    rate: { type: Number, required: true, min: 0 },
+    per: { type: Number, default: 1 },
+    taxableValue: { type: Number, required: true, min: 0 },
+    amount: { type: Number, required: true, min: 0 }
+  },
+  { _id: false }
+);
+
+const taxLineSchema = new mongoose.Schema(
+  {
+    taxId: { type: mongoose.Schema.Types.ObjectId, ref: 'TaxConfig' },
+    name: { type: String, required: true },
+    code: { type: String, required: true },
+    percentage: { type: Number, required: true },
+    amount: { type: Number, required: true }
+  },
+  { _id: false }
+);
+
+const invoiceSchema = new mongoose.Schema(
+  {
+    invoiceNumber: { type: String, unique: true, sparse: true, index: true },
+    financialYear: { type: String, required: true, index: true },
+    manualBillRef: { type: String, default: '' },
+    invoiceDate: { type: Date, default: Date.now, index: true },
+    status: {
+      type: String,
+      enum: ['draft', 'issued', 'cancelled'],
+      default: 'draft',
+      index: true
+    },
+    transactionType: { type: String, enum: ['Sale', 'Purchase'], default: 'Sale' },
+    customerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer', required: true, index: true },
+    customerSnapshot: {
+      fullName: String,
+      panNumber: String,
+      email: String,
+      mobile: String,
+      nationality: String,
+      residentialAddress: String,
+      residentialStatus: String,
+      passportNumber: String,
+      passportIssueDate: Date,
+      passportExpiryDate: Date,
+      passportPlaceOfIssue: String,
+      stateCode: String,
+      gstinUin: String
+    },
+    placeOfSupply: { type: String, default: '' },
+    descriptionOfService: { type: String, default: 'Foreign Exchange Services' },
+    countryToVisit: { type: String, default: '' },
+    purposeOfVisit: { type: String, default: '' },
+    paidByName: { type: String, default: '' },
+    paidByPan: { type: String, default: '' },
+    currencyCode: { type: String, required: true, uppercase: true },
+    foreignAmount: { type: Number, required: true, min: 0 },
+    exchangeRate: { type: Number, required: true, min: 0 },
+    exchangeRateDate: { type: Date, default: Date.now },
+    baseAmount: { type: Number, required: true, min: 0 },
+    items: [invoiceItemSchema],
+    taxes: [taxLineSchema],
+    totalTaxes: { type: Number, default: 0 },
+    totalOtherCharges: { type: Number, default: 0 },
+    roundOff: { type: Number, default: 0 },
+    totalInvoiceValue: { type: Number, required: true, min: 0 },
+    totalInvoiceValueInWords: { type: String, default: '' },
+    electronicReference: {
+      receiptDate: { type: String, default: '' },
+      receiptNo: { type: String, default: '' },
+      bank: { type: String, default: '' },
+      rp: { type: String, default: '' },
+      cb: { type: String, default: '' },
+      code: { type: String, default: '' },
+      amount: { type: Number, default: 0 },
+      chqNo: { type: String, default: '' },
+      chqDt: { type: String, default: '' },
+      drawnOn: { type: String, default: '' }
+    },
+    tcsAnnexure: {
+      id: { type: String, default: '' },
+      transType: { type: String, default: '' },
+      billDate: { type: String, default: '' },
+      partyCode: { type: String, default: '' },
+      panNumber: { type: String, default: '' },
+      branchCode: { type: String, default: '' },
+      billNumber: { type: String, default: '' },
+      billAmount: { type: Number, default: 0 },
+      tcsCollected: { type: Number, default: 0 }
+    },
+    formA2: {
+      durationDays: { type: String, default: '' },
+      airlineTicketNo: { type: String, default: '' },
+      dateOfTravel: { type: String, default: '' },
+      remitterName: { type: String, default: '' },
+      relationship: { type: String, default: '' },
+      fundTransferred: { type: String, default: '' },
+      beneficiaryName: { type: String, default: '' },
+      beneficiaryAddress: { type: String, default: '' },
+      bankName: { type: String, default: '' },
+      bankAddress: { type: String, default: '' },
+      accountIbanNo: { type: String, default: '' },
+      swiftOrSort: { type: String, default: '' },
+      transitCode: { type: String, default: '' },
+      bsbCode: { type: String, default: '' },
+      underLrs: { type: String, enum: ['Yes', 'No'], default: 'Yes' },
+      purposeCode: { type: String, default: 'S0306' },
+      purposeDescription: { type: String, default: 'Other travel' },
+      declarationDate: { type: String, default: '' }
+    },
+    annexure: {
+      currencyNotes: { type: String, default: '' },
+      travelCard: { type: String, default: '' },
+      purposeCheckboxes: {
+        leisureTravel: { type: Boolean, default: false },
+        higherStudies: { type: Boolean, default: false },
+        employment: { type: Boolean, default: false },
+        emigration: { type: Boolean, default: false },
+        medicalTreatment: { type: Boolean, default: false },
+        filmShooting: { type: Boolean, default: false },
+        crewWages: { type: Boolean, default: false },
+        others: { type: Boolean, default: false },
+        othersSpecify: { type: String, default: '' }
+      },
+      hospitalNameAddress: { type: String, default: '' }
+    },
+    femaDeclaration: {
+      lrsRemittances: [
+        {
+          siNo: String,
+          date: String,
+          amount: String,
+          adBranchDetails: String
+        }
+      ],
+      foreignPassportHolderName: { type: String, default: '' },
+      foreignPassportCountry: { type: String, default: '' },
+      foreignPassportNo: { type: String, default: '' },
+      paymentDetails: {
+        cash: { type: String, default: '' },
+        remitterPan: { type: String, default: '' },
+        chequeDdNo: { type: String, default: '' },
+        bankNameBranch: { type: String, default: '' },
+        dated: { type: String, default: '' },
+        drawnOn: { type: String, default: '' },
+        cardNo: { type: String, default: '' },
+        cardHolderName: { type: String, default: '' },
+        bankTransferFrom: { type: String, default: '' }
+      },
+      declarationDate: { type: String, default: '' },
+      ffmcOfficialNameDesignation: { type: String, default: '' },
+      ffmcDate: { type: String, default: '' },
+      ffmcPlace: { type: String, default: '' }
+    },
+    signatures: {
+      customerSignature: { type: String, default: '' },
+      authorisedSignatory: { type: String, default: '' },
+      ffmcOfficialSignature: { type: String, default: '' }
+    },
+    pdfDocumentId: { type: mongoose.Schema.Types.ObjectId, ref: 'PdfDocument' },
+    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    issuedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    issuedAt: { type: Date }
+  },
+  { timestamps: true }
+);
+
+export default mongoose.model('Invoice', invoiceSchema);

@@ -1,0 +1,169 @@
+import TaxConfig from '../models/TaxConfig.js';
+import CurrencyConfig from '../models/CurrencyConfig.js';
+import CompanySettings from '../models/CompanySettings.js';
+import User from '../models/User.js';
+import Payment from '../models/Payment.js';
+import AuditLog from '../models/AuditLog.js';
+import { AppError } from '../utils/AppError.js';
+import { logAudit } from '../services/auditService.js';
+
+// --- Taxes ---
+export const listTaxes = async (req, res, next) => {
+  try {
+    const taxes = await TaxConfig.find().sort({ createdAt: -1 });
+    res.json({ success: true, items: taxes });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const upsertTax = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    let tax;
+    if (id) {
+      tax = await TaxConfig.findByIdAndUpdate(id, req.body, { new: true, runValidators: true });
+      if (!tax) return next(new AppError('Tax config not found', 404));
+    } else {
+      tax = await TaxConfig.create(req.body);
+    }
+    await logAudit({ user: req.user, action: id ? 'UPDATE_TAX' : 'CREATE_TAX', resourceType: 'TaxConfig', resourceId: tax._id, req });
+    res.json({ success: true, tax });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// --- Currencies ---
+export const listCurrencies = async (req, res, next) => {
+  try {
+    const currencies = await CurrencyConfig.find().sort({ code: 1 });
+    res.json({ success: true, items: currencies });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const upsertCurrency = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    let currency;
+    if (id) {
+      currency = await CurrencyConfig.findByIdAndUpdate(
+        id,
+        { ...req.body, rateDate: new Date() },
+        { new: true, runValidators: true }
+      );
+      if (!currency) return next(new AppError('Currency not found', 404));
+    } else {
+      currency = await CurrencyConfig.create({ ...req.body, rateDate: new Date() });
+    }
+    await logAudit({ user: req.user, action: id ? 'UPDATE_CURRENCY' : 'CREATE_CURRENCY', resourceType: 'CurrencyConfig', resourceId: currency._id, req });
+    res.json({ success: true, currency });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// --- Company Settings ---
+export const getCompanySettings = async (req, res, next) => {
+  try {
+    let settings = await CompanySettings.findOne();
+    if (!settings) {
+      settings = await CompanySettings.create({});
+    }
+    res.json({ success: true, settings });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updateCompanySettings = async (req, res, next) => {
+  try {
+    let settings = await CompanySettings.findOne();
+    if (!settings) {
+      settings = await CompanySettings.create(req.body);
+    } else {
+      Object.assign(settings, req.body);
+      await settings.save();
+    }
+    await logAudit({ user: req.user, action: 'UPDATE_COMPANY_SETTINGS', resourceType: 'CompanySettings', resourceId: settings._id, req });
+    res.json({ success: true, settings });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// --- Staff Management ---
+export const listStaff = async (req, res, next) => {
+  try {
+    const users = await User.find().sort({ createdAt: -1 });
+    res.json({ success: true, items: users });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const createStaff = async (req, res, next) => {
+  try {
+    const user = await User.create(req.body);
+    await logAudit({ user: req.user, action: 'CREATE_STAFF', resourceType: 'User', resourceId: user._id, details: { email: user.email, role: user.role }, req });
+    res.status(201).json({
+      success: true,
+      user: { id: user._id, name: user.name, email: user.email, role: user.role, branchCode: user.branchCode, isActive: user.isActive }
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updateStaffStatus = async (req, res, next) => {
+  try {
+    const user = await User.findByIdAndUpdate(req.params.id, { isActive: req.body.isActive, role: req.body.role }, { new: true });
+    if (!user) return next(new AppError('User not found', 404));
+    await logAudit({ user: req.user, action: 'UPDATE_STAFF', resourceType: 'User', resourceId: user._id, req });
+    res.json({ success: true, user });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// --- Payments ---
+export const listPayments = async (req, res, next) => {
+  try {
+    const items = await Payment.find()
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .populate('invoiceId', 'invoiceNumber totalInvoiceValue')
+      .populate('customerId', 'fullName panNumber')
+      .populate('recordedBy', 'name');
+    res.json({ success: true, items });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const createPayment = async (req, res, next) => {
+  try {
+    const payment = await Payment.create({ ...req.body, recordedBy: req.user._id });
+    await logAudit({ user: req.user, action: 'RECORD_PAYMENT', resourceType: 'Payment', resourceId: payment._id, details: { amount: payment.amount }, req });
+    res.status(201).json({ success: true, payment });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// --- Audit Logs ---
+export const listAuditLogs = async (req, res, next) => {
+  try {
+    const { page = 1, limit = 50 } = req.query;
+    const skip = (Number(page) - 1) * Number(limit);
+    const [items, total] = await Promise.all([
+      AuditLog.find().sort({ createdAt: -1 }).skip(skip).limit(Number(limit)),
+      AuditLog.countDocuments()
+    ]);
+    res.json({ success: true, items, total, page: Number(page), pages: Math.ceil(total / Number(limit)) });
+  } catch (err) {
+    next(err);
+  }
+};

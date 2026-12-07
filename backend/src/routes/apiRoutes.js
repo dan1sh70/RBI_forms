@@ -1,0 +1,90 @@
+import { Router } from 'express';
+import { protect, authorize } from '../middleware/auth.js';
+import { lookupByPan, listCustomers, getCustomer, createCustomer, updateCustomer } from '../controllers/customerController.js';
+import {
+  createInvoice,
+  updateDraftInvoice,
+  issueInvoice,
+  listInvoices,
+  getInvoice,
+  getDashboardStats
+} from '../controllers/invoiceController.js';
+import {
+  listTaxes,
+  upsertTax,
+  listCurrencies,
+  upsertCurrency,
+  getCompanySettings,
+  updateCompanySettings,
+  listStaff,
+  createStaff,
+  updateStaffStatus,
+  listPayments,
+  createPayment,
+  listAuditLogs
+} from '../controllers/configController.js';
+import {
+  listFormTemplates,
+  createFormTemplate,
+  updateFormTemplate,
+  listFormSubmissions,
+  createFormSubmission
+} from '../controllers/formController.js';
+import { generateForInvoice, listPdfDocuments, streamPdfDocument } from '../controllers/pdfController.js';
+
+const router = Router();
+
+router.use(protect);
+
+// Dashboard
+router.get('/dashboard/stats', getDashboardStats);
+
+// Customers & PAN lookup
+router.get('/customers/pan/:pan', lookupByPan);
+router.get('/customers', listCustomers);
+router.get('/customers/:id', getCustomer);
+router.post('/customers', createCustomer);
+router.put('/customers/:id', updateCustomer);
+
+// Invoices
+router.get('/invoices', listInvoices);
+router.get('/invoices/:id', getInvoice);
+router.post('/invoices', createInvoice);
+router.put('/invoices/:id', updateDraftInvoice);
+router.post('/invoices/:id/issue', issueInvoice);
+
+// PDFs
+router.post('/pdfs/generate/:invoiceId', generateForInvoice);
+router.get('/pdfs', listPdfDocuments);
+router.get('/pdfs/:id/file', streamPdfDocument);
+
+// Dynamic Forms
+router.get('/forms/templates', listFormTemplates);
+router.post('/forms/templates', authorize('admin'), createFormTemplate);
+router.put('/forms/templates/:id', authorize('admin'), updateFormTemplate);
+router.get('/forms/submissions', listFormSubmissions);
+router.post('/forms/submissions', createFormSubmission);
+
+// Payments
+router.get('/payments', listPayments);
+router.post('/payments', createPayment);
+
+// Configs
+router.get('/taxes', listTaxes);
+router.post('/taxes', authorize('admin'), upsertTax);
+router.put('/taxes/:id', authorize('admin'), upsertTax);
+
+router.get('/currencies', listCurrencies);
+router.post('/currencies', authorize('admin'), upsertCurrency);
+router.put('/currencies/:id', authorize('admin'), upsertCurrency);
+
+router.get('/settings/company', getCompanySettings);
+router.put('/settings/company', authorize('admin'), updateCompanySettings);
+
+// Staff & Audit (Admin only)
+router.get('/staff', authorize('admin'), listStaff);
+router.post('/staff', authorize('admin'), createStaff);
+router.put('/staff/:id', authorize('admin'), updateStaffStatus);
+router.get('/audit-logs', authorize('admin'), listAuditLogs);
+
+export default router;
