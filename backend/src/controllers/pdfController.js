@@ -10,7 +10,8 @@ export const generateForInvoice = async (req, res, next) => {
     const invoice = await Invoice.findById(req.params.invoiceId);
     if (!invoice) return next(new AppError('Invoice not found', 404));
 
-    const { docRecord } = await generateInvoicePdf({ invoice, user: req.user });
+    const selectedForms = req.body?.selectedForms;
+    const { docRecord } = await generateInvoicePdf({ invoice, user: req.user, selectedForms });
     invoice.pdfDocumentId = docRecord._id;
     await invoice.save();
 
