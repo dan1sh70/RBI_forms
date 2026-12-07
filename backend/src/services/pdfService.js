@@ -7,7 +7,13 @@ import { A4_WIDTH, A4_HEIGHT, PDF_COORDINATES } from '../templates/pdfCoordinate
 import CompanySettings from '../models/CompanySettings.js';
 import PdfDocument from '../models/PdfDocument.js';
 
-const TEMPLATE_PATH = path.resolve(process.cwd(), 'src/templates/SAMPLE_BILL.pdf');
+const ROOT_DIR = path.resolve(process.cwd(), '..');
+const PAGE_TEMPLATES = {
+  page1: path.join(ROOT_DIR, 'Page1TaxInvoiceDigital.pdf'),
+  page2: path.join(ROOT_DIR, 'Page2FormA2Digital.pdf'),
+  page3: path.join(ROOT_DIR, 'Page3AnnexureDigital.pdf'),
+  page4: path.join(ROOT_DIR, 'Page4FEMADeclarationDigital.pdf')
+};
 const STORAGE_DIR = path.resolve(process.cwd(), process.env.STORAGE_PATH || './storage/pdfs');
 
 const formatDate = (d) => {
@@ -79,24 +85,36 @@ const createFallbackFourPageTemplate = async (pdfDoc, font, boldFont) => {
   return [p1, p2, p3, p4];
 };
 
-export const generateInvoicePdf = async ({ invoice, user }) => {
+export const generateInvoicePdf = async ({ invoice, user, selectedForms = ['page1', 'page2', 'page3', 'page4'] }) => {
   fs.mkdirSync(STORAGE_DIR, { recursive: true });
   const company = (await CompanySettings.findOne()) || {};
+  const formsToBuild = Array.isArray(selectedForms) && selectedForms.length > 0
+    ? selectedForms
+    : ['page1', 'page2', 'page3', 'page4'];
 
-  let pdfDoc;
-  if (fs.existsSync(TEMPLATE_PATH)) {
-    const templateBytes = fs.readFileSync(TEMPLATE_PATH);
-    pdfDoc = await PDFDocument.load(templateBytes);
-  } else {
-    pdfDoc = await PDFDocument.create();
-  }
-
+  const pdfDoc = await PDFDocument.create();
   pdfDoc.registerFontkit(fontkit);
   const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
 
-  const pages = pdfDoc.getPages().length >= 4 ? pdfDoc.getPages() : await createFallbackFourPageTemplate(pdfDoc, font, boldFont);
-  const [p1, p2, p3, p4] = pages;
+  const pageMap = {};
+  for (const key of formsToBuild) {
+    const tplPath = PAGE_TEMPLATES[key];
+    if (tplPath && fs.existsSync(tplPath)) {
+      const srcDoc = await PDFDocument.load(fs.readFileSync(tplPath));
+      const [copiedPage] = await pdfDoc.copyPages(srcDoc, [0]);
+      pdfDoc.addPage(copiedPage);
+      pageMap[key] = copiedPage;
+    } else {
+      const blank = pdfDoc.addPage([A4_WIDTH, A4_HEIGHT]);
+      pageMap[key] = blank;
+    }
+  }
+
+  const p1 = pageMap.page1;
+  const p2 = pageMap.page2;
+  const p3 = pageMap.page3;
+  const p4 = pageMap.page4;
 
   const warnings = [];
   const missingFields = [];
@@ -106,131 +124,141 @@ export const generateInvoicePdf = async ({ invoice, user }) => {
   if (!cust.panNumber) missingFields.push('PAN Number');
 
   // --- PAGE 1 ---
-  const c1 = PDF_COORDINATES.page1;
-  drawTextSafe(p1, font, company.gstinNo, c1.company.gstinNo, warnings);
-  drawTextSafe(p1, font, company.sacCode, c1.company.sacCode, warnings);
-  drawTextSafe(p1, font, company.stateCode, c1.company.stateCode, warnings);
-  drawTextSafe(p1, boldFont, company.companyName, c1.company.companyName, warnings);
-  drawTextSafe(p1, font, company.contactNo, c1.company.contactNo, warnings);
-  drawTextSafe(p1, font, company.address, c1.company.address, warnings);
-  drawTextSafe(p1, font, company.emailId, c1.company.emailId, warnings);
-  drawTextSafe(p1, boldFont, invoice.invoiceNumber || 'DRAFT', c1.company.invoiceNo, warnings);
-  drawTextSafe(p1, font, formatDate(invoice.invoiceDate), c1.company.dateOfInvoice, warnings);
-  drawTextSafe(p1, font, invoice.manualBillRef, c1.company.manualBillRef, warnings);
-  drawTextSafe(p1, font, company.panNo, c1.company.panNo, warnings);
-  drawTextSafe(p1, font, invoice.placeOfSupply || company.defaultPlaceOfSupply, c1.company.placeOfSupply, warnings);
-  drawTextSafe(p1, font, invoice.descriptionOfService, c1.company.descriptionOfService, warnings);
-  drawTextSafe(p1, font, company.rbiLicenseNo, c1.company.rbiLicenseNo, warnings);
-  drawTextSafe(p1, font, company.gstRefNo, c1.company.gstRefNo, warnings);
+  if (p1) {
+    const c1 = PDF_COORDINATES.page1;
+    drawTextSafe(p1, font, company.gstinNo, c1.company.gstinNo, warnings);
+    drawTextSafe(p1, font, company.sacCode, c1.company.sacCode, warnings);
+    drawTextSafe(p1, font, company.stateCode, c1.company.stateCode, warnings);
+    drawTextSafe(p1, boldFont, company.companyName, c1.company.companyName, warnings);
+    drawTextSafe(p1, font, company.contactNo, c1.company.contactNo, warnings);
+    drawTextSafe(p1, font, company.address, c1.company.address, warnings);
+    drawTextSafe(p1, font, company.emailId, c1.company.emailId, warnings);
+    drawTextSafe(p1, boldFont, invoice.invoiceNumber || 'DRAFT', c1.company.invoiceNo, warnings);
+    drawTextSafe(p1, font, formatDate(invoice.invoiceDate), c1.company.dateOfInvoice, warnings);
+    drawTextSafe(p1, font, invoice.manualBillRef, c1.company.manualBillRef, warnings);
+    drawTextSafe(p1, font, company.panNo, c1.company.panNo, warnings);
+    drawTextSafe(p1, font, invoice.placeOfSupply || company.defaultPlaceOfSupply, c1.company.placeOfSupply, warnings);
+    drawTextSafe(p1, font, invoice.descriptionOfService, c1.company.descriptionOfService, warnings);
+    drawTextSafe(p1, font, company.rbiLicenseNo, c1.company.rbiLicenseNo, warnings);
+    drawTextSafe(p1, font, company.gstRefNo, c1.company.gstRefNo, warnings);
 
-  drawTextSafe(p1, boldFont, cust.fullName, c1.customer.partyName, warnings);
-  drawTextSafe(p1, font, cust.fullName, c1.customer.paxName, warnings);
-  drawTextSafe(p1, font, cust.panNumber, c1.customer.panNo, warnings);
-  drawTextSafe(p1, font, cust.residentialAddress, c1.customer.address, warnings);
-  drawTextSafe(p1, font, cust.stateCode, c1.customer.stateCode, warnings);
-  drawTextSafe(p1, font, cust.gstinUin, c1.customer.gstinUin, warnings);
-  drawTextSafe(p1, font, cust.mobile, c1.customer.contactNo, warnings);
-  drawTextSafe(p1, font, cust.nationality, c1.customer.nationality, warnings);
-  drawTextSafe(p1, font, cust.passportNumber, c1.customer.passportNo, warnings);
-  drawTextSafe(p1, font, invoice.countryToVisit, c1.customer.countryToVisit, warnings);
-  drawTextSafe(p1, font, invoice.purposeOfVisit, c1.customer.purposeOfVisit, warnings);
-  drawTextSafe(p1, font, invoice.paidByName || cust.fullName, c1.customer.paidByName, warnings);
-  drawTextSafe(p1, font, invoice.paidByPan || cust.panNumber, c1.customer.paidByPan, warnings);
+    drawTextSafe(p1, boldFont, cust.fullName, c1.customer.partyName, warnings);
+    drawTextSafe(p1, font, cust.fullName, c1.customer.paxName, warnings);
+    drawTextSafe(p1, font, cust.panNumber, c1.customer.panNo, warnings);
+    drawTextSafe(p1, font, cust.residentialAddress, c1.customer.address, warnings);
+    drawTextSafe(p1, font, cust.stateCode, c1.customer.stateCode, warnings);
+    drawTextSafe(p1, font, cust.gstinUin, c1.customer.gstinUin, warnings);
+    drawTextSafe(p1, font, cust.mobile, c1.customer.contactNo, warnings);
+    drawTextSafe(p1, font, cust.nationality, c1.customer.nationality, warnings);
+    drawTextSafe(p1, font, cust.passportNumber, c1.customer.passportNo, warnings);
+    drawTextSafe(p1, font, invoice.countryToVisit, c1.customer.countryToVisit, warnings);
+    drawTextSafe(p1, font, invoice.purposeOfVisit, c1.customer.purposeOfVisit, warnings);
+    drawTextSafe(p1, font, invoice.paidByName || cust.fullName, c1.customer.paidByName, warnings);
+    drawTextSafe(p1, font, invoice.paidByPan || cust.panNumber, c1.customer.paidByPan, warnings);
 
-  (invoice.items || []).slice(0, 2).forEach((item, idx) => {
-    const y = c1.itemRowY - idx * 14;
-    drawTextSafe(p1, font, item.srNo, { x: c1.itemCols.srNo, y, size: 8.5 });
-    drawTextSafe(p1, font, item.currency, { x: c1.itemCols.currency, y, size: 8.5 });
-    drawTextSafe(p1, font, item.si, { x: c1.itemCols.si, y, size: 8.5 });
-    drawTextSafe(p1, font, item.peAmount, { x: c1.itemCols.peAmount, y, size: 8.5 });
-    drawTextSafe(p1, font, item.rate, { x: c1.itemCols.rate, y, size: 8.5 });
-    drawTextSafe(p1, font, item.per, { x: c1.itemCols.per, y, size: 8.5 });
-    drawTextSafe(p1, font, item.taxableValue.toFixed(2), { x: c1.itemCols.taxableValue, y, size: 8.5 });
-    drawTextSafe(p1, font, item.amount.toFixed(2), { x: c1.itemCols.amount, y, size: 8.5 });
-  });
+    (invoice.items || []).slice(0, 2).forEach((item, idx) => {
+      const y = c1.itemRowY - idx * 14;
+      drawTextSafe(p1, font, item.srNo, { x: c1.itemCols.srNo, y, size: 8.5 });
+      drawTextSafe(p1, font, item.currency, { x: c1.itemCols.currency, y, size: 8.5 });
+      drawTextSafe(p1, font, item.si, { x: c1.itemCols.si, y, size: 8.5 });
+      drawTextSafe(p1, font, item.peAmount, { x: c1.itemCols.peAmount, y, size: 8.5 });
+      drawTextSafe(p1, font, item.rate, { x: c1.itemCols.rate, y, size: 8.5 });
+      drawTextSafe(p1, font, item.per, { x: c1.itemCols.per, y, size: 8.5 });
+      drawTextSafe(p1, font, item.taxableValue.toFixed(2), { x: c1.itemCols.taxableValue, y, size: 8.5 });
+      drawTextSafe(p1, font, item.amount.toFixed(2), { x: c1.itemCols.amount, y, size: 8.5 });
+    });
 
-  drawTextSafe(p1, boldFont, invoice.baseAmount?.toFixed(2), c1.totals.totalAmount, warnings);
-  drawTextSafe(p1, font, invoice.totalTaxes?.toFixed(2), c1.totals.totalTaxes, warnings);
-  drawTextSafe(p1, font, invoice.totalOtherCharges?.toFixed(2), c1.totals.otherCharges, warnings);
-  drawTextSafe(p1, font, invoice.roundOff?.toFixed(2), c1.totals.roundOff, warnings);
-  drawTextSafe(p1, boldFont, invoice.totalInvoiceValue?.toFixed(2), c1.totals.totalInFigure, warnings);
-  drawTextSafe(p1, font, invoice.totalInvoiceValueInWords, c1.totals.totalInWords, warnings);
+    drawTextSafe(p1, boldFont, invoice.baseAmount?.toFixed(2), c1.totals.totalAmount, warnings);
+    drawTextSafe(p1, font, invoice.totalTaxes?.toFixed(2), c1.totals.totalTaxes, warnings);
+    drawTextSafe(p1, font, invoice.totalOtherCharges?.toFixed(2), c1.totals.otherCharges, warnings);
+    drawTextSafe(p1, font, invoice.roundOff?.toFixed(2), c1.totals.roundOff, warnings);
+    drawTextSafe(p1, boldFont, invoice.totalInvoiceValue?.toFixed(2), c1.totals.totalInFigure, warnings);
+    drawTextSafe(p1, font, invoice.totalInvoiceValueInWords, c1.totals.totalInWords, warnings);
 
-  await embedSignature(pdfDoc, p1, invoice.signatures?.customerSignature, c1.signatures.customer);
-  await embedSignature(pdfDoc, p1, invoice.signatures?.authorisedSignatory, c1.signatures.authorised);
+    await embedSignature(pdfDoc, p1, invoice.signatures?.customerSignature, c1.signatures.customer);
+    await embedSignature(pdfDoc, p1, invoice.signatures?.authorisedSignatory, c1.signatures.authorised);
+  }
 
   // --- PAGE 2 (Form A2) ---
-  const c2 = PDF_COORDINATES.page2;
-  const a2 = invoice.formA2 || {};
-  drawTextSafe(p2, font, cust.fullName, c2.applicant.name, warnings);
-  drawTextSafe(p2, font, cust.residentialAddress, c2.applicant.address, warnings);
-  drawTextSafe(p2, font, cust.panNumber, c2.applicant.panNo, warnings);
-  drawTextSafe(p2, font, cust.passportNumber, c2.applicant.passportNo, warnings);
-  drawTextSafe(p2, font, cust.passportPlaceOfIssue, c2.applicant.placeOfIssue, warnings);
-  drawTextSafe(p2, font, formatDate(cust.passportIssueDate), c2.applicant.dateOfIssue, warnings);
-  drawTextSafe(p2, font, formatDate(cust.passportExpiryDate), c2.applicant.expiryDate, warnings);
-  drawTextSafe(p2, font, cust.nationality, c2.applicant.nationality, warnings);
-  drawTextSafe(p2, font, cust.residentialStatus, c2.applicant.residentialStatus, warnings);
-  drawTextSafe(p2, font, cust.email, c2.applicant.email, warnings);
-  drawTextSafe(p2, font, cust.mobile, c2.applicant.mobile, warnings);
-  drawTextSafe(p2, font, invoice.countryToVisit, c2.applicant.countryOfVisit, warnings);
-  drawTextSafe(p2, font, a2.durationDays, c2.applicant.durationDays, warnings);
-  drawTextSafe(p2, font, a2.airlineTicketNo, c2.applicant.airlineTicketNo, warnings);
-  drawTextSafe(p2, font, a2.dateOfTravel, c2.applicant.dateOfTravel, warnings);
-  drawTextSafe(p2, font, a2.remitterName || cust.fullName, c2.applicant.remitterName, warnings);
-  drawTextSafe(p2, font, a2.relationship || 'Self', c2.applicant.relationship, warnings);
+  if (p2) {
+    const c2 = PDF_COORDINATES.page2;
+    const a2 = invoice.formA2 || {};
+    drawTextSafe(p2, font, cust.fullName, c2.applicant.name, warnings);
+    drawTextSafe(p2, font, cust.residentialAddress, c2.applicant.address, warnings);
+    drawTextSafe(p2, font, cust.panNumber, c2.applicant.panNo, warnings);
+    drawTextSafe(p2, font, cust.passportNumber, c2.applicant.passportNo, warnings);
+    drawTextSafe(p2, font, cust.passportPlaceOfIssue, c2.applicant.placeOfIssue, warnings);
+    drawTextSafe(p2, font, formatDate(cust.passportIssueDate), c2.applicant.dateOfIssue, warnings);
+    drawTextSafe(p2, font, formatDate(cust.passportExpiryDate), c2.applicant.expiryDate, warnings);
+    drawTextSafe(p2, font, cust.nationality, c2.applicant.nationality, warnings);
+    drawTextSafe(p2, font, cust.residentialStatus, c2.applicant.residentialStatus, warnings);
+    drawTextSafe(p2, font, cust.email, c2.applicant.email, warnings);
+    drawTextSafe(p2, font, cust.mobile, c2.applicant.mobile, warnings);
+    drawTextSafe(p2, font, invoice.countryToVisit, c2.applicant.countryOfVisit, warnings);
+    drawTextSafe(p2, font, a2.durationDays, c2.applicant.durationDays, warnings);
+    drawTextSafe(p2, font, a2.airlineTicketNo, c2.applicant.airlineTicketNo, warnings);
+    drawTextSafe(p2, font, a2.dateOfTravel, c2.applicant.dateOfTravel, warnings);
+    drawTextSafe(p2, font, a2.remitterName || cust.fullName, c2.applicant.remitterName, warnings);
+    drawTextSafe(p2, font, a2.relationship || 'Self', c2.applicant.relationship, warnings);
 
-  drawTextSafe(p2, font, a2.fundTransferred || `${invoice.currencyCode} ${invoice.foreignAmount}`, c2.remittance.fundTransferred, warnings);
-  drawTextSafe(p2, font, a2.beneficiaryName, c2.remittance.beneficiaryName, warnings);
-  drawTextSafe(p2, font, a2.beneficiaryAddress, c2.remittance.beneficiaryAddress, warnings);
-  drawTextSafe(p2, font, a2.bankName, c2.remittance.bankName, warnings);
-  drawTextSafe(p2, font, a2.bankAddress, c2.remittance.bankAddress, warnings);
-  drawTextSafe(p2, font, a2.accountIbanNo, c2.remittance.accountIbanNo, warnings);
-  drawTextSafe(p2, font, a2.swiftOrSort, c2.remittance.swiftOrSort, warnings);
-  drawTextSafe(p2, font, a2.transitCode, c2.remittance.transitCode, warnings);
-  drawTextSafe(p2, font, a2.bsbCode, c2.remittance.bsbCode, warnings);
+    drawTextSafe(p2, font, a2.fundTransferred || `${invoice.currencyCode} ${invoice.foreignAmount}`, c2.remittance.fundTransferred, warnings);
+    drawTextSafe(p2, font, a2.beneficiaryName, c2.remittance.beneficiaryName, warnings);
+    drawTextSafe(p2, font, a2.beneficiaryAddress, c2.remittance.beneficiaryAddress, warnings);
+    drawTextSafe(p2, font, a2.bankName, c2.remittance.bankName, warnings);
+    drawTextSafe(p2, font, a2.bankAddress, c2.remittance.bankAddress, warnings);
+    drawTextSafe(p2, font, a2.accountIbanNo, c2.remittance.accountIbanNo, warnings);
+    drawTextSafe(p2, font, a2.swiftOrSort, c2.remittance.swiftOrSort, warnings);
+    drawTextSafe(p2, font, a2.transitCode, c2.remittance.transitCode, warnings);
+    drawTextSafe(p2, font, a2.bsbCode, c2.remittance.bsbCode, warnings);
 
-  drawTextSafe(p2, font, '1', c2.lrsRow.siNo);
-  drawTextSafe(p2, font, a2.underLrs || 'Yes', c2.lrsRow.underLrs);
-  drawTextSafe(p2, font, a2.purposeCode || 'S0306', c2.lrsRow.purposeCode);
-  drawTextSafe(p2, font, a2.purposeDescription || 'Other travel', c2.lrsRow.description);
-  drawTextSafe(p2, font, a2.declarationDate || formatDate(invoice.invoiceDate), c2.declarationDate);
-  await embedSignature(pdfDoc, p2, invoice.signatures?.customerSignature, c2.signature);
+    drawTextSafe(p2, font, '1', c2.lrsRow.siNo);
+    drawTextSafe(p2, font, a2.underLrs || 'Yes', c2.lrsRow.underLrs);
+    drawTextSafe(p2, font, a2.purposeCode || 'S0306', c2.lrsRow.purposeCode);
+    drawTextSafe(p2, font, a2.purposeDescription || 'Other travel', c2.lrsRow.description);
+    drawTextSafe(p2, font, a2.declarationDate || formatDate(invoice.invoiceDate), c2.declarationDate);
+    await embedSignature(pdfDoc, p2, invoice.signatures?.customerSignature, c2.signature);
+  }
 
   // --- PAGE 3 (Annexure) ---
-  const c3 = PDF_COORDINATES.page3;
-  const anx = invoice.annexure || {};
-  drawTextSafe(p3, font, anx.currencyNotes, c3.currencyNotes, warnings);
-  drawTextSafe(p3, font, anx.travelCard, c3.travelCard, warnings);
-  const cb = anx.purposeCheckboxes || {};
-  Object.entries(c3.checkboxes).forEach(([key, pos]) => {
-    if (cb[key]) {
-      p3.drawText('X', { x: pos.x + 2, y: pos.y + 1, size: 9, font: boldFont });
-    }
-  });
-  drawTextSafe(p3, font, cb.othersSpecify, c3.othersSpecify, warnings);
-  drawTextSafe(p3, font, anx.hospitalNameAddress, c3.hospitalNameAddress, warnings);
+  if (p3) {
+    const c3 = PDF_COORDINATES.page3;
+    const anx = invoice.annexure || {};
+    drawTextSafe(p3, font, anx.currencyNotes, c3.currencyNotes, warnings);
+    drawTextSafe(p3, font, anx.travelCard, c3.travelCard, warnings);
+    const cb = anx.purposeCheckboxes || {};
+    Object.entries(c3.checkboxes).forEach(([key, pos]) => {
+      if (cb[key]) {
+        p3.drawText('X', { x: pos.x + 2, y: pos.y + 1, size: 9, font: boldFont });
+      }
+    });
+    drawTextSafe(p3, font, cb.othersSpecify, c3.othersSpecify, warnings);
+    drawTextSafe(p3, font, anx.hospitalNameAddress, c3.hospitalNameAddress, warnings);
+  }
 
   // --- PAGE 4 (FEMA Declaration) ---
-  const c4 = PDF_COORDINATES.page4;
-  const fema = invoice.femaDeclaration || {};
-  const pay = fema.paymentDetails || {};
-  drawTextSafe(p4, font, pay.cash, c4.paymentDetails.cash, warnings);
-  drawTextSafe(p4, font, pay.remitterPan || cust.panNumber, c4.paymentDetails.remitterPan, warnings);
-  drawTextSafe(p4, font, pay.chequeDdNo, c4.paymentDetails.chequeDdNo, warnings);
-  drawTextSafe(p4, font, pay.bankNameBranch, c4.paymentDetails.bankNameBranch, warnings);
-  drawTextSafe(p4, font, pay.dated, c4.paymentDetails.dated, warnings);
-  drawTextSafe(p4, font, pay.drawnOn, c4.paymentDetails.drawnOn, warnings);
-  drawTextSafe(p4, font, pay.cardNo, c4.paymentDetails.cardNo, warnings);
-  drawTextSafe(p4, font, pay.cardHolderName, c4.paymentDetails.cardHolderName, warnings);
-  drawTextSafe(p4, font, pay.bankTransferFrom, c4.paymentDetails.bankTransferFrom, warnings);
+  if (p4) {
+    const c4 = PDF_COORDINATES.page4;
+    const fema = invoice.femaDeclaration || {};
+    const pay = fema.paymentDetails || {};
+    drawTextSafe(p4, font, pay.cash, c4.paymentDetails.cash, warnings);
+    drawTextSafe(p4, font, pay.remitterPan || cust.panNumber, c4.paymentDetails.remitterPan, warnings);
+    drawTextSafe(p4, font, pay.chequeDdNo, c4.paymentDetails.chequeDdNo, warnings);
+    drawTextSafe(p4, font, pay.bankNameBranch, c4.paymentDetails.bankNameBranch, warnings);
+    drawTextSafe(p4, font, pay.dated, c4.paymentDetails.dated, warnings);
+    drawTextSafe(p4, font, pay.drawnOn, c4.paymentDetails.drawnOn, warnings);
+    drawTextSafe(p4, font, pay.cardNo, c4.paymentDetails.cardNo, warnings);
+    drawTextSafe(p4, font, pay.cardHolderName, c4.paymentDetails.cardHolderName, warnings);
+    drawTextSafe(p4, font, pay.bankTransferFrom, c4.paymentDetails.bankTransferFrom, warnings);
 
-  drawTextSafe(p4, font, fema.declarationDate || formatDate(invoice.invoiceDate), c4.declarationDate);
-  await embedSignature(pdfDoc, p4, invoice.signatures?.customerSignature, c4.customerSignature);
-  drawTextSafe(p4, font, fema.ffmcOfficialNameDesignation || company.ffmcOfficialName, c4.ffmcOfficial, warnings);
-  drawTextSafe(p4, font, fema.ffmcDate || formatDate(invoice.invoiceDate), c4.ffmcDate);
-  drawTextSafe(p4, font, fema.ffmcPlace || company.ffmcPlace, c4.ffmcPlace);
-  await embedSignature(pdfDoc, p4, invoice.signatures?.ffmcOfficialSignature || invoice.signatures?.authorisedSignatory, c4.ffmcSignature);
+    drawTextSafe(p4, font, fema.declarationDate || formatDate(invoice.invoiceDate), c4.declarationDate);
+    await embedSignature(pdfDoc, p4, invoice.signatures?.customerSignature, c4.customerSignature);
+    drawTextSafe(p4, font, fema.ffmcOfficialNameDesignation || company.ffmcOfficialName, c4.ffmcOfficial, warnings);
+    drawTextSafe(p4, font, fema.ffmcDate || formatDate(invoice.invoiceDate), c4.ffmcDate);
+    drawTextSafe(p4, font, fema.ffmcPlace || company.ffmcPlace, c4.ffmcPlace);
+    await embedSignature(pdfDoc, p4, invoice.signatures?.ffmcOfficialSignature || invoice.signatures?.authorisedSignatory, c4.ffmcSignature);
+  }
+
+  const pages = pdfDoc.getPages();
 
   // Validate A4 dimensions
   const dimensionsValid = pages.every((pg) => {
