@@ -24,6 +24,14 @@ export default function CreateBillPage() {
 
   const [submitting, setSubmitting] = useState(false);
   const [previewDoc, setPreviewDoc] = useState(null);
+  const [selectedForms, setSelectedForms] = useState(['page1', 'page2', 'page3', 'page4']);
+
+  const formOptions = [
+    { id: 'page1', label: 'Page 1 — Tax Invoice / Cash Memo' },
+    { id: 'page2', label: 'Page 2 — Form A2' },
+    { id: 'page3', label: 'Page 3 — Annexure (Purpose Codes)' },
+    { id: 'page4', label: 'Page 4 — FEMA Declaration u/s 10(5)' }
+  ];
 
   useEffect(() => {
     Promise.all([api.get('/currencies'), api.get('/taxes')]).then(([cRes, tRes]) => {
@@ -120,8 +128,8 @@ export default function CreateBillPage() {
       });
 
       const invoice = invRes.data.invoice;
-      const pdfRes = await api.post(`/pdfs/generate/${invoice._id}`);
-      toast.success(issueImmediately ? `Issued ${invoice.invoiceNumber} & generated 4-page PDF` : 'Saved draft & generated preview PDF');
+      const pdfRes = await api.post(`/pdfs/generate/${invoice._id}`, { selectedForms });
+      toast.success(issueImmediately ? `Issued ${invoice.invoiceNumber} & generated ${selectedForms.length}-page PDF` : 'Saved draft & generated preview PDF');
       setPreviewDoc(pdfRes.data.document);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to create bill');
@@ -317,6 +325,27 @@ export default function CreateBillPage() {
               <div className="pt-3 border-t border-slate-200 flex justify-between items-center">
                 <span className="font-semibold text-slate-900">Total Invoice Value</span>
                 <span className="text-xl font-bold text-[#0f766e]">₹{grandTotal.toLocaleString('en-IN')}</span>
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 space-y-1.5">
+                <div className="text-xs font-medium text-slate-500">Forms to Generate (Multi-select)</div>
+                {formOptions.map((opt) => {
+                  const checked = selectedForms.includes(opt.id);
+                  return (
+                    <label key={opt.id} className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={(e) =>
+                          setSelectedForms((prev) =>
+                            e.target.checked ? [...prev, opt.id] : prev.filter((id) => id !== opt.id)
+                          )
+                        }
+                      />
+                      {opt.label}
+                    </label>
+                  );
+                })}
               </div>
             </div>
 
