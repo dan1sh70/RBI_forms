@@ -19,6 +19,48 @@ export default function CreateBillPage() {
   const [countryToVisit, setCountryToVisit] = useState('USA');
   const [purposeOfVisit, setPurposeOfVisit] = useState('Leisure Travel');
   const [purposeCode, setPurposeCode] = useState('S0306');
+  const [manualBillRef, setManualBillRef] = useState('');
+  const [placeOfSupply, setPlaceOfSupply] = useState('');
+  const [descriptionOfService, setDescriptionOfService] = useState('Foreign Exchange Services');
+  const [paidByName, setPaidByName] = useState('');
+  const [paidByPan, setPaidByPan] = useState('');
+
+  const [formA2, setFormA2] = useState({
+    durationDays: '',
+    airlineTicketNo: '',
+    dateOfTravel: '',
+    remitterName: '',
+    relationship: 'Self',
+    beneficiaryName: '',
+    beneficiaryAddress: '',
+    bankName: '',
+    bankAddress: '',
+    accountIbanNo: '',
+    swiftOrSort: '',
+    transitCode: '',
+    bsbCode: '',
+    underLrs: 'Yes'
+  });
+
+  const [annexure, setAnnexure] = useState({
+    currencyNotes: '',
+    travelCard: '',
+    hospitalNameAddress: '',
+    othersSpecify: ''
+  });
+
+  const [femaPayment, setFemaPayment] = useState({
+    cash: '',
+    remitterPan: '',
+    chequeDdNo: '',
+    bankNameBranch: '',
+    dated: '',
+    drawnOn: '',
+    cardNo: '',
+    cardHolderName: '',
+    bankTransferFrom: ''
+  });
+
   const [customerSignature, setCustomerSignature] = useState('');
   const [authorisedSignatory, setAuthorisedSignatory] = useState('');
 
@@ -107,19 +149,32 @@ export default function CreateBillPage() {
         selectedTaxCodes,
         countryToVisit,
         purposeOfVisit,
+        manualBillRef,
+        placeOfSupply,
+        descriptionOfService,
+        paidByName: paidByName || customer.fullName,
+        paidByPan: paidByPan || customer.panNumber,
         issueImmediately,
         formA2: {
+          ...formA2,
           purposeCode,
-          purposeDescription: purposeOfVisit,
-          underLrs: 'Yes'
+          purposeDescription: purposeOfVisit
         },
         annexure: {
+          currencyNotes: annexure.currencyNotes,
+          travelCard: annexure.travelCard,
+          hospitalNameAddress: annexure.hospitalNameAddress,
           purposeCheckboxes: {
             leisureTravel: purposeCode === 'S0306',
             higherStudies: purposeCode === 'S0305',
             medicalTreatment: purposeCode === 'S0304',
-            filmShooting: purposeCode === 'S1101'
+            filmShooting: purposeCode === 'S1101',
+            others: Boolean(annexure.othersSpecify),
+            othersSpecify: annexure.othersSpecify
           }
+        },
+        femaDeclaration: {
+          paymentDetails: femaPayment
         },
         signatures: {
           customerSignature,
@@ -201,6 +256,36 @@ export default function CreateBillPage() {
                   onChange={(e) => setCustomer({ ...customer, residentialAddress: e.target.value })}
                   className="sm:col-span-2 px-3 py-2 border border-slate-200 rounded-lg"
                 />
+                <input
+                  placeholder="Passport Place of Issue"
+                  value={customer.passportPlaceOfIssue || ''}
+                  onChange={(e) => setCustomer({ ...customer, passportPlaceOfIssue: e.target.value })}
+                  className="px-3 py-2 border border-slate-200 rounded-lg"
+                />
+                <input
+                  placeholder="Nationality"
+                  value={customer.nationality || 'Indian'}
+                  onChange={(e) => setCustomer({ ...customer, nationality: e.target.value })}
+                  className="px-3 py-2 border border-slate-200 rounded-lg"
+                />
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-0.5">Passport Issue Date</label>
+                  <input
+                    type="date"
+                    value={customer.passportIssueDate ? customer.passportIssueDate.slice(0, 10) : ''}
+                    onChange={(e) => setCustomer({ ...customer, passportIssueDate: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-500 mb-0.5">Passport Expiry Date</label>
+                  <input
+                    type="date"
+                    value={customer.passportExpiryDate ? customer.passportExpiryDate.slice(0, 10) : ''}
+                    onChange={(e) => setCustomer({ ...customer, passportExpiryDate: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                  />
+                </div>
               </div>
             )}
           </div>
@@ -281,7 +366,32 @@ export default function CreateBillPage() {
             </div>
           </div>
 
-          {/* Step 3: Signatures */}
+          {/* Step 3: Form A2, Annexure & FEMA Details */}
+          <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+            <h2 className="text-sm font-semibold text-slate-900">3. Form A2, Annexure &amp; FEMA Payment Details</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+              <input placeholder="Manual Bill Ref" value={manualBillRef} onChange={(e) => setManualBillRef(e.target.value)} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="Place of Supply" value={placeOfSupply} onChange={(e) => setPlaceOfSupply(e.target.value)} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="Paid By Name" value={paidByName} onChange={(e) => setPaidByName(e.target.value)} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="Duration (Days)" value={formA2.durationDays} onChange={(e) => setFormA2({ ...formA2, durationDays: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="Airline / Ticket No" value={formA2.airlineTicketNo} onChange={(e) => setFormA2({ ...formA2, airlineTicketNo: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="Date of Travel" value={formA2.dateOfTravel} onChange={(e) => setFormA2({ ...formA2, dateOfTravel: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="Beneficiary Name" value={formA2.beneficiaryName} onChange={(e) => setFormA2({ ...formA2, beneficiaryName: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="Beneficiary Bank Name" value={formA2.bankName} onChange={(e) => setFormA2({ ...formA2, bankName: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="Account / IBAN No" value={formA2.accountIbanNo} onChange={(e) => setFormA2({ ...formA2, accountIbanNo: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="SWIFT / Sort Code" value={formA2.swiftOrSort} onChange={(e) => setFormA2({ ...formA2, swiftOrSort: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="Currency Notes (Page 3)" value={annexure.currencyNotes} onChange={(e) => setAnnexure({ ...annexure, currencyNotes: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="Travel Card (Page 3)" value={annexure.travelCard} onChange={(e) => setAnnexure({ ...annexure, travelCard: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="Cash Amount (FEMA)" value={femaPayment.cash} onChange={(e) => setFemaPayment({ ...femaPayment, cash: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="Cheque / DD No" value={femaPayment.chequeDdNo} onChange={(e) => setFemaPayment({ ...femaPayment, chequeDdNo: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="Bank Name & Branch" value={femaPayment.bankNameBranch} onChange={(e) => setFemaPayment({ ...femaPayment, bankNameBranch: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="Credit/Debit Card No" value={femaPayment.cardNo} onChange={(e) => setFemaPayment({ ...femaPayment, cardNo: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="Card Holder Name" value={femaPayment.cardHolderName} onChange={(e) => setFemaPayment({ ...femaPayment, cardHolderName: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="Bank Transfer From A/C" value={femaPayment.bankTransferFrom} onChange={(e) => setFemaPayment({ ...femaPayment, bankTransferFrom: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+            </div>
+          </div>
+
+          {/* Step 4: Signatures */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <SignaturePad label="Customer Signature" value={customerSignature} onChange={setCustomerSignature} />
             <SignaturePad label="Authorised Signatory" value={authorisedSignatory} onChange={setAuthorisedSignatory} />
