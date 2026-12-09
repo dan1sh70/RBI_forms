@@ -5,7 +5,7 @@ import api from '../api/client';
 
 export default function StaffPage() {
   const [staff, setStaff] = useState([]);
-  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'staff', branchCode: 'MUM-01' });
+  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'vendor', branchCode: 'MUM-01' });
 
   const load = () => {
     api
@@ -33,8 +33,8 @@ export default function StaffPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">Staff Management</h1>
-        <p className="text-xs text-slate-500">Manage branch operators and administrator accounts.</p>
+        <h1 className="text-xl font-bold text-slate-900">Admin &amp; Vendor Management</h1>
+        <p className="text-xs text-slate-500">Manage vendors, branch operators, and administrator accounts.</p>
       </div>
 
       <form onSubmit={handleCreate} className="bg-white rounded-xl border border-slate-200 p-5 grid grid-cols-1 sm:grid-cols-5 gap-3 text-sm">
@@ -66,11 +66,12 @@ export default function StaffPage() {
           onChange={(e) => setForm({ ...form, role: e.target.value })}
           className="px-3 py-2 border border-slate-200 rounded-lg"
         >
+          <option value="vendor">Vendor</option>
           <option value="staff">Staff</option>
           <option value="admin">Admin</option>
         </select>
         <button type="submit" className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#0f766e] text-white rounded-lg font-medium">
-          <UserPlus className="w-4 h-4" /> Add Staff
+          <UserPlus className="w-4 h-4" /> Add User
         </button>
       </form>
 
@@ -93,9 +94,16 @@ export default function StaffPage() {
                 <td className="py-3 capitalize text-slate-700">{u.role}</td>
                 <td className="py-3 text-slate-600">{u.branchCode}</td>
                 <td className="py-3">
-                  <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${u.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
+                  <button
+                    onClick={async () => {
+                      await api.put(`/staff/${u._id}`, { isActive: !u.isActive, role: u.role });
+                      toast.success('Updated user status');
+                      load();
+                    }}
+                    className={`px-2 py-0.5 rounded-full text-xs font-medium ${u.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}
+                  >
                     {u.isActive ? 'Active' : 'Inactive'}
-                  </span>
+                  </button>
                 </td>
               </tr>
             ))}
