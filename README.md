@@ -52,3 +52,7 @@ A production-oriented MERN stack platform for managing customers, foreign exchan
 - **Send bills** by email (any SMTP server: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`) or WhatsApp (Meta Cloud API: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_NAME` for an approved utility template with a document header and body variables name, bill number, amount). Until set, the Send dialog lists what is missing. Every send is logged on the bill.
 - Tablet layout (1024px) checked on every page; Create Bill keeps the total pinned at the bottom on tablets.
 - `npm test` in `backend` runs 19 unit tests.
+
+## Printed bill layout
+
+The 4-page bill (Tax Invoice - Cash Memo, Form A2, Annexure, FEMA declaration) is drawn as vector pages in `backend/src/services/billLayout.js`, laid out like the money changer's existing printed bill. No template PDFs are needed. It adds what the paper form leaves blank: one receipt row per payment mode (cash, card, cheque, bank transfer), a tick on the chosen purpose code, the customer's earlier LRS purchases this year on the FEMA page, and the e-invoice QR for B2B bills.

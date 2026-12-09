@@ -205,7 +205,7 @@ const fillTcsAnnexure = (invoice) => {
   invoice.tcsAnnexure = {
     ...(invoice.tcsAnnexure?.toObject?.() || invoice.tcsAnnexure || {}),
     transType: invoice.transactionType,
-    billDate: invoice.invoiceDate.toLocaleDateString('en-IN'),
+    billDate: invoice.invoiceDate.toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Kolkata' }),
     panNumber: invoice.customerSnapshot?.panNumber || '',
     branchCode: invoice.branchCode,
     billNumber: invoice.invoiceNumber || '',
