@@ -53,7 +53,7 @@ function SummaryGrid({ report }) {
 }
 
 export default function ReportsPage() {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
   const isAdmin = user?.role === 'admin';
   const [tab, setTab] = useState('flm1');
   const [branchCode, setBranchCode] = useState(isAdmin ? '' : user?.branchCode || '');
@@ -359,7 +359,7 @@ export default function ReportsPage() {
                     <td className="py-2 text-xs text-slate-600">
                       {c.closingBalances.map((b) => `${b.currencyCode}${b.instrument !== 'CN' ? ` ${b.instrument}` : ''} ${b.balance.toLocaleString('en-IN')}`).join(', ')}
                     </td>
-                    {isAdmin && (
+                    {can('day.reopen', c.branchCode) && (
                       <td className="py-2 text-right">
                         <button onClick={() => setReopening(c)} className="inline-flex items-center gap-1 text-xs text-rose-700 hover:underline">
                           <Unlock className="w-3.5 h-3.5" /> Reopen

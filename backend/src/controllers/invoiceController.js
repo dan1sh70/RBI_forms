@@ -10,6 +10,10 @@ import { logAudit } from '../services/auditService.js';
 import { computeBill, purposeGroupFor, COUNTERPARTY_TYPES } from '../services/forexCalc.js';
 import { assertStockAvailable, postInvoiceToLedger, reverseInvoiceInLedger } from '../services/stockService.js';
 import { assertDayOpen } from '../services/dayCloseService.js';
+import { assertFyOpen } from '../services/fyLockService.js';
+import { assertBranchExists } from '../services/branchService.js';
+import { assertCan, can } from '../services/permissions.js';
+import { checkCompliance } from '../services/complianceService.js';
 const buildCustomerSnapshot = (customer) => ({
   fullName: customer.fullName,
   panNumber: customer.panNumber,
@@ -104,12 +108,34 @@ const buildBill = async ({ body, customer, user, excludeId = null }) => {
     i.si = transactionType === 'Sale' ? 'S' : 'P';
   });
 
+  const branchCode = (can(user, 'reports.consolidated') && body.branchCode ? body.branchCode : user.branchCode || 'HO').toUpperCase();
+  await assertBranchExists(branchCode);
+
+  // If no split is given, the whole bill is treated as cash, so the RBI cash limits apply.
+  const p = body.payment || {};
+  const hasSplit = ['cashInr', 'cardInr', 'chequeInr', 'bankTransferInr'].some((k) => Number(p[k]) > 0);
+  const payment = hasSplit
+    ? { cashInr: Number(p.cashInr || 0), cardInr: Number(p.cardInr || 0), chequeInr: Number(p.chequeInr || 0), bankTransferInr: Number(p.bankTransferInr || 0) }
+    : { cashInr: bill.total, cardInr: 0, chequeInr: 0, bankTransferInr: 0 };
+
+  const compliance = await checkCompliance({
+    bill: { transactionType, counterpartyType, branchCode, invoiceDate, payment, totalInvoiceValue: bill.total },
+    customer,
+    user,
+    countryToVisit: body.countryToVisit,
+    excludeId
+  });
+
   const first = bill.items[0];
   return {
+    payment,
+    compliance,
+    complianceWarnings: compliance.warnings,
     transactionType,
     counterpartyType,
     invoiceDate,
-    branchCode: (user.role === 'admin' && body.branchCode ? body.branchCode : user.branchCode || 'HO').toUpperCase(),
+    branchCode,
+    counterCode: body.counterCode || user.counterCode || '',
     interStateSupply: interState,
     items: bill.items,
     currencyCode: first.currency,
@@ -161,7 +187,10 @@ const fillTcsAnnexure = (invoice) => {
   };
 };
 
-const issue = async (invoice, user) => {
+const issue = async (invoice, user, compliance = { blocks: [] }) => {
+  assertCan(user, 'invoice.issue', invoice.branchCode);
+  if (compliance.blocks.length) throw new AppError(compliance.blocks.join(' '), 422, { blocks: compliance.blocks });
+  await assertFyOpen(invoice.invoiceDate);
   await assertDayOpen(invoice.branchCode, invoice.invoiceDate);
   if (invoice.transactionType === 'Sale') {
     await assertStockAvailable({ branchCode: invoice.branchCode, items: invoice.items });
@@ -185,7 +214,7 @@ export const previewInvoice = async (req, res, next) => {
         ? await Customer.findOne({ panNumber: String(req.body.panNumber).toUpperCase() })
         : null;
     const computed = await buildBill({ body: req.body, customer: customer || req.body.customer, user: req.user });
-    res.json({ success: true, bill: computed });
+    res.json({ success: true, bill: computed, canIssue: computed.compliance.blocks.length === 0 && can(req.user, 'invoice.issue', computed.branchCode) });
   } catch (err) {
     next(err);
   }
@@ -196,7 +225,8 @@ export const createInvoice = async (req, res, next) => {
     const customer = await Customer.findById(req.body.customerId);
     if (!customer) return next(new AppError('Customer not found', 404));
 
-    const computed = await buildBill({ body: req.body, customer, user: req.user });
+    assertCan(req.user, 'invoice.create');
+    const { compliance, ...computed } = await buildBill({ body: req.body, customer, user: req.user });
     const invoice = new Invoice({
       ...pickEditable(req.body),
       ...computed,
@@ -209,7 +239,7 @@ export const createInvoice = async (req, res, next) => {
     });
 
     if (req.body.issueImmediately) {
-      await issue(invoice, req.user);
+      await issue(invoice, req.user, compliance);
     } else {
       await invoice.save();
     }
@@ -246,9 +276,11 @@ export const updateDraftInvoice = async (req, res, next) => {
       totalOtherCharges: invoice.totalOtherCharges,
       formA2: invoice.formA2,
       educationLoan: invoice.educationLoan,
+      payment: invoice.payment,
+      countryToVisit: invoice.countryToVisit,
       ...req.body
     };
-    const computed = await buildBill({ body, customer, user: req.user, excludeId: invoice._id });
+    const { compliance, ...computed } = await buildBill({ body, customer, user: { ...req.user.toObject(), branchCode: invoice.branchCode }, excludeId: invoice._id });
     Object.assign(invoice, pickEditable(req.body), computed);
     await invoice.save();
     await logAudit({ user: req.user, action: 'UPDATE_DRAFT_INVOICE', resourceType: 'Invoice', resourceId: invoice._id, req });
@@ -267,8 +299,8 @@ export const issueInvoice = async (req, res, next) => {
 
     const customer = await Customer.findById(invoice.customerId);
     if (customer) invoice.customerSnapshot = buildCustomerSnapshot(customer);
-    // Recompute TCS at issue time: other bills for this PAN may have been issued since the draft.
-    const computed = await buildBill({
+    // Recompute TCS and checks at issue time: other bills for this PAN may have been issued since the draft.
+    const computedWithCompliance = await buildBill({
       body: {
         transactionType: invoice.transactionType,
         counterpartyType: invoice.counterpartyType,
@@ -280,14 +312,18 @@ export const issueInvoice = async (req, res, next) => {
         formA2: invoice.formA2,
         educationLoan: invoice.educationLoan,
         tcsExempt: invoice.tcs?.exempt,
-        tcsExemptionRemarks: invoice.tcs?.exemptionRemarks
+        tcsExemptionRemarks: invoice.tcs?.exemptionRemarks,
+        payment: invoice.payment,
+        countryToVisit: invoice.countryToVisit
       },
       customer,
-      user: { ...req.user.toObject(), role: 'admin' }, // keep the draft's own branch
+      // Price the draft in its own branch; permission to issue there is checked in issue().
+      user: { ...req.user.toObject(), branchCode: invoice.branchCode },
       excludeId: invoice._id
     });
+    const { compliance, ...computed } = computedWithCompliance;
     Object.assign(invoice, computed);
-    await issue(invoice, req.user);
+    await issue(invoice, req.user, compliance);
 
     await logAudit({ user: req.user, action: 'ISSUE_INVOICE', resourceType: 'Invoice', resourceId: invoice._id, details: { invoiceNumber: invoice.invoiceNumber }, req });
     res.json({ success: true, invoice });
@@ -304,6 +340,9 @@ export const reverseInvoice = async (req, res, next) => {
     const invoice = await Invoice.findById(req.params.id);
     if (!invoice) return next(new AppError('Invoice not found', 404));
     if (invoice.status !== 'issued') return next(new AppError('Only issued bills can be reversed', 400));
+    assertCan(req.user, 'invoice.reverse', invoice.branchCode);
+    await assertFyOpen(invoice.invoiceDate); // the bill's own year must still be open
+    await assertFyOpen(new Date());
     // The reversal is posted today, so today must be open (the bill's own day may be closed).
     await assertDayOpen(invoice.branchCode, new Date());
 
@@ -341,10 +380,15 @@ export const listInvoices = async (req, res, next) => {
   try {
     const { q = '', status = '', fromDate = '', toDate = '', customerId = '', createdBy = '', page = 1, limit = 20 } = req.query;
     const filter = {};
-    if (req.user.role !== 'admin') {
+    // Admins see every bill (optionally one branch); managers see their branch; others see their own bills.
+    if (can(req.user, 'reports.consolidated')) {
+      if (createdBy) filter.createdBy = createdBy;
+      if (req.query.branchCode) filter.branchCode = String(req.query.branchCode).toUpperCase();
+    } else if (req.user.role === 'manager') {
+      filter.branchCode = req.user.branchCode;
+      if (createdBy) filter.createdBy = createdBy;
+    } else {
       filter.createdBy = req.user._id;
-    } else if (createdBy) {
-      filter.createdBy = createdBy;
     }
     if (status) filter.status = status;
     if (customerId) filter.customerId = customerId;

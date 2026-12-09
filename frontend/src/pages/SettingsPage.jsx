@@ -11,6 +11,10 @@ export default function SettingsPage() {
   const [taxes, setTaxes] = useState([]);
   const [logs, setLogs] = useState([]);
   const [tcsRules, setTcsRules] = useState([]);
+  const [branches, setBranches] = useState([]);
+  const [newBranch, setNewBranch] = useState({ code: '', name: '', address: '', stateCode: '', counters: 'C1' });
+  const [fyLocks, setFyLocks] = useState({ items: [], currentFinancialYear: '' });
+  const [fyToLock, setFyToLock] = useState('');
   const isAdmin = user?.role === 'admin';
 
   useEffect(() => {
@@ -18,10 +22,59 @@ export default function SettingsPage() {
     api.get('/currencies').then((r) => setCurrencies(r.data.items || []));
     api.get('/taxes').then((r) => setTaxes(r.data.items || []));
     api.get('/tcs-rules').then((r) => setTcsRules(r.data.items || [])).catch(() => {});
+    loadBranches();
+    loadFy();
     if (user?.role === 'admin') {
       api.get('/audit-logs').then((r) => setLogs(r.data.items || [])).catch(() => {});
     }
   }, [user]);
+
+  const loadBranches = () => api.get('/branches').then((r) => setBranches(r.data.items || [])).catch(() => {});
+  const loadFy = () => api.get('/fy-locks').then((r) => setFyLocks(r.data)).catch(() => {});
+  const addBranch = async (e) => {
+    e.preventDefault();
+    try {
+      await api.post('/branches', newBranch);
+      toast.success(`Branch ${newBranch.code} added`);
+      setNewBranch({ code: '', name: '', address: '', stateCode: '', counters: 'C1' });
+      loadBranches();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not add branch');
+    }
+  };
+  const saveBranch = async (b) => {
+    try {
+      await api.put(`/branches/${b._id}`, { name: b.name, address: b.address, stateCode: b.stateCode, counters: b.countersText ?? b.counters, isActive: b.isActive });
+      toast.success(`Branch ${b.code} saved`);
+      loadBranches();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Save failed');
+    }
+  };
+  const editBranch = (id, patch) => setBranches((prev) => prev.map((b) => (b._id === id ? { ...b, ...patch } : b)));
+  const lockYear = async () => {
+    try {
+      await api.post('/fy-locks', { financialYear: fyToLock });
+      toast.success(`${fyToLock} locked`);
+      setFyToLock('');
+      loadFy();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not lock year');
+    }
+  };
+  const [unlocking, setUnlocking] = useState(null);
+  const [unlockReason, setUnlockReason] = useState('');
+  const unlockYear = async () => {
+    try {
+      await api.delete(`/fy-locks/${unlocking}`, { data: { reason: unlockReason } });
+      toast.success(`${unlocking} unlocked`);
+      setUnlocking(null);
+      setUnlockReason('');
+      loadFy();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not unlock');
+    }
+  };
 
   const editCurrency = (id, patch) => setCurrencies((prev) => prev.map((c) => (c._id === id ? { ...c, ...patch } : c)));
   const saveCurrency = async (c) => {
@@ -68,7 +121,7 @@ export default function SettingsPage() {
       </div>
 
       <div className="flex gap-2 border-b border-slate-200 pb-2">
-        {['company', 'currencies', 'taxes', 'tcs', ...(user?.role === 'admin' ? ['audit'] : [])].map((t) => (
+        {['company', 'branches', 'currencies', 'limits', 'taxes', 'tcs', 'years', ...(user?.role === 'admin' ? ['audit'] : [])].map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -76,7 +129,7 @@ export default function SettingsPage() {
               tab === t ? 'bg-[#0f766e] text-white' : 'bg-white text-slate-600 border border-slate-200'
             }`}
           >
-            {t === 'audit' ? 'Audit Logs' : t === 'tcs' ? 'TCS Rules' : t === 'currencies' ? 'Currencies & Rates' : t}
+            {{ audit: 'Audit Logs', tcs: 'TCS Rules', currencies: 'Currencies & Rates', limits: 'Cash Limits', years: 'Financial Years' }[t] || t}
           </button>
         ))}
       </div>
@@ -120,6 +173,117 @@ export default function SettingsPage() {
             </div>
           )}
         </form>
+      )}
+
+      {tab === 'branches' && (
+        <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-4 overflow-x-auto">
+          <p className="text-xs text-slate-500">Bills, stock and reports are kept per branch. Counters are the desks inside a branch, e.g. C1, C2.</p>
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs font-medium text-slate-500 border-b border-slate-100">
+                <th className="pb-2">Code</th>
+                <th className="pb-2">Name</th>
+                <th className="pb-2">Address</th>
+                <th className="pb-2">GST state</th>
+                <th className="pb-2">Counters</th>
+                <th className="pb-2">Active</th>
+                {isAdmin && <th className="pb-2" />}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {branches.map((b) => (
+                <tr key={b._id}>
+                  <td className="py-2 font-semibold">{b.code}</td>
+                  <td className="py-2"><input disabled={!isAdmin} value={b.name} onChange={(e) => editBranch(b._id, { name: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg disabled:bg-slate-50 w-40" /></td>
+                  <td className="py-2"><input disabled={!isAdmin} value={b.address || ''} onChange={(e) => editBranch(b._id, { address: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg disabled:bg-slate-50 w-64" /></td>
+                  <td className="py-2"><input disabled={!isAdmin} value={b.stateCode || ''} onChange={(e) => editBranch(b._id, { stateCode: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg disabled:bg-slate-50 w-16" /></td>
+                  <td className="py-2"><input disabled={!isAdmin} value={b.countersText ?? (b.counters || []).join(', ')} onChange={(e) => editBranch(b._id, { countersText: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg disabled:bg-slate-50 w-28" /></td>
+                  <td className="py-2"><input type="checkbox" disabled={!isAdmin} checked={b.isActive} onChange={(e) => editBranch(b._id, { isActive: e.target.checked })} /></td>
+                  {isAdmin && (
+                    <td className="py-2 text-right"><button onClick={() => saveBranch(b)} className="px-3 py-1 text-xs bg-slate-900 text-white rounded-md">Save</button></td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {isAdmin && (
+            <form onSubmit={addBranch} className="flex flex-wrap gap-2 text-sm pt-2 border-t border-slate-100">
+              <input required placeholder="Code e.g. KOL-01" value={newBranch.code} onChange={(e) => setNewBranch({ ...newBranch, code: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg disabled:bg-slate-50 w-36" />
+              <input required placeholder="Name" value={newBranch.name} onChange={(e) => setNewBranch({ ...newBranch, name: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg disabled:bg-slate-50 w-44" />
+              <input placeholder="Address" value={newBranch.address} onChange={(e) => setNewBranch({ ...newBranch, address: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg disabled:bg-slate-50 w-64" />
+              <input placeholder="GST state" value={newBranch.stateCode} onChange={(e) => setNewBranch({ ...newBranch, stateCode: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg disabled:bg-slate-50 w-24" />
+              <input placeholder="Counters" value={newBranch.counters} onChange={(e) => setNewBranch({ ...newBranch, counters: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg disabled:bg-slate-50 w-28" />
+              <button className="px-4 py-2 bg-[#0f766e] text-white rounded-lg">Add branch</button>
+            </form>
+          )}
+        </div>
+      )}
+
+      {tab === 'limits' && (
+        <form onSubmit={saveCompany} className="bg-white rounded-xl border border-slate-200 p-5 space-y-4 text-sm max-w-3xl">
+          <p className="text-xs text-slate-500">
+            RBI Master Direction on money changing. A bill that breaks a limit can still be saved as a draft but cannot be issued.
+          </p>
+          {[
+            ['saleCashLimitInr', 'Selling: customer may pay cash only below (INR, per journey)'],
+            ['purchaseCashLimitUsdResident', 'Buying from a resident: most cash we may pay (USD equivalent, per transaction)'],
+            ['purchaseCashLimitUsdNonResident', 'Buying from a foreign visitor or NRI: most cash we may pay (USD equivalent)']
+          ].map(([key, label]) => (
+            <div key={key} className="flex items-center justify-between gap-4">
+              <label className="text-slate-700">{label}</label>
+              <input type="number" disabled={!isAdmin} value={company[key] ?? ''} onChange={(e) => setCompany({ ...company, [key]: Number(e.target.value) })} className="px-3 py-2 border border-slate-200 rounded-lg disabled:bg-slate-50 w-36" />
+            </div>
+          ))}
+          {isAdmin && <button className="px-4 py-2 bg-slate-900 text-white rounded-lg">Save limits</button>}
+        </form>
+      )}
+
+      {tab === 'years' && (
+        <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4 text-sm max-w-3xl">
+          <p className="text-xs text-slate-500">
+            Lock a financial year once its accounts and returns are filed. Nothing dated in a locked year can be issued, reversed or moved.
+            The current year is {fyLocks.currentFinancialYear}.
+          </p>
+          {isAdmin && (
+            <div className="flex gap-2">
+              <input placeholder="Year to lock, e.g. 2025-26" value={fyToLock} onChange={(e) => setFyToLock(e.target.value)} className="px-3 py-2 border border-slate-200 rounded-lg disabled:bg-slate-50 w-56" />
+              <button onClick={lockYear} className="px-4 py-2 bg-slate-900 text-white rounded-lg">Lock year</button>
+            </div>
+          )}
+          <table className="w-full">
+            <thead>
+              <tr className="text-left text-xs font-medium text-slate-500 border-b border-slate-100">
+                <th className="pb-2">Year</th>
+                <th className="pb-2">Locked by</th>
+                <th className="pb-2">Locked at</th>
+                {isAdmin && <th className="pb-2" />}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {fyLocks.items.map((l) => (
+                <tr key={l._id}>
+                  <td className="py-2 font-semibold">{l.financialYear}</td>
+                  <td className="py-2">{l.lockedBy?.name}</td>
+                  <td className="py-2 text-xs text-slate-500">{new Date(l.lockedAt).toLocaleString('en-IN')}</td>
+                  {isAdmin && (
+                    <td className="py-2 text-right"><button onClick={() => setUnlocking(l.financialYear)} className="text-xs text-rose-700 hover:underline">Unlock</button></td>
+                  )}
+                </tr>
+              ))}
+              {fyLocks.items.length === 0 && (
+                <tr><td colSpan={4} className="py-4 text-center text-xs text-slate-400">No years locked.</td></tr>
+              )}
+            </tbody>
+          </table>
+          {unlocking && (
+            <div className="flex gap-2 items-center bg-rose-50 rounded-lg p-3">
+              <span className="text-xs text-rose-800">Unlock {unlocking}:</span>
+              <input autoFocus placeholder="Reason (required)" value={unlockReason} onChange={(e) => setUnlockReason(e.target.value)} className="px-3 py-2 border border-slate-200 rounded-lg disabled:bg-slate-50 flex-1" />
+              <button onClick={unlockYear} className="px-3 py-1.5 text-xs bg-rose-600 text-white rounded-md">Unlock</button>
+              <button onClick={() => setUnlocking(null)} className="px-3 py-1.5 text-xs border border-slate-200 rounded-md bg-white">Cancel</button>
+            </div>
+          )}
+        </div>
       )}
 
       {tab === 'currencies' && (

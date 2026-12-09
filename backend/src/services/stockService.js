@@ -3,6 +3,7 @@ import StockLedger from '../models/StockLedger.js';
 import CurrencyConfig from '../models/CurrencyConfig.js';
 import { AppError } from '../utils/AppError.js';
 import { assertDayOpen } from './dayCloseService.js';
+import { assertBranchExists } from './branchService.js';
 
 const CATEGORY_SUFFIX = {
   public: 'public',
@@ -134,6 +135,8 @@ export const transferStock = async ({ fromBranch, toBranch, currencyCode, instru
   const qty = Number(quantity);
   if (!from || !to || from === to) throw new AppError('Choose two different branches', 400);
   if (!code || !(qty > 0)) throw new AppError('Currency and a positive quantity are required', 400);
+  await assertBranchExists(from);
+  await assertBranchExists(to);
   await assertDayOpen(from, date);
   await assertDayOpen(to, date);
   const balance = await getBalance({ branchCode: from, currencyCode: code, instrument });
@@ -151,6 +154,7 @@ export const transferStock = async ({ fromBranch, toBranch, currencyCode, instru
 export const postOpeningStock = async ({ branchCode, currencyCode, instrument = 'CN', quantity, rate = 0, date = new Date(), narration = '', user }) => {
   const qty = Number(quantity);
   if (!qty) throw new AppError('Quantity is required', 400);
+  await assertBranchExists(branchCode);
   await assertDayOpen(branchCode, date);
   const code = String(currencyCode).toUpperCase();
   const entry = await StockLedger.create({

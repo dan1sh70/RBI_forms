@@ -48,6 +48,15 @@ const invoiceSchema = new mongoose.Schema(
       index: true
     },
     branchCode: { type: String, uppercase: true, trim: true, default: 'HO', index: true },
+    counterCode: { type: String, uppercase: true, trim: true, default: '' },
+    // How the INR side is settled. Cash is checked against the RBI cash limits.
+    payment: {
+      cashInr: { type: Number, default: 0, min: 0 },
+      cardInr: { type: Number, default: 0, min: 0 },
+      chequeInr: { type: Number, default: 0, min: 0 },
+      bankTransferInr: { type: Number, default: 0, min: 0 }
+    },
+    complianceWarnings: { type: [String], default: [] },
     entity: { type: String, enum: ['Individual', 'Corporate'], default: 'Individual' },
     riskCategory: { type: String, enum: ['LOW', 'MEDIUM', 'HIGH'], default: 'LOW' },
     leadNo: { type: String, default: '' },

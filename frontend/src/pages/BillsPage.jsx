@@ -7,7 +7,8 @@ import PdfPreviewModal from '../components/PdfPreviewModal';
 import { useAuth } from '../context/AuthContext';
 
 export default function BillsPage() {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
+  const [branchFilter, setBranchFilter] = useState('');
   const [searchParams] = useSearchParams();
   const [invoices, setInvoices] = useState([]);
   const [vendors, setVendors] = useState([]);
@@ -20,7 +21,7 @@ export default function BillsPage() {
 
   const load = async () => {
     try {
-      const { data } = await api.get('/invoices', { params: { q, status, createdBy, limit: 50 } });
+      const { data } = await api.get('/invoices', { params: { q, status, createdBy, branchCode: branchFilter, limit: 50 } });
       setInvoices(data.items || []);
     } catch {
       toast.error('Failed to load invoices');
@@ -29,7 +30,7 @@ export default function BillsPage() {
 
   useEffect(() => {
     load();
-  }, [status, createdBy]);
+  }, [status, createdBy, branchFilter]);
 
   useEffect(() => {
     if (user?.role === 'admin') {
@@ -112,6 +113,14 @@ export default function BillsPage() {
             <option value="reversed">Reversed</option>
             <option value="cancelled">Cancelled</option>
           </select>
+          {can('reports.consolidated') && (
+            <input
+              value={branchFilter}
+              onChange={(e) => setBranchFilter(e.target.value.toUpperCase())}
+              placeholder="All branches"
+              className="px-3 py-2 text-sm border border-slate-200 rounded-lg w-36"
+            />
+          )}
           {user?.role === 'admin' && (
             <select
               value={createdBy}
@@ -206,7 +215,7 @@ export default function BillsPage() {
                         <XCircle className="w-3.5 h-3.5" /> Cancel
                       </button>
                     )}
-                    {inv.status === 'issued' && user?.role === 'admin' && (
+                    {inv.status === 'issued' && can('invoice.reverse', inv.branchCode) && (
                       <button
                         onClick={() => setReversing(inv)}
                         className="inline-flex items-center gap-1 text-xs font-medium text-rose-700 hover:underline"

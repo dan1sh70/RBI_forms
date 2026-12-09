@@ -5,10 +5,11 @@ import { logAudit } from '../services/auditService.js';
 import { movementSummary, transactionRegister, salesToPurchaseRatio, toIstYmd } from '../services/reportService.js';
 import { toExcel, toPdf } from '../services/reportExport.js';
 import { closeDay, reopenDay } from '../services/dayCloseService.js';
+import { can, assertCan } from '../services/permissions.js';
 
 // Staff see only their own branch; admins pick a branch, or leave it blank for all branches (consolidated).
 const branchFor = (req) => {
-  if (req.user.role !== 'admin') return req.user.branchCode;
+  if (!can(req.user, 'reports.consolidated')) return req.user.branchCode;
   const b = String(req.query.branchCode || req.body?.branchCode || '').trim().toUpperCase();
   return b && b !== 'ALL' ? b : null;
 };
@@ -185,7 +186,8 @@ export const listDayCloses = async (req, res, next) => {
 
 export const createDayClose = async (req, res, next) => {
   try {
-    const branchCode = req.user.role === 'admin' ? req.body.branchCode || req.user.branchCode : req.user.branchCode;
+    const branchCode = (req.body.branchCode || req.user.branchCode).toUpperCase();
+    assertCan(req.user, 'day.close', branchCode);
     const businessDate = req.body.businessDate || toIstYmd();
     const close = await closeDay({ branchCode, businessDate, user: req.user, remarks: req.body.remarks });
     await logAudit({ user: req.user, action: 'CLOSE_DAY', resourceType: 'DayClose', resourceId: close._id, details: { branchCode, businessDate }, req });
@@ -198,6 +200,7 @@ export const createDayClose = async (req, res, next) => {
 export const deleteDayClose = async (req, res, next) => {
   try {
     const { branchCode, businessDate } = req.params;
+    assertCan(req.user, 'day.reopen', branchCode);
     const reason = String(req.body?.reason || req.query.reason || '').trim();
     if (reason.length < 3) return next(new AppError('Give a reason for reopening the day', 400));
     await reopenDay({ branchCode, businessDate });

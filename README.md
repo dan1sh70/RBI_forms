@@ -32,3 +32,11 @@ A production-oriented MERN stack platform for managing customers, foreign exchan
 - **Day-end close**: locks a branch's day (no issuing, reversing or stock moves dated that day); admin reopens with a reason. Closing stock is snapshotted.
 - Reversed bills net out of FLM totals and are listed, struck through, in the registers.
 - API: `/api/reports/flm1`, `/api/reports/flm8`, `/api/reports/register`, `/api/reports/sales-purchase-ratio` (add `export=xlsx|pdf`), `/api/day-close`.
+
+## Phase 3: branches and controls
+- **Branch master** (Settings > Branches) with counters per branch. Every branch code used in bills and stock must exist. On first start, branches are created for codes already in use.
+- **Switch branch / counter** from the top bar. Users may switch to the branches listed for them (admins: any). Bills record the branch and counter.
+- **Roles and permissions** (`backend/src/services/permissions.js`): Administrator, Branch Manager, Counter Staff, Vendor/Agent. Managers reverse bills, issue for high-risk customers and reopen days, in their own branch only. Managers see all bills of their branch.
+- **Financial-year lock** (Settings > Financial Years): nothing dated in a locked year can be issued, reversed or moved; unlocking needs a reason.
+- **RBI cash limits** (Settings > Cash Limits): customer cash for a journey must be below ₹50,000 (same-day bills for the PAN are added up); cash paid to a resident seller up to USD 1,000, to a foreign visitor/NRI up to USD 3,000. A payment split on the bill (cash, card, cheque, transfer); blank means all cash.
+- **Risk category**: high-risk customers' bills need a manager or admin to issue; staff save them as drafts. Warnings for Nepal/Bhutan travel, missing or expired ID, and PAN not linked to Aadhaar.

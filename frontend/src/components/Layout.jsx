@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import toast from 'react-hot-toast';
+import api from '../api/client';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -13,6 +15,7 @@ import {
   Settings,
   Search,
   Coins,
+  Building2,
   BarChart3,
   Calendar,
   LogOut,
@@ -32,12 +35,30 @@ const navItems = [
   { to: '/submissions', label: 'Form Submissions', icon: Inbox },
   { to: '/pdfs', label: 'PDF Documents', icon: FileCheck2 },
   { to: '/payments', label: 'Payments', icon: CreditCard },
-  { to: '/staff', label: 'Staff Management', icon: UserCog, adminOnly: true },
+  { to: '/staff', label: 'Users & Roles', icon: UserCog, permission: 'users.manage' },
   { to: '/settings', label: 'Settings', icon: Settings }
 ];
 
 export default function Layout() {
-  const { user, logout } = useAuth();
+  const { user, logout, switchBranch, can } = useAuth();
+  const [branches, setBranches] = useState([]);
+  useEffect(() => {
+    if (user) api.get('/branches').then((r) => setBranches((r.data.items || []).filter((b) => b.isActive))).catch(() => {});
+  }, [user?.id]);
+  // Branches this user may work at: all for admins, otherwise their current one plus the allowed list.
+  const myBranches = branches.filter(
+    (b) => can('branches.manage') || b.code === user?.branchCode || (user?.allowedBranches || []).includes(b.code)
+  );
+  const onSwitch = async (value) => {
+    const [branchCode, counterCode] = value.split('|');
+    try {
+      await switchBranch(branchCode, counterCode);
+      toast.success(`Now working at ${branchCode}, counter ${counterCode}`);
+      navigate('/');
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not switch branch');
+    }
+  };
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -81,7 +102,7 @@ export default function Layout() {
 
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
           {navItems
-            .filter((item) => !item.adminOnly || user?.role === 'admin')
+            .filter((item) => !item.permission || can(item.permission))
             .map((item) => {
               const Icon = item.icon;
               return (
@@ -139,6 +160,27 @@ export default function Layout() {
           </div>
 
           <div className="flex items-center gap-3">
+            {myBranches.length > 0 && (
+              <label className="flex items-center gap-1.5 px-2 py-1 bg-teal-50 border border-teal-200 rounded-lg text-xs font-semibold text-teal-800" title="Switch branch / counter">
+                <Building2 className="w-3.5 h-3.5" />
+                <select
+                  value={`${user?.branchCode}|${user?.counterCode}`}
+                  onChange={(e) => onSwitch(e.target.value)}
+                  className="bg-transparent focus:outline-none cursor-pointer"
+                >
+                  {myBranches.flatMap((b) =>
+                    (b.counters?.length ? b.counters : ['C1']).map((c) => (
+                      <option key={`${b.code}|${c}`} value={`${b.code}|${c}`}>
+                        {b.code} · {c}
+                      </option>
+                    ))
+                  )}
+                  {!myBranches.some((b) => b.code === user?.branchCode) && (
+                    <option value={`${user?.branchCode}|${user?.counterCode}`}>{user?.branchCode} · {user?.counterCode}</option>
+                  )}
+                </select>
+              </label>
+            )}
             <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-600">
               <Calendar className="w-3.5 h-3.5 text-slate-500" />
               <span>{todayStr}</span>
@@ -149,7 +191,7 @@ export default function Layout() {
               </div>
               <div className="hidden md:block text-left">
                 <div className="text-xs font-semibold text-slate-800 leading-none">{user?.name}</div>
-                <div className="text-[11px] text-slate-500 capitalize mt-0.5">{user?.role}</div>
+                <div className="text-[11px] text-slate-500 mt-0.5">{user?.roleLabel || user?.role}</div>
               </div>
             </div>
           </div>

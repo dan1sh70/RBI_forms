@@ -3,9 +3,10 @@ import TcsRule from '../models/TcsRule.js';
 import { AppError } from '../utils/AppError.js';
 import { logAudit } from '../services/auditService.js';
 import { getBalances, transferStock, postOpeningStock } from '../services/stockService.js';
+import { can, assertCan } from '../services/permissions.js';
 
 const ownBranch = (req, requested) =>
-  req.user.role === 'admin' ? (requested ? String(requested).toUpperCase() : null) : req.user.branchCode;
+  can(req.user, 'reports.consolidated') ? (requested ? String(requested).toUpperCase() : null) : req.user.branchCode;
 
 export const listBalances = async (req, res, next) => {
   try {
@@ -42,7 +43,8 @@ export const listLedger = async (req, res, next) => {
 
 export const createTransfer = async (req, res, next) => {
   try {
-    const fromBranch = req.user.role === 'admin' ? req.body.fromBranch : req.user.branchCode;
+    const fromBranch = can(req.user, 'stock.transfer') && req.body.fromBranch ? req.body.fromBranch : req.user.branchCode;
+    assertCan(req.user, 'stock.transfer', fromBranch);
     const transferId = await transferStock({ ...req.body, fromBranch, user: req.user });
     await logAudit({ user: req.user, action: 'STOCK_TRANSFER', resourceType: 'StockLedger', details: { transferId, ...req.body }, req });
     res.status(201).json({ success: true, transferId });

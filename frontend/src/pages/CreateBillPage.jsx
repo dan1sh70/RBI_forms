@@ -53,6 +53,10 @@ export default function CreateBillPage() {
   const [tourPackage, setTourPackage] = useState(false);
   const [educationLoan, setEducationLoan] = useState(false);
   const [preview, setPreview] = useState(null);
+  const [canIssue, setCanIssue] = useState(true);
+  // How the INR side is paid. Left blank, the whole bill counts as cash for the RBI cash limits.
+  const [payment, setPayment] = useState({ cashInr: '', cardInr: '', chequeInr: '', bankTransferInr: '' });
+  const paymentBody = () => Object.fromEntries(Object.entries(payment).map(([k, v]) => [k, Number(v || 0)]));
   const [previewError, setPreviewError] = useState('');
 
   const [countryToVisit, setCountryToVisit] = useState('');
@@ -188,16 +192,19 @@ export default function CreateBillPage() {
           tourPackage,
           educationLoan,
           tcsExempt: customer?.tcsExempt,
-          tcsExemptionRemarks: customer?.tcsExemptionRemarks
+          tcsExemptionRemarks: customer?.tcsExemptionRemarks,
+          countryToVisit,
+          payment: paymentBody()
         });
         setPreview(data.bill);
+        setCanIssue(data.canIssue !== false);
         setPreviewError('');
       } catch (err) {
         setPreviewError(err.response?.data?.message || 'Could not calculate totals');
       }
     }, 350);
     return () => clearTimeout(previewTimer.current);
-  }, [lines, transactionType, counterpartyType, purposeCode, tourPackage, educationLoan, customer?._id, customer?.tcsExempt, customer?.stateCode, header.branchCode]);
+  }, [lines, transactionType, counterpartyType, purposeCode, tourPackage, educationLoan, customer?._id, customer?.tcsExempt, customer?.stateCode, customer?.riskCategory, header.branchCode, payment, countryToVisit]);
 
   const handlePanLookup = async () => {
     const pan = panInput.trim().toUpperCase();
@@ -247,6 +254,7 @@ export default function CreateBillPage() {
         lines: usable,
         ...header,
         riskCategory: customer.riskCategory,
+        payment: paymentBody(),
         tourPackage,
         educationLoan,
         countryToVisit,
@@ -504,6 +512,24 @@ export default function CreateBillPage() {
             >
               <Plus className="w-3.5 h-3.5" /> Add currency
             </button>
+
+            <div className="pt-3 border-t border-slate-100 space-y-2">
+              <div className="text-xs font-medium text-slate-500">
+                {transactionType === 'Sale' ? 'Customer pays us by' : 'We pay the customer by'} (INR; leave blank if all cash)
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+                {[
+                  ['cashInr', 'Cash'],
+                  ['cardInr', 'Card'],
+                  ['chequeInr', 'Cheque / DD'],
+                  ['bankTransferInr', 'Bank transfer']
+                ].map(([k, label]) => (
+                  <Field key={k} label={label}>
+                    <input type="number" min="0" value={payment[k]} onChange={(e) => setPayment({ ...payment, [k]: e.target.value })} className={inputCls} />
+                  </Field>
+                ))}
+              </div>
+            </div>
           </div>
 
           {/* Step 3: Form A2, Annexure & FEMA Details */}
@@ -544,6 +570,12 @@ export default function CreateBillPage() {
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4 sticky top-24">
             <h2 className="text-sm font-semibold text-slate-900">Live bill summary</h2>
             {previewError && <p className="text-xs text-rose-600">{previewError}</p>}
+            {preview?.compliance?.blocks?.map((b) => (
+              <p key={b} className="text-xs text-rose-700 bg-rose-50 rounded-lg px-3 py-2">{b}</p>
+            ))}
+            {preview?.compliance?.warnings?.map((w) => (
+              <p key={w} className="text-xs text-amber-800 bg-amber-50 rounded-lg px-3 py-2">{w}</p>
+            ))}
             {stockShort.length > 0 && (
               <p className="text-xs text-rose-700 bg-rose-50 rounded-lg px-3 py-2">Not enough stock: {stockShort.join('; ')}</p>
             )}
@@ -615,7 +647,8 @@ export default function CreateBillPage() {
             <div className="space-y-2 pt-2">
               <button
                 type="button"
-                disabled={submitting}
+                disabled={submitting || !canIssue}
+                title={canIssue ? '' : 'Fix the items in red, or save as a draft for a manager to issue'}
                 onClick={() => handleCreateAndGenerate(true)}
                 className="w-full py-2.5 bg-[#0f766e] hover:bg-[#0d645d] text-white text-sm font-medium rounded-lg flex items-center justify-center gap-2 disabled:opacity-60"
               >

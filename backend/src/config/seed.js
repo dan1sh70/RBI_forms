@@ -3,6 +3,8 @@ import CurrencyConfig from '../models/CurrencyConfig.js';
 import TaxConfig from '../models/TaxConfig.js';
 import CompanySettings from '../models/CompanySettings.js';
 import TcsRule from '../models/TcsRule.js';
+import Branch from '../models/Branch.js';
+import Invoice from '../models/Invoice.js';
 import StockLedger from '../models/StockLedger.js';
 import { DEFAULT_TCS_RULES } from '../services/forexCalc.js';
 
@@ -21,6 +23,13 @@ export const seedDefaults = async () => {
       email: 'staff@forexflow.in',
       password: 'Password123!',
       role: 'staff',
+      branchCode: 'MUM-01'
+    });
+    await User.create({
+      name: 'Rahul Manager',
+      email: 'manager@forexflow.in',
+      password: 'Password123!',
+      role: 'manager',
       branchCode: 'MUM-01'
     });
   }
@@ -42,6 +51,18 @@ export const seedDefaults = async () => {
     const currencies = await CurrencyConfig.find({ stockBalance: { $gt: 0 } });
     for (const c of currencies) {
       await StockLedger.create({ branchCode, currencyCode: c.code, instrument: 'CN', entryDate: new Date(), category: 'opening', qtyIn: c.stockBalance, narration: 'Opening stock (migrated)' });
+    }
+  }
+
+  // Branch master: on first run, create a branch for every code already in use.
+  if ((await Branch.countDocuments()) === 0) {
+    const codes = new Set([
+      ...(await User.distinct('branchCode')),
+      ...(await StockLedger.distinct('branchCode')),
+      ...(await Invoice.distinct('branchCode'))
+    ].map((c) => String(c || '').toUpperCase()).filter(Boolean));
+    for (const code of codes) {
+      await Branch.create({ code, name: code, counters: ['C1', 'C2'] });
     }
   }
 

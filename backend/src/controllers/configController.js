@@ -97,6 +97,10 @@ export const updateCompanySettings = async (req, res, next) => {
 };
 
 // --- Staff Management ---
+const normaliseBranches = (v) =>
+  (Array.isArray(v) ? v : String(v || '').split(','))
+    .map((b) => String(b).trim().toUpperCase())
+    .filter(Boolean);
 export const listStaff = async (req, res, next) => {
   try {
     const users = await User.find().sort({ createdAt: -1 });
@@ -108,7 +112,8 @@ export const listStaff = async (req, res, next) => {
 
 export const createStaff = async (req, res, next) => {
   try {
-    const user = await User.create(req.body);
+    const { name, email, password, role, branchCode, allowedBranches, counterCode } = req.body;
+    const user = await User.create({ name, email, password, role, branchCode, allowedBranches: normaliseBranches(allowedBranches), counterCode });
     await logAudit({ user: req.user, action: 'CREATE_STAFF', resourceType: 'User', resourceId: user._id, details: { email: user.email, role: user.role }, req });
     res.status(201).json({
       success: true,
@@ -121,7 +126,13 @@ export const createStaff = async (req, res, next) => {
 
 export const updateStaffStatus = async (req, res, next) => {
   try {
-    const user = await User.findByIdAndUpdate(req.params.id, { isActive: req.body.isActive, role: req.body.role }, { new: true });
+    const updates = {};
+    for (const k of ['isActive', 'role', 'branchCode', 'counterCode']) if (req.body[k] !== undefined) updates[k] = req.body[k];
+    if (req.body.allowedBranches !== undefined) updates.allowedBranches = normaliseBranches(req.body.allowedBranches);
+    if (String(req.params.id) === String(req.user._id) && (updates.role && updates.role !== 'admin' || updates.isActive === false)) {
+      return next(new AppError('You cannot remove your own admin access', 400));
+    }
+    const user = await User.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true });
     if (!user) return next(new AppError('User not found', 404));
     await logAudit({ user: req.user, action: 'UPDATE_STAFF', resourceType: 'User', resourceId: user._id, req });
     res.json({ success: true, user });

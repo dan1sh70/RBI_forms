@@ -28,13 +28,27 @@ export const AuthProvider = ({ children }) => {
     return data.user;
   };
 
+  // Move to another branch / counter; everything after this works in the new branch.
+  const switchBranch = async (branchCode, counterCode) => {
+    const { data } = await api.post('/auth/switch-branch', { branchCode, counterCode });
+    setUser(data.user);
+    return data.user;
+  };
+
+  // can('invoice.reverse', 'MUM-01'): same rules as the server, for showing or hiding buttons.
+  const can = (permission, branchCode = null) => {
+    const scope = user?.permissions?.[permission];
+    if (!scope) return false;
+    return scope === 'all' || !branchCode || branchCode === user.branchCode;
+  };
+
   const logout = async () => {
     await api.post('/auth/logout');
     setUser(null);
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, switchBranch, can }}>
       {children}
     </AuthContext.Provider>
   );

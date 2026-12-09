@@ -2,6 +2,20 @@ import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import { AppError } from '../utils/AppError.js';
 import { logAudit } from '../services/auditService.js';
+import Branch from '../models/Branch.js';
+import { permissionsFor, can, ROLE_LABELS } from '../services/permissions.js';
+
+const publicUser = (user) => ({
+  id: user._id,
+  name: user.name,
+  email: user.email,
+  role: user.role,
+  roleLabel: ROLE_LABELS[user.role] || user.role,
+  branchCode: user.branchCode,
+  counterCode: user.counterCode,
+  allowedBranches: user.allowedBranches || [],
+  permissions: permissionsFor(user)
+});
 
 const signToken = (id) =>
   jwt.sign({ id }, process.env.JWT_SECRET || 'dev_secret_key_change_in_prod', {
@@ -41,16 +55,7 @@ export const login = async (req, res, next) => {
 
     await logAudit({ user, action: 'LOGIN', resourceType: 'User', resourceId: user._id, req });
 
-    res.json({
-      success: true,
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        branchCode: user.branchCode
-      }
-    });
+    res.json({ success: true, user: publicUser(user) });
   } catch (err) {
     next(err);
   }
@@ -65,14 +70,30 @@ export const logout = async (req, res) => {
 };
 
 export const getMe = async (req, res) => {
-  res.json({
-    success: true,
-    user: {
-      id: req.user._id,
-      name: req.user.name,
-      email: req.user.email,
-      role: req.user.role,
-      branchCode: req.user.branchCode
+  res.json({ success: true, user: publicUser(req.user) });
+};
+
+// Switch the branch and counter the user is working at (the old software's "Switch Branch/Counter").
+export const switchBranch = async (req, res, next) => {
+  try {
+    const branchCode = String(req.body.branchCode || '').trim().toUpperCase();
+    const counterCode = String(req.body.counterCode || 'C1').trim().toUpperCase();
+    const allowed = can(req.user, 'branches.manage') || branchCode === req.user.branchCode || (req.user.allowedBranches || []).includes(branchCode);
+    if (!allowed) return next(new AppError(`You are not allowed to work at ${branchCode}`, 403));
+    const branch = await Branch.findOne({ code: branchCode, isActive: true });
+    if (!branch) return next(new AppError(`Unknown or inactive branch ${branchCode}`, 400));
+    if (branch.counters?.length && !branch.counters.includes(counterCode)) {
+      return next(new AppError(`Counter ${counterCode} does not exist at ${branchCode}`, 400));
     }
-  });
+    const from = `${req.user.branchCode}/${req.user.counterCode}`;
+    // Remember the home branch so the user can always switch back.
+    if (!req.user.allowedBranches.includes(req.user.branchCode)) req.user.allowedBranches.push(req.user.branchCode);
+    req.user.branchCode = branchCode;
+    req.user.counterCode = counterCode;
+    await req.user.save({ validateBeforeSave: false });
+    await logAudit({ user: req.user, action: 'SWITCH_BRANCH', resourceType: 'User', resourceId: req.user._id, details: { from, to: `${branchCode}/${counterCode}` }, req });
+    res.json({ success: true, user: publicUser(req.user) });
+  } catch (err) {
+    next(err);
+  }
 };

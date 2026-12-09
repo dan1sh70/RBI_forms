@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { protect, authorize } from '../middleware/auth.js';
+import { requirePermission } from '../services/permissions.js';
 import { lookupByPan, listCustomers, getCustomer, createCustomer, updateCustomer } from '../controllers/customerController.js';
 import {
   createInvoice,
@@ -42,6 +43,7 @@ import {
   createFormSubmission
 } from '../controllers/formController.js';
 import { flm1, flm8, register, ratio, listDayCloses, createDayClose, deleteDayClose } from '../controllers/reportController.js';
+import { listBranches, upsertBranch, listFyLocks, lockFy, unlockFy } from '../controllers/branchController.js';
 import { generateForInvoice, listPdfDocuments, streamPdfDocument } from '../controllers/pdfController.js';
 
 const router = Router();
@@ -65,14 +67,14 @@ router.post('/invoices/preview', previewInvoice);
 router.post('/invoices', createInvoice);
 router.put('/invoices/:id', updateDraftInvoice);
 router.post('/invoices/:id/issue', issueInvoice);
-router.post('/invoices/:id/reverse', authorize('admin'), reverseInvoice);
+router.post('/invoices/:id/reverse', requirePermission('invoice.reverse'), reverseInvoice);
 router.post('/invoices/:id/cancel', cancelDraftInvoice);
 
 // Stock ledger
 router.get('/stock/balances', listBalances);
 router.get('/stock/ledger', listLedger);
 router.post('/stock/transfers', createTransfer);
-router.post('/stock/opening', authorize('admin'), createOpeningStock);
+router.post('/stock/opening', requirePermission('stock.opening'), createOpeningStock);
 
 // RBI reports and day-end close
 router.get('/reports/flm1', flm1);
@@ -81,7 +83,15 @@ router.get('/reports/register', register);
 router.get('/reports/sales-purchase-ratio', ratio);
 router.get('/day-close', listDayCloses);
 router.post('/day-close', createDayClose);
-router.delete('/day-close/:branchCode/:businessDate', authorize('admin'), deleteDayClose);
+router.delete('/day-close/:branchCode/:businessDate', requirePermission('day.reopen'), deleteDayClose);
+
+// Branches and financial-year locks
+router.get('/branches', listBranches);
+router.post('/branches', requirePermission('branches.manage'), upsertBranch);
+router.put('/branches/:id', requirePermission('branches.manage'), upsertBranch);
+router.get('/fy-locks', listFyLocks);
+router.post('/fy-locks', requirePermission('fy.lock'), lockFy);
+router.delete('/fy-locks/:financialYear', requirePermission('fy.lock'), unlockFy);
 
 // TCS rules
 router.get('/tcs-rules', listTcsRules);
@@ -109,8 +119,8 @@ router.post('/taxes', authorize('admin'), upsertTax);
 router.put('/taxes/:id', authorize('admin'), upsertTax);
 
 router.get('/currencies', listCurrencies);
-router.post('/currencies', authorize('admin'), upsertCurrency);
-router.put('/currencies/:id', authorize('admin'), upsertCurrency);
+router.post('/currencies', requirePermission('rates.edit'), upsertCurrency);
+router.put('/currencies/:id', requirePermission('rates.edit'), upsertCurrency);
 
 router.get('/settings/company', getCompanySettings);
 router.put('/settings/company', authorize('admin'), updateCompanySettings);
