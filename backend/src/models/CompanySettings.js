@@ -18,7 +18,9 @@ const companySettingsSchema = new mongoose.Schema(
     // RBI Master Direction on money changing: cash limits (editable in case RBI changes them)
     saleCashLimitInr: { type: Number, default: 50000 }, // customer may pay cash only BELOW this per journey
     purchaseCashLimitUsdResident: { type: Number, default: 1000 }, // cash paid to a resident seller, per transaction
-    purchaseCashLimitUsdNonResident: { type: Number, default: 3000 } // cash paid to foreign visitors / NRIs
+    purchaseCashLimitUsdNonResident: { type: Number, default: 3000 }, // cash paid to foreign visitors / NRIs
+    lrsLimitUsd: { type: Number, default: 250000 }, // Liberalised Remittance Scheme, per resident PAN per financial year
+    eInvoiceEnabled: { type: Boolean, default: true } // generate an IRN for B2B bills (customer has a GSTIN)
   },
   { timestamps: true }
 );

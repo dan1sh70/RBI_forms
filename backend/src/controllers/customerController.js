@@ -119,3 +119,20 @@ export const updateCustomer = async (req, res, next) => {
     next(err);
   }
 };
+
+// Read a PAN card or passport photo page and return the KYC fields found (nothing is saved here).
+export const scanKyc = async (req, res, next) => {
+  try {
+    const { image = '', docType = 'auto' } = req.body || {};
+    const m = String(image).match(/^data:image\/(png|jpe?g|webp);base64,(.+)$/);
+    if (!m) return next(new AppError('Upload a PNG, JPG or WebP photo of the PAN card or passport', 400));
+    const buffer = Buffer.from(m[2], 'base64');
+    if (buffer.length > 8 * 1024 * 1024) return next(new AppError('Image is larger than 8 MB', 400));
+    const { scanDocument } = await import('../services/kycScanService.js');
+    const result = await scanDocument(buffer, ['pan', 'passport'].includes(docType) ? docType : 'auto');
+    await logAudit({ user: req.user, action: 'KYC_SCAN', resourceType: 'Customer', details: { documentType: result.documentType, found: result.found }, req });
+    res.json({ success: true, ...result, text: undefined });
+  } catch (err) {
+    next(err);
+  }
+};

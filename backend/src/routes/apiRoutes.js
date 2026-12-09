@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { protect, authorize } from '../middleware/auth.js';
 import { requirePermission } from '../services/permissions.js';
-import { lookupByPan, listCustomers, getCustomer, createCustomer, updateCustomer } from '../controllers/customerController.js';
+import { lookupByPan, scanKyc, listCustomers, getCustomer, createCustomer, updateCustomer } from '../controllers/customerController.js';
 import {
   createInvoice,
   updateDraftInvoice,
@@ -11,7 +11,8 @@ import {
   getDashboardStats,
   previewInvoice,
   reverseInvoice,
-  cancelDraftInvoice
+  cancelDraftInvoice,
+  retryEinvoice
 } from '../controllers/invoiceController.js';
 import {
   listBalances,
@@ -44,7 +45,7 @@ import {
 } from '../controllers/formController.js';
 import { flm1, flm8, register, ratio, listDayCloses, createDayClose, deleteDayClose } from '../controllers/reportController.js';
 import { listBranches, upsertBranch, listFyLocks, lockFy, unlockFy } from '../controllers/branchController.js';
-import { generateForInvoice, listPdfDocuments, streamPdfDocument } from '../controllers/pdfController.js';
+import { generateForInvoice, sendInvoice, integrationStatus, listPdfDocuments, streamPdfDocument } from '../controllers/pdfController.js';
 
 const router = Router();
 
@@ -54,6 +55,7 @@ router.use(protect);
 router.get('/dashboard/stats', getDashboardStats);
 
 // Customers & PAN lookup
+router.post('/kyc/scan', scanKyc);
 router.get('/customers/pan/:pan', lookupByPan);
 router.get('/customers', listCustomers);
 router.get('/customers/:id', getCustomer);
@@ -69,6 +71,7 @@ router.put('/invoices/:id', updateDraftInvoice);
 router.post('/invoices/:id/issue', issueInvoice);
 router.post('/invoices/:id/reverse', requirePermission('invoice.reverse'), reverseInvoice);
 router.post('/invoices/:id/cancel', cancelDraftInvoice);
+router.post('/invoices/:id/einvoice', retryEinvoice);
 
 // Stock ledger
 router.get('/stock/balances', listBalances);
@@ -99,6 +102,8 @@ router.put('/tcs-rules/:id', authorize('admin'), updateTcsRule);
 
 // PDFs
 router.post('/pdfs/generate/:invoiceId', generateForInvoice);
+router.post('/invoices/:invoiceId/send', sendInvoice);
+router.get('/integrations/status', integrationStatus);
 router.get('/pdfs', listPdfDocuments);
 router.get('/pdfs/:id/file', streamPdfDocument);
 

@@ -14,6 +14,7 @@ import { assertFyOpen } from '../services/fyLockService.js';
 import { assertBranchExists } from '../services/branchService.js';
 import { assertCan, can } from '../services/permissions.js';
 import { checkCompliance } from '../services/complianceService.js';
+import { generateEinvoice, cancelEinvoice } from '../services/einvoiceService.js';
 const buildCustomerSnapshot = (customer) => ({
   fullName: customer.fullName,
   panNumber: customer.panNumber,
@@ -49,6 +50,22 @@ const priorSalesThisYear = async (panNumber, date, excludeId = null) => {
   if (excludeId) match._id = { $ne: excludeId };
   const [row] = await Invoice.aggregate([{ $match: match }, { $group: { _id: null, total: { $sum: '$grossInr' } } }]);
   return row?.total || 0;
+};
+
+// USD already used under LRS by this PAN this financial year (issued sales to the public).
+const priorLrsUsdThisYear = async (panNumber, date, excludeId = null) => {
+  if (!panNumber) return 0;
+  const { from, to } = fyRange(date);
+  const match = {
+    'customerSnapshot.panNumber': panNumber,
+    transactionType: 'Sale',
+    counterpartyType: 'public',
+    status: 'issued',
+    invoiceDate: { $gte: from, $lt: to }
+  };
+  if (excludeId) match._id = { $ne: excludeId };
+  const [row] = await Invoice.aggregate([{ $match: match }, { $group: { _id: null, total: { $sum: '$usdEquivalent' } } }]);
+  return Math.round((row?.total || 0) * 100) / 100;
 };
 
 // Accept the old single-currency payload as well as the new multi-line one.
@@ -118,8 +135,16 @@ const buildBill = async ({ body, customer, user, excludeId = null }) => {
     ? { cashInr: Number(p.cashInr || 0), cardInr: Number(p.cardInr || 0), chequeInr: Number(p.chequeInr || 0), bankTransferInr: Number(p.bankTransferInr || 0) }
     : { cashInr: bill.total, cardInr: 0, chequeInr: 0, bankTransferInr: 0 };
 
+  // LRS is counted in USD at the RBI reference rate, on the INR value of the currency sold.
+  const usdRef = (await CurrencyConfig.findOne({ code: 'USD' }))?.exchangeRate || 0;
+  const usdEquivalent = usdRef ? Math.round((bill.grossInr / usdRef) * 100) / 100 : 0;
+  const lrs = {
+    priorUsdThisYear: transactionType === 'Sale' && counterpartyType === 'public' ? await priorLrsUsdThisYear(customer?.panNumber, invoiceDate, excludeId) : 0,
+    limitUsd: company.lrsLimitUsd ?? 250000
+  };
+
   const compliance = await checkCompliance({
-    bill: { transactionType, counterpartyType, branchCode, invoiceDate, payment, totalInvoiceValue: bill.total },
+    bill: { transactionType, counterpartyType, branchCode, invoiceDate, payment, totalInvoiceValue: bill.total, usdEquivalent, lrs },
     customer,
     user,
     countryToVisit: body.countryToVisit,
@@ -131,6 +156,8 @@ const buildBill = async ({ body, customer, user, excludeId = null }) => {
     payment,
     compliance,
     complianceWarnings: compliance.warnings,
+    usdEquivalent,
+    lrs,
     transactionType,
     counterpartyType,
     invoiceDate,
@@ -204,6 +231,11 @@ const issue = async (invoice, user, compliance = { blocks: [] }) => {
   fillTcsAnnexure(invoice);
   await invoice.save();
   await postInvoiceToLedger(invoice, user);
+  // B2B bills get an IRN. A failure is kept on the bill (retry from the bill list); the bill stays issued.
+  if (invoice.customerSnapshot?.gstinUin) {
+    await generateEinvoice(invoice);
+    await invoice.save();
+  }
 };
 
 export const previewInvoice = async (req, res, next) => {
@@ -353,10 +385,29 @@ export const reverseInvoice = async (req, res, next) => {
     await reverseInvoiceInLedger(invoice, req.user);
     invoice.status = 'reversed';
     invoice.reversal = { reason, reversedBy: req.user._id, reversedAt: new Date() };
+    await cancelEinvoice(invoice, reason);
     await invoice.save();
 
     await logAudit({ user: req.user, action: 'REVERSE_INVOICE', resourceType: 'Invoice', resourceId: invoice._id, details: { invoiceNumber: invoice.invoiceNumber, reason }, req });
     res.json({ success: true, invoice });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Generate (or retry) the GST e-invoice for an issued B2B bill.
+export const retryEinvoice = async (req, res, next) => {
+  try {
+    const invoice = await Invoice.findById(req.params.id);
+    if (!invoice) return next(new AppError('Invoice not found', 404));
+    if (invoice.status !== 'issued') return next(new AppError('Only issued bills get an e-invoice', 400));
+    assertCan(req.user, 'invoice.issue', invoice.branchCode);
+    if (invoice.einvoice?.status === 'generated') return res.json({ success: true, einvoice: invoice.einvoice });
+    await generateEinvoice(invoice);
+    await invoice.save();
+    await logAudit({ user: req.user, action: 'GENERATE_EINVOICE', resourceType: 'Invoice', resourceId: invoice._id, details: { status: invoice.einvoice.status }, req });
+    if (invoice.einvoice.status === 'not_applicable') return next(new AppError('E-invoice is only for B2B bills: add the customer\'s GSTIN (or e-invoicing is switched off)', 400));
+    res.json({ success: invoice.einvoice.status === 'generated', einvoice: invoice.einvoice });
   } catch (err) {
     next(err);
   }
@@ -438,27 +489,78 @@ export const getInvoice = async (req, res, next) => {
 
 export const getDashboardStats = async (req, res, next) => {
   try {
-    const startOfToday = new Date();
-    startOfToday.setHours(0, 0, 0, 0);
+    const { getBalances } = await import('../services/stockService.js');
+    const { istDayStart, istDayEnd, toIstYmd } = await import('../services/reportService.js');
+    const { isDayClosed } = await import('../services/dayCloseService.js');
+    // Admins see every branch (or one, with ?branchCode); everyone else sees their own branch.
+    const all = can(req.user, 'reports.consolidated');
+    const branchCode = all ? (req.query.branchCode ? String(req.query.branchCode).toUpperCase() : null) : req.user.branchCode;
+    const scope = branchCode ? { branchCode } : {};
+    const today = toIstYmd(new Date());
+    const dayStart = istDayStart(today);
+    const DAYS = 14;
+    const trendStart = new Date(dayStart.getTime() - (DAYS - 1) * 86400000);
 
-    const [todayInvoices, pendingCount, recentInvoices, currencies, pendingKycCount] = await Promise.all([
-      Invoice.find({ createdAt: { $gte: startOfToday } }),
-      Invoice.countDocuments({ status: 'draft' }),
-      Invoice.find().sort({ createdAt: -1 }).limit(6),
+    const [byType, trendRows, pendingCount, recentInvoices, currencies, pendingKycCount, balances, einvoiceFailed, closed] = await Promise.all([
+      Invoice.aggregate([
+        { $match: { ...scope, status: 'issued', invoiceDate: { $gte: dayStart, $lt: istDayEnd(today) } } },
+        { $group: { _id: '$transactionType', count: { $sum: 1 }, inr: { $sum: '$totalInvoiceValue' } } }
+      ]),
+      Invoice.aggregate([
+        { $match: { ...scope, status: 'issued', invoiceDate: { $gte: trendStart, $lt: istDayEnd(today) } } },
+        {
+          $group: {
+            _id: { day: { $dateToString: { format: '%Y-%m-%d', date: '$invoiceDate', timezone: '+05:30' } }, type: '$transactionType' },
+            inr: { $sum: '$grossInr' }
+          }
+        }
+      ]),
+      Invoice.countDocuments({ ...scope, status: 'draft' }),
+      Invoice.find(scope).sort({ createdAt: -1 }).limit(6),
       CurrencyConfig.find({ isActive: true }).sort({ code: 1 }),
-      Customer.countDocuments({ kycVerified: false })
+      Customer.countDocuments({ kycVerified: false }),
+      getBalances(branchCode ? { branchCode } : {}),
+      Invoice.countDocuments({ ...scope, 'einvoice.status': 'failed' }),
+      branchCode ? isDayClosed(branchCode, new Date()) : Promise.resolve(null)
     ]);
 
-    const todayVolumeInr = todayInvoices.reduce((sum, inv) => sum + (inv.totalInvoiceValue || 0), 0);
+    const t = (type) => byType.find((r) => r._id === type) || { count: 0, inr: 0 };
+    const sales = t('Sale');
+    const purchases = t('Purchase');
+
+    // Live stock from the ledger: one row per currency with a per-branch split.
+    const stock = currencies.map((c) => {
+      const rows = balances.filter((b) => b.currencyCode === c.code);
+      const byBranch = {};
+      rows.forEach((r) => {
+        byBranch[r.branchCode] = Math.round(((byBranch[r.branchCode] || 0) + r.balance) * 100) / 100;
+      });
+      const balance = Math.round(rows.reduce((s, r) => s + r.balance, 0) * 100) / 100;
+      return { code: c.code, name: c.name, symbol: c.symbol, balance, byBranch, reorderLevel: c.reorderLevel, buyRate: c.buyRate, sellRate: c.sellRate, exchangeRate: c.exchangeRate, low: balance <= c.reorderLevel };
+    });
+
+    const trend = Array.from({ length: DAYS }, (_, i) => {
+      const day = toIstYmd(new Date(trendStart.getTime() + i * 86400000 + 6 * 3600000));
+      const v = (type) => Math.round(trendRows.find((r) => r._id.day === day && r._id.type === type)?.inr || 0);
+      return { day, saleInr: v('Sale'), purchaseInr: v('Purchase') };
+    });
 
     res.json({
       success: true,
+      scope: branchCode || 'ALL',
       stats: {
-        transactionsToday: todayInvoices.length,
-        forexExchangedToday: todayVolumeInr,
+        transactionsToday: sales.count + purchases.count,
+        forexExchangedToday: sales.inr + purchases.inr,
+        salesToday: { count: sales.count, inr: sales.inr },
+        purchasesToday: { count: purchases.count, inr: purchases.inr },
         needsApproval: pendingCount,
-        pendingKycCount
+        pendingKycCount,
+        einvoiceFailed,
+        dayClosed: closed
       },
+      stock,
+      lowStock: stock.filter((s) => s.low).map((s) => s.code),
+      trend,
       recentInvoices,
       currencies
     });

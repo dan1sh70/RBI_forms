@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Search, FileCheck2, Save, Send, Plus, Trash2 } from 'lucide-react';
+import { Search, FileCheck2, Save, Send, Plus, Trash2, ScanLine, Loader2 } from 'lucide-react';
 import api from '../api/client';
 import SignaturePad from '../components/SignaturePad';
 import PdfPreviewModal from '../components/PdfPreviewModal';
@@ -215,7 +215,8 @@ export default function CreateBillPage() {
         setCustomer(data.customer);
         toast.success(`Loaded customer: ${data.customer.fullName}`);
       } else {
-        setCustomer({ fullName: '', panNumber: pan, mobile: '', email: '', nationality: 'Indian', country: 'India', riskCategory: 'LOW', aadhaarSeedingStatus: 'unknown' });
+        // Keep anything already typed or scanned (e.g. from a passport) for a new customer.
+        setCustomer((c) => ({ fullName: '', mobile: '', email: '', nationality: 'Indian', country: 'India', riskCategory: 'LOW', aadhaarSeedingStatus: 'unknown', ...(c && !c._id ? c : {}), panNumber: pan }));
         toast('New customer. Fill in the KYC details below.');
       }
     } catch {
@@ -224,6 +225,81 @@ export default function CreateBillPage() {
   };
 
   const setCust = (patch) => setCustomer((c) => ({ ...c, ...patch }));
+
+  // Scan a PAN card or passport photo page: OCR runs on our server, fields are filled for the user to check.
+  const scanInput = useRef(null);
+  const [scanning, setScanning] = useState(false);
+  const shrinkImage = (file) =>
+    new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 1800 / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(img.src);
+        resolve(canvas.toDataURL('image/jpeg', 0.9));
+      };
+      img.onerror = reject;
+      img.src = URL.createObjectURL(file);
+    });
+  const handleScan = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setScanning(true);
+    try {
+      const image = await shrinkImage(file);
+      const { data } = await api.post('/kyc/scan', { image });
+      if (!data.found) {
+        toast.error('Could not read a PAN or passport in that photo. Try a sharper, straight-on photo in good light.');
+        return;
+      }
+      const f = data.fields;
+      const fillBlank = (c, patch) => {
+        const out = { ...c };
+        Object.entries(patch).forEach(([k, v]) => {
+          if (v && !out[k]) out[k] = v;
+        });
+        return out;
+      };
+      if (f.documentType === 'pan') {
+        setPanInput(f.panNumber);
+        let existing = null;
+        try {
+          const { data: found } = await api.get(`/customers/pan/${f.panNumber}`);
+          if (found.found) existing = found.customer;
+        } catch {
+          /* lookup failure: treat as new */
+        }
+        if (existing) {
+          setCustomer(existing);
+          toast.success(`PAN ${f.panNumber} read. Loaded existing customer ${existing.fullName}.`);
+        } else {
+          setCustomer((c) => fillBlank(c && c.panNumber === f.panNumber ? c : { nationality: 'Indian', country: 'India', riskCategory: 'LOW', aadhaarSeedingStatus: 'unknown', panNumber: f.panNumber }, {
+            fullName: f.fullName,
+            dateOfBirth: f.dateOfBirth
+          }));
+          toast.success(`PAN card read: ${f.panNumber}${f.fullName ? `, ${f.fullName}` : ''}. Please check the details.`);
+        }
+      } else {
+        setCustomer((c) => fillBlank(c || { country: 'India', riskCategory: 'LOW', aadhaarSeedingStatus: 'unknown', panNumber: panInput || '' }, {
+          fullName: f.fullName,
+          dateOfBirth: f.dateOfBirth,
+          nationality: f.nationality,
+          passportNumber: f.passportNumber,
+          passportExpiryDate: f.passportExpiryDate
+        }));
+        if (f.valid) toast.success(`Passport ${f.passportNumber} read and its check digits match. Add the issue date and place.`);
+        else toast(`Passport read, but some check digits do not match. Compare the fields with the passport carefully.`, { icon: '⚠️' });
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Scan failed');
+    } finally {
+      setScanning(false);
+    }
+  };
   const dateVal = (v) => (v ? String(v).slice(0, 10) : '');
 
   const handleCreateAndGenerate = async (issueImmediately = true) => {
@@ -312,12 +388,12 @@ export default function CreateBillPage() {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-5">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <div className="xl:col-span-2 space-y-5">
           {/* Step 1: Customer KYC */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
             <h2 className="text-sm font-semibold text-slate-900">1. Customer (pax) KYC</h2>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <input
                 type="text"
                 maxLength={10}
@@ -325,7 +401,7 @@ export default function CreateBillPage() {
                 onChange={(e) => setPanInput(e.target.value.toUpperCase())}
                 onKeyDown={(e) => e.key === 'Enter' && handlePanLookup()}
                 placeholder="Enter 10-character PAN (e.g. ABCDE1234F)"
-                className="flex-1 px-3 py-2 text-sm border border-slate-200 rounded-lg font-mono uppercase"
+                className="flex-1 min-w-[14rem] px-3 py-2 text-sm border border-slate-200 rounded-lg font-mono uppercase"
               />
               <button
                 type="button"
@@ -335,6 +411,17 @@ export default function CreateBillPage() {
                 <Search className="w-4 h-4" />
                 Look up PAN
               </button>
+              <button
+                type="button"
+                onClick={() => scanInput.current?.click()}
+                disabled={scanning}
+                title="Take or upload a photo of a PAN card or the passport photo page"
+                className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-slate-300 text-slate-800 text-sm font-medium rounded-lg hover:bg-slate-50 disabled:opacity-60"
+              >
+                {scanning ? <Loader2 className="w-4 h-4 animate-spin" /> : <ScanLine className="w-4 h-4" />}
+                {scanning ? 'Reading…' : 'Scan PAN / passport'}
+              </button>
+              <input ref={scanInput} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleScan} data-testid="kyc-scan-input" />
             </div>
 
             {customer && (
@@ -567,7 +654,7 @@ export default function CreateBillPage() {
 
         {/* Live Summary */}
         <div className="space-y-4">
-          <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4 sticky top-24">
+          <div id="bill-summary" className="bg-white rounded-xl border border-slate-200 p-5 space-y-4 xl:sticky xl:top-24">
             <h2 className="text-sm font-semibold text-slate-900">Live bill summary</h2>
             {previewError && <p className="text-xs text-rose-600">{previewError}</p>}
             {preview?.compliance?.blocks?.map((b) => (
@@ -614,6 +701,19 @@ export default function CreateBillPage() {
                     TCS on {inr(preview.tcs.taxableAmount)} above the yearly limit. Earlier sales to this PAN this year:{' '}
                     {inr(preview.tcs.priorAmountThisYear)}.
                   </p>
+                )}
+                {transactionType === 'Sale' && counterpartyType === 'public' && preview.usdEquivalent > 0 && preview.lrs?.limitUsd > 0 && (
+                  <div className="text-[11px] text-slate-500" data-testid="lrs-usage">
+                    <div className="flex justify-between">
+                      <span>LRS used this year (with this bill)</span>
+                      <span className="tabular-nums">
+                        USD {Math.round(preview.lrs.priorUsdThisYear + preview.usdEquivalent).toLocaleString('en-IN')} of {Number(preview.lrs.limitUsd).toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                    <div className="h-1.5 mt-1 rounded-full bg-slate-100 overflow-hidden">
+                      <div className="h-full bg-[#0f766e]" style={{ width: `${Math.min(100, ((preview.lrs.priorUsdThisYear + preview.usdEquivalent) / preview.lrs.limitUsd) * 100)}%` }} />
+                    </div>
+                  </div>
                 )}
                 <div className="flex justify-between text-xs text-slate-500"><span>Round off</span><span>{inr(preview.roundOff)}</span></div>
                 <div className="pt-3 border-t border-slate-200 flex justify-between items-center">
@@ -679,6 +779,21 @@ export default function CreateBillPage() {
           </div>
         </div>
       </div>
+
+      {/* Tablets and small laptops: the summary sits below the form, so keep the total in view. */}
+      {preview && (
+        <div className="xl:hidden sticky bottom-0 -mx-4 sm:-mx-6 px-4 sm:px-6 py-3 bg-white/95 backdrop-blur border-t border-slate-200 flex items-center justify-between gap-3">
+          <div className="text-sm">
+            <span className="text-slate-500">{transactionType === 'Sale' ? 'Customer pays' : 'We pay customer'} </span>
+            <span className="font-bold text-[#0f766e] text-lg">{inr(preview.totalInvoiceValue)}</span>
+            {preview.compliance?.blocks?.length > 0 && <span className="ml-2 text-xs font-medium text-rose-700">{preview.compliance.blocks.length} problem(s) to fix</span>}
+          </div>
+          <button type="button" onClick={() => document.getElementById('bill-summary')?.scrollIntoView({ behavior: 'smooth' })}
+            className="px-4 py-2 text-sm font-medium rounded-lg bg-[#0f766e] text-white">
+            Review and issue
+          </button>
+        </div>
+      )}
 
       {previewDoc && (
         <PdfPreviewModal documentId={previewDoc._id} fileName={previewDoc.fileName} onClose={() => setPreviewDoc(null)} />

@@ -80,6 +80,36 @@ const invoiceSchema = new mongoose.Schema(
       amount: { type: Number, default: 0 }
     },
     educationLoan: { type: Boolean, default: false },
+    // LRS: USD equivalent of this bill (at the RBI reference rate) and this PAN's use earlier in the year
+    usdEquivalent: { type: Number, default: 0 },
+    lrs: {
+      priorUsdThisYear: { type: Number, default: 0 },
+      limitUsd: { type: Number, default: 0 }
+    },
+    // GST e-invoice (IRN) for B2B bills
+    einvoice: {
+      status: { type: String, enum: ['not_applicable', 'pending', 'generated', 'failed', 'cancelled', 'cancel_window_passed'], default: 'not_applicable' },
+      mode: { type: String, default: '' }, // sandbox | irp
+      irn: { type: String, default: '' },
+      ackNo: { type: String, default: '' },
+      ackDate: { type: Date },
+      signedQrCode: { type: String, default: '' },
+      error: { type: String, default: '' },
+      cancelledAt: { type: Date },
+      cancelReason: { type: String, default: '' }
+    },
+    // Every attempt to send the bill to the customer by email or WhatsApp
+    deliveries: [
+      {
+        channel: { type: String, enum: ['email', 'whatsapp'] },
+        to: String,
+        status: { type: String, enum: ['sent', 'failed'] },
+        providerId: String,
+        error: String,
+        sentBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        at: { type: Date, default: Date.now }
+      }
+    ],
     reversal: {
       reason: { type: String, default: '' },
       reversedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

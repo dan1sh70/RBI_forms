@@ -46,6 +46,17 @@ export const checkCompliance = async ({ bill, customer, user, countryToVisit = '
         `Cash for a journey must be below ${inr(limit)} (this bill ${inr(cash)}${earlierCash ? `, earlier today ${inr(earlierCash)}` : ''}). Take the rest by cheque, card or bank transfer.`
       );
     }
+    // Liberalised Remittance Scheme: residents may take up to the limit (USD 250,000) per financial year.
+    if (bill.lrs && !isNonResident(customer) && bill.usdEquivalent > 0) {
+      const used = Number(bill.lrs.priorUsdThisYear || 0);
+      const after = Math.round((used + bill.usdEquivalent) * 100) / 100;
+      const usd = (n) => `USD ${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+      if (after > bill.lrs.limitUsd) {
+        blocks.push(`LRS limit crossed: ${usd(used)} already used this financial year, this bill is about ${usd(bill.usdEquivalent)}, limit ${usd(bill.lrs.limitUsd)}.`);
+      } else if (after > bill.lrs.limitUsd * 0.8) {
+        warnings.push(`LRS: ${usd(after)} of ${usd(bill.lrs.limitUsd)} used this financial year after this bill.`);
+      }
+    }
     if (/^(nepal|bhutan)$/i.test(String(countryToVisit).trim())) {
       warnings.push('Foreign exchange for private visits is not released for travel to Nepal or Bhutan.');
     }

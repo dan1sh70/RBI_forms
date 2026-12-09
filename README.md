@@ -40,3 +40,15 @@ A production-oriented MERN stack platform for managing customers, foreign exchan
 - **Financial-year lock** (Settings > Financial Years): nothing dated in a locked year can be issued, reversed or moved; unlocking needs a reason.
 - **RBI cash limits** (Settings > Cash Limits): customer cash for a journey must be below ₹50,000 (same-day bills for the PAN are added up); cash paid to a resident seller up to USD 1,000, to a foreign visitor/NRI up to USD 3,000. A payment split on the bill (cash, card, cheque, transfer); blank means all cash.
 - **Risk category**: high-risk customers' bills need a manager or admin to issue; staff save them as drafts. Warnings for Nepal/Bhutan travel, missing or expired ID, and PAN not linked to Aadhaar.
+
+## Phase 4: going beyond
+
+- **GST e-invoice.** B2B bills (customer has a GSTIN) get an IRN, ack number and signed QR code when issued; the QR and IRN print on page 1. Reversing within 24 hours cancels the IRN; after that the bill is flagged "credit note needed". A failed IRN never blocks the bill: retry it from All Bills.
+  - `EINVOICE_MODE=sandbox` (default): IRN worked out locally exactly as the IRP does, QR not signed by NIC, marked SANDBOX on the bill.
+  - `EINVOICE_MODE=irp`: real NIC IRP or a GSP with the same API. Needs `IRP_BASE_URL`, `IRP_CLIENT_ID`, `IRP_CLIENT_SECRET`, `IRP_GSTIN`, `IRP_USERNAME`, `IRP_PASSWORD`, `IRP_PUBLIC_KEY_PATH`. Switch it off per company in Settings → Limits & E-invoice.
+- **Scan PAN card / passport.** "Scan PAN / passport" on Create Bill takes a photo (tablet camera or upload). OCR runs on the server with tesseract.js and its bundled English model, so no image leaves the machine. Passport MRZ check digits are verified and used to correct OCR slips.
+- **LRS limit.** Each sale to a resident is converted to USD at the reference rate; the bill summary shows the PAN's use this financial year and blocks a bill that crosses the limit (USD 250,000, editable).
+- **Dashboard.** Sold and bought today, 14-day chart, live stock by branch from the ledger, low-stock flags, day-close status, failed e-invoices.
+- **Send bills** by email (any SMTP server: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`) or WhatsApp (Meta Cloud API: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_NAME` for an approved utility template with a document header and body variables name, bill number, amount). Until set, the Send dialog lists what is missing. Every send is logged on the bill.
+- Tablet layout (1024px) checked on every page; Create Bill keeps the total pinned at the bottom on tablets.
+- `npm test` in `backend` runs 19 unit tests.

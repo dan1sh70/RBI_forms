@@ -120,7 +120,7 @@ export default function SettingsPage() {
         <p className="text-xs text-slate-500">Company profile, foreign currency rates, tax rules, and audit logs.</p>
       </div>
 
-      <div className="flex gap-2 border-b border-slate-200 pb-2">
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
         {['company', 'branches', 'currencies', 'limits', 'taxes', 'tcs', 'years', ...(user?.role === 'admin' ? ['audit'] : [])].map((t) => (
           <button
             key={t}
@@ -129,7 +129,7 @@ export default function SettingsPage() {
               tab === t ? 'bg-[#0f766e] text-white' : 'bg-white text-slate-600 border border-slate-200'
             }`}
           >
-            {{ audit: 'Audit Logs', tcs: 'TCS Rules', currencies: 'Currencies & Rates', limits: 'Cash Limits', years: 'Financial Years' }[t] || t}
+            {{ audit: 'Audit Logs', tcs: 'TCS Rules', currencies: 'Currencies & Rates', limits: 'Limits & E-invoice', years: 'Financial Years' }[t] || t}
           </button>
         ))}
       </div>
@@ -227,13 +227,18 @@ export default function SettingsPage() {
           {[
             ['saleCashLimitInr', 'Selling: customer may pay cash only below (INR, per journey)'],
             ['purchaseCashLimitUsdResident', 'Buying from a resident: most cash we may pay (USD equivalent, per transaction)'],
-            ['purchaseCashLimitUsdNonResident', 'Buying from a foreign visitor or NRI: most cash we may pay (USD equivalent)']
+            ['purchaseCashLimitUsdNonResident', 'Buying from a foreign visitor or NRI: most cash we may pay (USD equivalent)'],
+            ['lrsLimitUsd', 'LRS: most a resident PAN may take per financial year (USD)']
           ].map(([key, label]) => (
             <div key={key} className="flex items-center justify-between gap-4">
               <label className="text-slate-700">{label}</label>
               <input type="number" disabled={!isAdmin} value={company[key] ?? ''} onChange={(e) => setCompany({ ...company, [key]: Number(e.target.value) })} className="px-3 py-2 border border-slate-200 rounded-lg disabled:bg-slate-50 w-36" />
             </div>
           ))}
+          <label className="flex items-center justify-between gap-4">
+            <span className="text-slate-700">GST e-invoice: generate an IRN and QR code for B2B bills (customer has a GSTIN)</span>
+            <input type="checkbox" disabled={!isAdmin} checked={company.eInvoiceEnabled !== false} onChange={(e) => setCompany({ ...company, eInvoiceEnabled: e.target.checked })} className="w-4 h-4" />
+          </label>
           {isAdmin && <button className="px-4 py-2 bg-slate-900 text-white rounded-lg">Save limits</button>}
         </form>
       )}

@@ -3,6 +3,7 @@ import path from 'path';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import sharp from 'sharp';
+import QRCode from 'qrcode';
 import { A4_WIDTH, A4_HEIGHT, PDF_COORDINATES } from '../templates/pdfCoordinates.js';
 import CompanySettings from '../models/CompanySettings.js';
 import PdfDocument from '../models/PdfDocument.js';
@@ -20,7 +21,7 @@ const formatDate = (d) => {
   if (!d) return '';
   const dt = new Date(d);
   if (Number.isNaN(dt.getTime())) return String(d);
-  return dt.toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  return dt.toLocaleDateString('en-IN', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Kolkata' });
 };
 
 const drawTextSafe = (page, font, text, { x, y, maxWidth = 200, size = 8.5 }, warnings = []) => {
@@ -181,6 +182,17 @@ export const generateInvoicePdf = async ({ invoice, user, selectedForms = ['page
     drawTextSafe(p1, font, invoice.roundOff?.toFixed(2), c1.totals.roundOff, warnings);
     drawTextSafe(p1, boldFont, invoice.totalInvoiceValue?.toFixed(2), c1.totals.totalInFigure, warnings);
     drawTextSafe(p1, font, invoice.totalInvoiceValueInWords, c1.totals.totalInWords, warnings);
+
+    // GST e-invoice: signed QR code (top right) and IRN details under the total
+    const ei = invoice.einvoice || {};
+    if (ei.status === 'generated' && ei.signedQrCode) {
+      const qrPng = await QRCode.toBuffer(ei.signedQrCode, { errorCorrectionLevel: 'L', margin: 1, width: 300 });
+      const qrImg = await pdfDoc.embedPng(qrPng);
+      p1.drawImage(qrImg, { x: 518, y: 762, width: 66, height: 66 });
+      const small = { size: 6.5, font, color: rgb(0.05, 0.05, 0.08) };
+      p1.drawText(`IRN: ${ei.irn}`, { x: 45, y: 304, ...small });
+      p1.drawText(`Ack No: ${ei.ackNo}   Ack Date: ${new Date(ei.ackDate).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}${ei.mode === 'sandbox' ? '   (SANDBOX e-invoice, not registered with the IRP)' : ''}`, { x: 45, y: 296, ...small });
+    }
 
     await embedSignature(pdfDoc, p1, invoice.signatures?.customerSignature, c1.signatures.customer);
     await embedSignature(pdfDoc, p1, invoice.signatures?.authorisedSignatory, c1.signatures.authorised);
