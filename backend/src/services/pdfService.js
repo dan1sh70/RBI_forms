@@ -169,8 +169,15 @@ export const generateInvoicePdf = async ({ invoice, user, selectedForms = ['page
     });
 
     drawTextSafe(p1, boldFont, invoice.baseAmount?.toFixed(2), c1.totals.totalAmount, warnings);
+    // GST lines: CGST + SGST inside the state, or a single IGST line across states
+    const [tax1, tax2] = invoice.taxes || [];
+    if (tax1) drawTextSafe(p1, font, Number(tax1.amount).toFixed(2), c1.totals.igst, warnings);
+    if (tax2) drawTextSafe(p1, font, Number(tax2.amount).toFixed(2), c1.totals.sgst, warnings);
     drawTextSafe(p1, font, invoice.totalTaxes?.toFixed(2), c1.totals.totalTaxes, warnings);
-    drawTextSafe(p1, font, invoice.totalOtherCharges?.toFixed(2), c1.totals.otherCharges, warnings);
+    // Other charges on the printed invoice = commission + TCS + any manual charges
+    const printedOther =
+      Number(invoice.totalCommission || 0) + Number(invoice.tcs?.amount || 0) + Number(invoice.totalOtherCharges || 0);
+    drawTextSafe(p1, font, printedOther.toFixed(2), c1.totals.otherCharges, warnings);
     drawTextSafe(p1, font, invoice.roundOff?.toFixed(2), c1.totals.roundOff, warnings);
     drawTextSafe(p1, boldFont, invoice.totalInvoiceValue?.toFixed(2), c1.totals.totalInFigure, warnings);
     drawTextSafe(p1, font, invoice.totalInvoiceValueInWords, c1.totals.totalInWords, warnings);
@@ -201,7 +208,7 @@ export const generateInvoicePdf = async ({ invoice, user, selectedForms = ['page
     drawTextSafe(p2, font, a2.remitterName || cust.fullName, c2.applicant.remitterName, warnings);
     drawTextSafe(p2, font, a2.relationship || 'Self', c2.applicant.relationship, warnings);
 
-    drawTextSafe(p2, font, a2.fundTransferred || `${invoice.currencyCode} ${invoice.foreignAmount}`, c2.remittance.fundTransferred, warnings);
+    drawTextSafe(p2, font, a2.fundTransferred || (invoice.items || []).map((i) => `${i.currency} ${i.peAmount}`).join(', ') || `${invoice.currencyCode} ${invoice.foreignAmount}`, c2.remittance.fundTransferred, warnings);
     drawTextSafe(p2, font, a2.beneficiaryName, c2.remittance.beneficiaryName, warnings);
     drawTextSafe(p2, font, a2.beneficiaryAddress, c2.remittance.beneficiaryAddress, warnings);
     drawTextSafe(p2, font, a2.bankName, c2.remittance.bankName, warnings);

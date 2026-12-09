@@ -1,12 +1,14 @@
 import Invoice from '../models/Invoice.js';
 import Customer from '../models/Customer.js';
 import CurrencyConfig from '../models/CurrencyConfig.js';
+import CompanySettings from '../models/CompanySettings.js';
+import TcsRule from '../models/TcsRule.js';
 import { AppError } from '../utils/AppError.js';
 import { getFinancialYear, generateNextInvoiceNumber } from '../services/invoiceNumberService.js';
-import { calculateTaxesForInvoice } from '../services/taxService.js';
 import { amountToIndianWords } from '../utils/numberToWords.js';
 import { logAudit } from '../services/auditService.js';
-
+import { computeBill, purposeGroupFor, COUNTERPARTY_TYPES } from '../services/forexCalc.js';
+import { assertStockAvailable, postInvoiceToLedger, reverseInvoiceInLedger } from '../services/stockService.js';
 const buildCustomerSnapshot = (customer) => ({
   fullName: customer.fullName,
   panNumber: customer.panNumber,
@@ -23,105 +25,199 @@ const buildCustomerSnapshot = (customer) => ({
   gstinUin: customer.gstinUin
 });
 
+const fyRange = (date) => {
+  const fy = getFinancialYear(date);
+  const startYear = Number(fy.slice(0, 4));
+  return { fy, from: new Date(startYear, 3, 1), to: new Date(startYear + 1, 3, 1) };
+};
+
+// Sum of this PAN's issued sale bills in the same financial year, for the TCS threshold.
+const priorSalesThisYear = async (panNumber, date, excludeId = null) => {
+  if (!panNumber) return 0;
+  const { from, to } = fyRange(date);
+  const match = {
+    'customerSnapshot.panNumber': panNumber,
+    transactionType: 'Sale',
+    status: 'issued',
+    invoiceDate: { $gte: from, $lt: to }
+  };
+  if (excludeId) match._id = { $ne: excludeId };
+  const [row] = await Invoice.aggregate([{ $match: match }, { $group: { _id: null, total: { $sum: '$grossInr' } } }]);
+  return row?.total || 0;
+};
+
+// Accept the old single-currency payload as well as the new multi-line one.
+const normaliseLines = (body) => {
+  if (Array.isArray(body.lines) && body.lines.length) return body.lines;
+  if (body.currencyCode && body.foreignAmount) {
+    return [{ currency: body.currencyCode, instrument: 'CN', foreignAmount: body.foreignAmount, rate: body.exchangeRate, per: 1, commissionPercent: 0 }];
+  }
+  return [];
+};
+
+/**
+ * Work out every computed field of a bill from the request. Used by preview, create and update,
+ * so the screen and the saved bill always agree.
+ */
+const buildBill = async ({ body, customer, user, excludeId = null }) => {
+  const transactionType = body.transactionType === 'Purchase' ? 'Purchase' : 'Sale';
+  const counterpartyType = COUNTERPARTY_TYPES.includes(body.counterpartyType) ? body.counterpartyType : 'public';
+  const lines = normaliseLines(body);
+  if (!lines.length) throw new AppError('Add at least one currency line', 400);
+
+  const activeCodes = new Set((await CurrencyConfig.find({ isActive: true }).select('code')).map((c) => c.code));
+  for (const l of lines) {
+    const code = String(l.currency || '').toUpperCase();
+    if (!activeCodes.has(code)) throw new AppError(`Unknown or inactive currency: ${code || '(blank)'}`, 400);
+    if (!(Number(l.foreignAmount) > 0) || !(Number(l.rate) > 0)) {
+      throw new AppError(`Enter a foreign amount and rate for ${code}`, 400);
+    }
+    if (!['CN', 'CARD', 'TC'].includes(l.instrument || 'CN')) throw new AppError(`Unknown instrument for ${code}`, 400);
+  }
+
+  const invoiceDate = body.invoiceDate ? new Date(body.invoiceDate) : new Date();
+  const company = (await CompanySettings.findOne()) || {};
+  const interState =
+    typeof body.interStateSupply === 'boolean'
+      ? body.interStateSupply
+      : Boolean(customer?.stateCode && company.stateCode && customer.stateCode !== company.stateCode);
+
+  const purposeCode = body.formA2?.purposeCode || body.purposeCode || '';
+  const purposeGroup = body.tourPackage ? 'tour_package' : purposeGroupFor(purposeCode, { educationLoan: Boolean(body.educationLoan) });
+  const tcsRule = transactionType === 'Sale' && counterpartyType === 'public'
+    ? await TcsRule.findOne({ purposeGroup, isActive: true })
+    : null;
+  const tcsExempt = Boolean(body.tcsExempt ?? customer?.tcsExempt);
+  const priorAmountThisYear = tcsRule ? await priorSalesThisYear(customer?.panNumber, invoiceDate, excludeId) : 0;
+
+  const bill = computeBill({
+    lines,
+    transactionType,
+    interState,
+    tcsRule,
+    tcsExempt,
+    priorAmountThisYear,
+    otherCharges: body.totalOtherCharges
+  });
+  bill.items.forEach((i) => {
+    i.si = transactionType === 'Sale' ? 'S' : 'P';
+  });
+
+  const first = bill.items[0];
+  return {
+    transactionType,
+    counterpartyType,
+    invoiceDate,
+    branchCode: (user.role === 'admin' && body.branchCode ? body.branchCode : user.branchCode || 'HO').toUpperCase(),
+    interStateSupply: interState,
+    items: bill.items,
+    currencyCode: first.currency,
+    foreignAmount: first.peAmount,
+    exchangeRate: first.rate,
+    baseAmount: bill.grossInr,
+    grossInr: bill.grossInr,
+    totalCommission: bill.commission,
+    serviceValue: bill.serviceValue,
+    gstTaxableValue: bill.gstTaxable,
+    taxes: bill.taxes,
+    totalTaxes: bill.totalTaxes,
+    tcs: {
+      purposeGroup,
+      exempt: tcsExempt,
+      exemptionRemarks: body.tcsExemptionRemarks ?? customer?.tcsExemptionRemarks ?? '',
+      priorAmountThisYear,
+      rate: bill.tcs.rate,
+      taxableAmount: bill.tcs.taxableAmount,
+      amount: bill.tcs.amount
+    },
+    totalOtherCharges: bill.otherCharges,
+    roundOff: bill.roundOff,
+    totalInvoiceValue: bill.total,
+    totalInvoiceValueInWords: amountToIndianWords(bill.total)
+  };
+};
+
+// Fields the client may set directly. Everything money-related is computed by buildBill.
+const EDITABLE_FIELDS = [
+  'manualBillRef', 'placeOfSupply', 'descriptionOfService', 'countryToVisit', 'purposeOfVisit',
+  'paidByName', 'paidByPan', 'entity', 'riskCategory', 'leadNo', 'agentName', 'marketingRef',
+  'deliveryPerson', 'reference', 'remark', 'educationLoan', 'electronicReference', 'tcsAnnexure',
+  'formA2', 'annexure', 'femaDeclaration', 'signatures', 'exchangeRateDate'
+];
+const pickEditable = (body) => Object.fromEntries(EDITABLE_FIELDS.filter((k) => body[k] !== undefined).map((k) => [k, body[k]]));
+
+// Gives the TCS annexure block on the printed bill its values.
+const fillTcsAnnexure = (invoice) => {
+  invoice.tcsAnnexure = {
+    ...(invoice.tcsAnnexure?.toObject?.() || invoice.tcsAnnexure || {}),
+    transType: invoice.transactionType,
+    billDate: invoice.invoiceDate.toLocaleDateString('en-IN'),
+    panNumber: invoice.customerSnapshot?.panNumber || '',
+    branchCode: invoice.branchCode,
+    billNumber: invoice.invoiceNumber || '',
+    billAmount: invoice.grossInr,
+    tcsCollected: invoice.tcs?.amount || 0
+  };
+};
+
+const issue = async (invoice, user) => {
+  if (invoice.transactionType === 'Sale') {
+    await assertStockAvailable({ branchCode: invoice.branchCode, items: invoice.items });
+  }
+  const seq = await generateNextInvoiceNumber(invoice.invoiceDate);
+  invoice.financialYear = seq.financialYear;
+  invoice.invoiceNumber = seq.invoiceNumber;
+  invoice.status = 'issued';
+  invoice.issuedBy = user._id;
+  invoice.issuedAt = new Date();
+  fillTcsAnnexure(invoice);
+  await invoice.save();
+  await postInvoiceToLedger(invoice, user);
+};
+
+export const previewInvoice = async (req, res, next) => {
+  try {
+    const customer = req.body.customerId
+      ? await Customer.findById(req.body.customerId)
+      : req.body.panNumber
+        ? await Customer.findOne({ panNumber: String(req.body.panNumber).toUpperCase() })
+        : null;
+    const computed = await buildBill({ body: req.body, customer: customer || req.body.customer, user: req.user });
+    res.json({ success: true, bill: computed });
+  } catch (err) {
+    next(err);
+  }
+};
+
 export const createInvoice = async (req, res, next) => {
   try {
-    const {
-      customerId,
-      currencyCode,
-      foreignAmount,
-      exchangeRate,
-      exchangeRateDate,
-      transactionType = 'Sale',
-      selectedTaxCodes = null,
-      totalOtherCharges = 0,
-      issueImmediately = false,
-      ...rest
-    } = req.body;
-
-    const customer = await Customer.findById(customerId);
+    const customer = await Customer.findById(req.body.customerId);
     if (!customer) return next(new AppError('Customer not found', 404));
 
-    const rate = Number(exchangeRate);
-    const fxAmt = Number(foreignAmount);
-    if (!rate || rate <= 0 || !fxAmt || fxAmt <= 0) {
-      return next(new AppError('Valid foreign amount and exchange rate are required', 400));
-    }
-
-    const baseAmount = Number((fxAmt * rate).toFixed(2));
-    const { taxLines, totalTaxes } = await calculateTaxesForInvoice({
-      baseAmount,
-      transactionType,
-      selectedTaxCodes
-    });
-
-    const otherCharges = Number(totalOtherCharges || 0);
-    const rawTotal = baseAmount + totalTaxes + otherCharges;
-    const roundedTotal = Math.round(rawTotal);
-    const roundOff = Number((roundedTotal - rawTotal).toFixed(2));
-
-    const invoiceDate = rest.invoiceDate ? new Date(rest.invoiceDate) : new Date();
-    let financialYear = getFinancialYear(invoiceDate);
-    let invoiceNumber = undefined;
-    let status = 'draft';
-    let issuedBy = undefined;
-    let issuedAt = undefined;
-
-    if (issueImmediately) {
-      const seq = await generateNextInvoiceNumber(invoiceDate);
-      financialYear = seq.financialYear;
-      invoiceNumber = seq.invoiceNumber;
-      status = 'issued';
-      issuedBy = req.user._id;
-      issuedAt = new Date();
-    }
-
-    const items = rest.items?.length
-      ? rest.items
-      : [
-          {
-            srNo: 1,
-            currency: currencyCode.toUpperCase(),
-            si: transactionType === 'Sale' ? 'S' : 'P',
-            peAmount: fxAmt,
-            rate,
-            per: 1,
-            taxableValue: baseAmount,
-            amount: baseAmount
-          }
-        ];
-
-    const invoice = await Invoice.create({
-      ...rest,
-      invoiceNumber,
-      financialYear,
-      invoiceDate,
-      status,
-      transactionType,
+    const computed = await buildBill({ body: req.body, customer, user: req.user });
+    const invoice = new Invoice({
+      ...pickEditable(req.body),
+      ...computed,
+      financialYear: getFinancialYear(computed.invoiceDate),
+      status: 'draft',
       customerId: customer._id,
       customerSnapshot: buildCustomerSnapshot(customer),
-      currencyCode: currencyCode.toUpperCase(),
-      foreignAmount: fxAmt,
-      exchangeRate: rate,
-      exchangeRateDate: exchangeRateDate ? new Date(exchangeRateDate) : new Date(),
-      baseAmount,
-      items,
-      taxes: taxLines,
-      totalTaxes,
-      totalOtherCharges: otherCharges,
-      roundOff,
-      totalInvoiceValue: roundedTotal,
-      totalInvoiceValueInWords: amountToIndianWords(roundedTotal),
-      createdBy: req.user._id,
-      issuedBy,
-      issuedAt
+      riskCategory: req.body.riskCategory || customer.riskCategory || 'LOW',
+      createdBy: req.user._id
     });
+
+    if (req.body.issueImmediately) {
+      await issue(invoice, req.user);
+    } else {
+      await invoice.save();
+    }
 
     await logAudit({
       user: req.user,
-      action: issueImmediately ? 'ISSUE_INVOICE' : 'CREATE_DRAFT_INVOICE',
+      action: req.body.issueImmediately ? 'ISSUE_INVOICE' : 'CREATE_DRAFT_INVOICE',
       resourceType: 'Invoice',
       resourceId: invoice._id,
-      details: { invoiceNumber: invoice.invoiceNumber || 'DRAFT', totalInvoiceValue: roundedTotal },
+      details: { invoiceNumber: invoice.invoiceNumber || 'DRAFT', totalInvoiceValue: invoice.totalInvoiceValue },
       req
     });
 
@@ -136,46 +232,24 @@ export const updateDraftInvoice = async (req, res, next) => {
     const invoice = await Invoice.findById(req.params.id);
     if (!invoice) return next(new AppError('Invoice not found', 404));
     if (invoice.status !== 'draft') {
-      return next(new AppError('Issued or cancelled invoices cannot be edited', 400));
+      return next(new AppError('Only draft bills can be edited. Reverse an issued bill instead.', 400));
     }
-
-    const rate = Number(req.body.exchangeRate ?? invoice.exchangeRate);
-    const fxAmt = Number(req.body.foreignAmount ?? invoice.foreignAmount);
-    const transactionType = req.body.transactionType ?? invoice.transactionType;
-    const baseAmount = Number((fxAmt * rate).toFixed(2));
-
-    const { taxLines, totalTaxes } = await calculateTaxesForInvoice({
-      baseAmount,
-      transactionType,
-      selectedTaxCodes: req.body.selectedTaxCodes ?? null
-    });
-
-    const otherCharges = Number(req.body.totalOtherCharges ?? invoice.totalOtherCharges ?? 0);
-    const rawTotal = baseAmount + totalTaxes + otherCharges;
-    const roundedTotal = Math.round(rawTotal);
-    const roundOff = Number((roundedTotal - rawTotal).toFixed(2));
-
-    Object.assign(invoice, req.body, {
-      foreignAmount: fxAmt,
-      exchangeRate: rate,
-      baseAmount,
-      taxes: taxLines,
-      totalTaxes,
-      totalOtherCharges: otherCharges,
-      roundOff,
-      totalInvoiceValue: roundedTotal,
-      totalInvoiceValueInWords: amountToIndianWords(roundedTotal)
-    });
-
+    const customer = await Customer.findById(invoice.customerId);
+    const body = {
+      transactionType: invoice.transactionType,
+      counterpartyType: invoice.counterpartyType,
+      lines: invoice.items.map((i) => ({ currency: i.currency, instrument: i.instrument, foreignAmount: i.peAmount, rate: i.rate, per: i.per, commissionPercent: i.commissionPercent })),
+      invoiceDate: invoice.invoiceDate,
+      branchCode: invoice.branchCode,
+      totalOtherCharges: invoice.totalOtherCharges,
+      formA2: invoice.formA2,
+      educationLoan: invoice.educationLoan,
+      ...req.body
+    };
+    const computed = await buildBill({ body, customer, user: req.user, excludeId: invoice._id });
+    Object.assign(invoice, pickEditable(req.body), computed);
     await invoice.save();
-    await logAudit({
-      user: req.user,
-      action: 'UPDATE_DRAFT_INVOICE',
-      resourceType: 'Invoice',
-      resourceId: invoice._id,
-      req
-    });
-
+    await logAudit({ user: req.user, action: 'UPDATE_DRAFT_INVOICE', resourceType: 'Invoice', resourceId: invoice._id, req });
     res.json({ success: true, invoice });
   } catch (err) {
     next(err);
@@ -186,35 +260,73 @@ export const issueInvoice = async (req, res, next) => {
   try {
     const invoice = await Invoice.findById(req.params.id);
     if (!invoice) return next(new AppError('Invoice not found', 404));
-    if (invoice.status === 'issued') {
-      return res.json({ success: true, invoice });
-    }
-    if (invoice.status === 'cancelled') {
-      return next(new AppError('Cancelled invoice cannot be issued', 400));
-    }
+    if (invoice.status === 'issued') return res.json({ success: true, invoice });
+    if (invoice.status !== 'draft') return next(new AppError(`A ${invoice.status} bill cannot be issued`, 400));
 
     const customer = await Customer.findById(invoice.customerId);
-    if (customer) {
-      invoice.customerSnapshot = buildCustomerSnapshot(customer);
-    }
+    if (customer) invoice.customerSnapshot = buildCustomerSnapshot(customer);
+    // Recompute TCS at issue time: other bills for this PAN may have been issued since the draft.
+    const computed = await buildBill({
+      body: {
+        transactionType: invoice.transactionType,
+        counterpartyType: invoice.counterpartyType,
+        lines: invoice.items.map((i) => ({ currency: i.currency, instrument: i.instrument, foreignAmount: i.peAmount, rate: i.rate, per: i.per, commissionPercent: i.commissionPercent })),
+        invoiceDate: invoice.invoiceDate,
+        branchCode: invoice.branchCode,
+        interStateSupply: invoice.interStateSupply,
+        totalOtherCharges: invoice.totalOtherCharges,
+        formA2: invoice.formA2,
+        educationLoan: invoice.educationLoan,
+        tcsExempt: invoice.tcs?.exempt,
+        tcsExemptionRemarks: invoice.tcs?.exemptionRemarks
+      },
+      customer,
+      user: { ...req.user.toObject(), role: 'admin' }, // keep the draft's own branch
+      excludeId: invoice._id
+    });
+    Object.assign(invoice, computed);
+    await issue(invoice, req.user);
 
-    const { financialYear, invoiceNumber } = await generateNextInvoiceNumber(invoice.invoiceDate);
-    invoice.financialYear = financialYear;
-    invoice.invoiceNumber = invoiceNumber;
-    invoice.status = 'issued';
-    invoice.issuedBy = req.user._id;
-    invoice.issuedAt = new Date();
+    await logAudit({ user: req.user, action: 'ISSUE_INVOICE', resourceType: 'Invoice', resourceId: invoice._id, details: { invoiceNumber: invoice.invoiceNumber }, req });
+    res.json({ success: true, invoice });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Undo an issued bill: stock goes back through contra ledger entries, the bill keeps its number.
+export const reverseInvoice = async (req, res, next) => {
+  try {
+    const reason = String(req.body.reason || '').trim();
+    if (reason.length < 3) return next(new AppError('Give a reason for the reversal', 400));
+    const invoice = await Invoice.findById(req.params.id);
+    if (!invoice) return next(new AppError('Invoice not found', 404));
+    if (invoice.status !== 'issued') return next(new AppError('Only issued bills can be reversed', 400));
+
+    if (invoice.transactionType === 'Purchase') {
+      // The currency we bought must still be in stock to hand it back out of the books.
+      await assertStockAvailable({ branchCode: invoice.branchCode, items: invoice.items });
+    }
+    await reverseInvoiceInLedger(invoice, req.user);
+    invoice.status = 'reversed';
+    invoice.reversal = { reason, reversedBy: req.user._id, reversedAt: new Date() };
     await invoice.save();
 
-    await logAudit({
-      user: req.user,
-      action: 'ISSUE_INVOICE',
-      resourceType: 'Invoice',
-      resourceId: invoice._id,
-      details: { invoiceNumber },
-      req
-    });
+    await logAudit({ user: req.user, action: 'REVERSE_INVOICE', resourceType: 'Invoice', resourceId: invoice._id, details: { invoiceNumber: invoice.invoiceNumber, reason }, req });
+    res.json({ success: true, invoice });
+  } catch (err) {
+    next(err);
+  }
+};
 
+export const cancelDraftInvoice = async (req, res, next) => {
+  try {
+    const invoice = await Invoice.findById(req.params.id);
+    if (!invoice) return next(new AppError('Invoice not found', 404));
+    if (invoice.status !== 'draft') return next(new AppError('Only drafts can be cancelled. Reverse an issued bill instead.', 400));
+    invoice.status = 'cancelled';
+    await invoice.save();
+    await logAudit({ user: req.user, action: 'CANCEL_DRAFT_INVOICE', resourceType: 'Invoice', resourceId: invoice._id, req });
     res.json({ success: true, invoice });
   } catch (err) {
     next(err);

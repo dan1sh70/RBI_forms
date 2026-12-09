@@ -47,16 +47,18 @@ export const listCurrencies = async (req, res, next) => {
 export const upsertCurrency = async (req, res, next) => {
   try {
     const { id } = req.params;
+    // Stock is changed only through the stock ledger, never by editing the currency.
+    const { stockBalance, ...body } = req.body;
     let currency;
     if (id) {
       currency = await CurrencyConfig.findByIdAndUpdate(
         id,
-        { ...req.body, rateDate: new Date() },
+        { ...body, rateDate: new Date() },
         { new: true, runValidators: true }
       );
       if (!currency) return next(new AppError('Currency not found', 404));
     } else {
-      currency = await CurrencyConfig.create({ ...req.body, rateDate: new Date() });
+      currency = await CurrencyConfig.create({ ...body, stockBalance: 0, rateDate: new Date() });
     }
     await logAudit({ user: req.user, action: id ? 'UPDATE_CURRENCY' : 'CREATE_CURRENCY', resourceType: 'CurrencyConfig', resourceId: currency._id, req });
     res.json({ success: true, currency });

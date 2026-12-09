@@ -10,15 +10,45 @@ export default function SettingsPage() {
   const [currencies, setCurrencies] = useState([]);
   const [taxes, setTaxes] = useState([]);
   const [logs, setLogs] = useState([]);
+  const [tcsRules, setTcsRules] = useState([]);
+  const isAdmin = user?.role === 'admin';
 
   useEffect(() => {
     api.get('/settings/company').then((r) => setCompany(r.data.settings || {}));
     api.get('/currencies').then((r) => setCurrencies(r.data.items || []));
     api.get('/taxes').then((r) => setTaxes(r.data.items || []));
+    api.get('/tcs-rules').then((r) => setTcsRules(r.data.items || [])).catch(() => {});
     if (user?.role === 'admin') {
       api.get('/audit-logs').then((r) => setLogs(r.data.items || [])).catch(() => {});
     }
   }, [user]);
+
+  const editCurrency = (id, patch) => setCurrencies((prev) => prev.map((c) => (c._id === id ? { ...c, ...patch } : c)));
+  const saveCurrency = async (c) => {
+    try {
+      const { data } = await api.put(`/currencies/${c._id}`, {
+        exchangeRate: Number(c.exchangeRate),
+        buyRate: Number(c.buyRate || 0),
+        sellRate: Number(c.sellRate || 0),
+        per: Number(c.per || 1),
+        reorderLevel: Number(c.reorderLevel || 0)
+      });
+      editCurrency(c._id, data.currency);
+      toast.success(`${c.code} rates saved`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Save failed');
+    }
+  };
+
+  const editTcs = (id, patch) => setTcsRules((prev) => prev.map((r) => (r._id === id ? { ...r, ...patch } : r)));
+  const saveTcs = async (r) => {
+    try {
+      await api.put(`/tcs-rules/${r._id}`, { rate: Number(r.rate), threshold: Number(r.threshold), isActive: r.isActive });
+      toast.success(`TCS rule saved: ${r.label}`);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Save failed');
+    }
+  };
 
   const saveCompany = async (e) => {
     e.preventDefault();
@@ -38,7 +68,7 @@ export default function SettingsPage() {
       </div>
 
       <div className="flex gap-2 border-b border-slate-200 pb-2">
-        {['company', 'currencies', 'taxes', ...(user?.role === 'admin' ? ['audit'] : [])].map((t) => (
+        {['company', 'currencies', 'taxes', 'tcs', ...(user?.role === 'admin' ? ['audit'] : [])].map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -46,7 +76,7 @@ export default function SettingsPage() {
               tab === t ? 'bg-[#0f766e] text-white' : 'bg-white text-slate-600 border border-slate-200'
             }`}
           >
-            {t === 'audit' ? 'Audit Logs' : t}
+            {t === 'audit' ? 'Audit Logs' : t === 'tcs' ? 'TCS Rules' : t === 'currencies' ? 'Currencies & Rates' : t}
           </button>
         ))}
       </div>
@@ -93,25 +123,86 @@ export default function SettingsPage() {
       )}
 
       {tab === 'currencies' && (
-        <div className="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto">
+        <div className="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto space-y-2">
+          <p className="text-xs text-slate-500">
+            Buy and sell rates fill in automatically on new bills. Stock is shown from the stock ledger; change it on the Currency Stock page.
+          </p>
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs font-medium text-slate-500 border-b border-slate-100">
                 <th className="pb-2.5">Code</th>
                 <th className="pb-2.5">Name</th>
-                <th className="pb-2.5">Exchange Rate (INR)</th>
-                <th className="pb-2.5">Stock Balance</th>
-                <th className="pb-2.5">Reorder Level</th>
+                <th className="pb-2.5">Reference rate</th>
+                <th className="pb-2.5">We buy at</th>
+                <th className="pb-2.5">We sell at</th>
+                <th className="pb-2.5">Per</th>
+                <th className="pb-2.5">Stock (all branches)</th>
+                <th className="pb-2.5">Reorder level</th>
+                <th className="pb-2.5">Rate date</th>
+                {isAdmin && <th className="pb-2.5" />}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {currencies.map((c) => (
                 <tr key={c._id}>
-                  <td className="py-3 font-semibold text-slate-900">{c.code}</td>
-                  <td className="py-3 text-slate-700">{c.name}</td>
-                  <td className="py-3 font-medium">₹{c.exchangeRate}</td>
-                  <td className="py-3">{c.stockBalance?.toLocaleString('en-IN')}</td>
-                  <td className="py-3 text-slate-500">{c.reorderLevel?.toLocaleString('en-IN')}</td>
+                  <td className="py-2 font-semibold text-slate-900">{c.code}</td>
+                  <td className="py-2 text-slate-700">{c.name}</td>
+                  {['exchangeRate', 'buyRate', 'sellRate', 'per'].map((f) => (
+                    <td key={f} className="py-2">
+                      <input type="number" step="0.0001" disabled={!isAdmin} value={c[f] ?? ''} onChange={(e) => editCurrency(c._id, { [f]: e.target.value })} className="w-24 px-2 py-1 border border-slate-200 rounded-md disabled:bg-slate-50 disabled:border-transparent" />
+                    </td>
+                  ))}
+                  <td className="py-2">{Number(c.stockBalance || 0).toLocaleString('en-IN')}</td>
+                  <td className="py-2">
+                    <input type="number" disabled={!isAdmin} value={c.reorderLevel ?? ''} onChange={(e) => editCurrency(c._id, { reorderLevel: e.target.value })} className="w-24 px-2 py-1 border border-slate-200 rounded-md disabled:bg-slate-50 disabled:border-transparent" />
+                  </td>
+                  <td className="py-2 text-xs text-slate-500">{c.rateDate ? new Date(c.rateDate).toLocaleString('en-IN') : ''}</td>
+                  {isAdmin && (
+                    <td className="py-2 text-right">
+                      <button onClick={() => saveCurrency(c)} className="px-3 py-1 text-xs bg-slate-900 text-white rounded-md">Save</button>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {tab === 'tcs' && (
+        <div className="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto space-y-2">
+          <p className="text-xs text-slate-500">
+            TCS on forex sales to the public. Charged on the part of a customer's yearly total (same PAN, April to March) above the threshold.
+            Defaults are the FY 2026-27 rates; check with your CA when the law changes.
+          </p>
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs font-medium text-slate-500 border-b border-slate-100">
+                <th className="pb-2.5">Purpose</th>
+                <th className="pb-2.5">Rate %</th>
+                <th className="pb-2.5">Threshold (INR per year)</th>
+                <th className="pb-2.5">Active</th>
+                {isAdmin && <th className="pb-2.5" />}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {tcsRules.map((r) => (
+                <tr key={r._id}>
+                  <td className="py-2 text-slate-800">{r.label}</td>
+                  <td className="py-2">
+                    <input type="number" step="0.01" disabled={!isAdmin} value={r.rate} onChange={(e) => editTcs(r._id, { rate: e.target.value })} className="w-24 px-2 py-1 border border-slate-200 rounded-md disabled:bg-slate-50 disabled:border-transparent" />
+                  </td>
+                  <td className="py-2">
+                    <input type="number" disabled={!isAdmin} value={r.threshold} onChange={(e) => editTcs(r._id, { threshold: e.target.value })} className="w-32 px-2 py-1 border border-slate-200 rounded-md disabled:bg-slate-50 disabled:border-transparent" />
+                  </td>
+                  <td className="py-2">
+                    <input type="checkbox" disabled={!isAdmin} checked={r.isActive} onChange={(e) => editTcs(r._id, { isActive: e.target.checked })} />
+                  </td>
+                  {isAdmin && (
+                    <td className="py-2 text-right">
+                      <button onClick={() => saveTcs(r)} className="px-3 py-1 text-xs bg-slate-900 text-white rounded-md">Save</button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -121,6 +212,10 @@ export default function SettingsPage() {
 
       {tab === 'taxes' && (
         <div className="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto">
+          <p className="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2 mb-3">
+            Bills now charge GST automatically: 18% (CGST 9% + SGST 9%, or IGST 18% across states) on the value of supply from
+            CGST Rule 32(2)(b) plus any commission. The entries below are kept for reference and are not applied to new bills.
+          </p>
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs font-medium text-slate-500 border-b border-slate-100">

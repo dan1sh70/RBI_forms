@@ -1,30 +1,68 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Search, FileCheck2, Save, Send } from 'lucide-react';
+import { Search, FileCheck2, Save, Send, Plus, Trash2 } from 'lucide-react';
 import api from '../api/client';
 import SignaturePad from '../components/SignaturePad';
 import PdfPreviewModal from '../components/PdfPreviewModal';
+import { useAuth } from '../context/AuthContext';
+
+const COUNTERPARTIES = [
+  { id: 'public', label: 'Individual / Corporate (public)' },
+  { id: 'ad_ffmc', label: 'Authorised Dealer / FFMC' },
+  { id: 'rmc', label: 'RMC' },
+  { id: 'franchisee', label: 'Franchisee' },
+  { id: 'foreign_correspondent', label: 'Foreign correspondent' }
+];
+const INSTRUMENTS = [
+  { id: 'CN', label: 'Notes' },
+  { id: 'CARD', label: 'Card' },
+  { id: 'TC', label: 'TC' }
+];
+const ID_TYPES = ['', 'Aadhaar', 'Voter ID', 'Driving Licence', 'Visa', 'Other'];
+const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
+
+const Field = ({ label, children, className = '' }) => (
+  <div className={className}>
+    <label className="block text-[11px] text-slate-500 mb-0.5">{label}</label>
+    {children}
+  </div>
+);
+const inputCls = 'w-full px-3 py-2 border border-slate-200 rounded-lg';
 
 export default function CreateBillPage() {
+  const { user } = useAuth();
   const [panInput, setPanInput] = useState('');
   const [customer, setCustomer] = useState(null);
   const [currencies, setCurrencies] = useState([]);
-  const [taxes, setTaxes] = useState([]);
-  const [selectedTaxCodes, setSelectedTaxCodes] = useState([]);
+  const [balances, setBalances] = useState([]);
 
-  const [currencyCode, setCurrencyCode] = useState('USD');
-  const [foreignAmount, setForeignAmount] = useState(1000);
-  const [exchangeRate, setExchangeRate] = useState(86.45);
   const [transactionType, setTransactionType] = useState('Sale');
-  const [countryToVisit, setCountryToVisit] = useState('USA');
+  const [counterpartyType, setCounterpartyType] = useState('public');
+  const [lines, setLines] = useState([]);
+  const [header, setHeader] = useState({
+    entity: 'Individual',
+    leadNo: '',
+    agentName: '',
+    marketingRef: '',
+    deliveryPerson: '',
+    reference: '',
+    remark: '',
+    branchCode: user?.branchCode || ''
+  });
+  const [tourPackage, setTourPackage] = useState(false);
+  const [educationLoan, setEducationLoan] = useState(false);
+  const [preview, setPreview] = useState(null);
+  const [previewError, setPreviewError] = useState('');
+
+  const [countryToVisit, setCountryToVisit] = useState('');
   const [purposeOfVisit, setPurposeOfVisit] = useState('Leisure Travel');
   const [purposeCode, setPurposeCode] = useState('S0306');
   const [manualBillRef, setManualBillRef] = useState('');
   const [placeOfSupply, setPlaceOfSupply] = useState('');
-  const [descriptionOfService, setDescriptionOfService] = useState('Foreign Exchange Services');
+  const [descriptionOfService] = useState('Foreign Exchange Services');
   const [paidByName, setPaidByName] = useState('');
   const [paidByPan, setPaidByPan] = useState('');
-
   const [formA2, setFormA2] = useState({
     durationDays: '',
     airlineTicketNo: '',
@@ -75,78 +113,142 @@ export default function CreateBillPage() {
     { id: 'page4', label: 'Page 4 — FEMA Declaration u/s 10(5)' }
   ];
 
+  const branch = (user?.role === 'admin' ? header.branchCode : user?.branchCode) || '';
+
   useEffect(() => {
-    Promise.all([api.get('/currencies'), api.get('/taxes')]).then(([cRes, tRes]) => {
-      const curr = cRes.data.items || [];
+    api.get('/currencies').then((r) => {
+      const curr = (r.data.items || []).filter((c) => c.isActive !== false);
       setCurrencies(curr);
-      if (curr.length > 0) {
-        setCurrencyCode(curr[0].code);
-        setExchangeRate(curr[0].exchangeRate);
-      }
-      const tx = (tRes.data.items || []).filter((t) => t.isActive);
-      setTaxes(tx);
-      setSelectedTaxCodes(tx.filter((t) => t.applicability === 'all').map((t) => t.code));
+      const start = curr.find((c) => c.code === 'USD') || curr[0];
+      if (start) setLines([newLine(start, 'Sale')]);
     });
   }, []);
 
+  useEffect(() => {
+    api.get('/stock/balances', { params: { branchCode: branch } }).then((r) => setBalances(r.data.items || [])).catch(() => {});
+  }, [branch]);
+
+  // Default rate for a line: our sell rate when selling, buy rate when buying, else the reference rate.
+  const defaultRate = (c, type) => (type === 'Sale' ? c.sellRate : c.buyRate) || c.exchangeRate || 0;
+  function newLine(c, type = transactionType) {
+    return { currency: c.code, instrument: 'CN', foreignAmount: '', rate: defaultRate(c, type), per: c.per || 1, commissionPercent: 0 };
+  }
+
+  const updateLine = (idx, patch) => setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
+  const changeLineCurrency = (idx, code) => {
+    const c = currencies.find((x) => x.code === code);
+    if (c) updateLine(idx, { currency: code, rate: defaultRate(c, transactionType), per: c.per || 1 });
+  };
+  const changeType = (type) => {
+    setTransactionType(type);
+    setLines((prev) =>
+      prev.map((l) => {
+        const c = currencies.find((x) => x.code === l.currency);
+        return c ? { ...l, rate: defaultRate(c, type) } : l;
+      })
+    );
+  };
+
+  const stockOf = (code, instrument) =>
+    balances.find((b) => b.currencyCode === code && b.instrument === instrument && b.branchCode === branch)?.balance ?? 0;
+
+  // Stock needed per currency+instrument on this bill, to warn before saving.
+  const stockShort = useMemo(() => {
+    if (transactionType !== 'Sale') return [];
+    const need = {};
+    lines.forEach((l) => {
+      const k = `${l.currency}|${l.instrument}`;
+      need[k] = (need[k] || 0) + Number(l.foreignAmount || 0);
+    });
+    return Object.entries(need)
+      .filter(([k, q]) => q > stockOf(...k.split('|')))
+      .map(([k, q]) => `${k.replace('|', ' ')}: need ${q}, have ${stockOf(...k.split('|'))}`);
+  }, [lines, balances, transactionType, branch]);
+
+  // Ask the server for totals, GST and TCS, so the screen always matches the saved bill.
+  const previewTimer = useRef(null);
+  useEffect(() => {
+    const usable = lines.filter((l) => Number(l.foreignAmount) > 0 && Number(l.rate) > 0);
+    if (!usable.length) {
+      setPreview(null);
+      return;
+    }
+    clearTimeout(previewTimer.current);
+    previewTimer.current = setTimeout(async () => {
+      try {
+        const { data } = await api.post('/invoices/preview', {
+          customerId: customer?._id,
+          panNumber: customer?.panNumber,
+          customer: customer || undefined,
+          transactionType,
+          counterpartyType,
+          lines: usable,
+          branchCode: header.branchCode,
+          formA2: { purposeCode },
+          tourPackage,
+          educationLoan,
+          tcsExempt: customer?.tcsExempt,
+          tcsExemptionRemarks: customer?.tcsExemptionRemarks
+        });
+        setPreview(data.bill);
+        setPreviewError('');
+      } catch (err) {
+        setPreviewError(err.response?.data?.message || 'Could not calculate totals');
+      }
+    }, 350);
+    return () => clearTimeout(previewTimer.current);
+  }, [lines, transactionType, counterpartyType, purposeCode, tourPackage, educationLoan, customer?._id, customer?.tcsExempt, customer?.stateCode, header.branchCode]);
+
   const handlePanLookup = async () => {
     const pan = panInput.trim().toUpperCase();
-    if (!pan) return toast.error('Enter a PAN number');
+    if (!PAN_RE.test(pan)) return toast.error('Please enter a valid PAN (e.g. ABCDE1234F)');
     try {
       const { data } = await api.get(`/customers/pan/${pan}`);
       if (data.found) {
         setCustomer(data.customer);
         toast.success(`Loaded customer: ${data.customer.fullName}`);
       } else {
-        setCustomer({
-          fullName: '',
-          panNumber: pan,
-          mobile: '',
-          email: '',
-          residentialAddress: '',
-          nationality: 'Indian',
-          passportNumber: ''
-        });
-        toast('PAN not found. Fill in new customer details below.');
+        setCustomer({ fullName: '', panNumber: pan, mobile: '', email: '', nationality: 'Indian', country: 'India', riskCategory: 'LOW', aadhaarSeedingStatus: 'unknown' });
+        toast('New customer. Fill in the KYC details below.');
       }
     } catch {
       toast.error('PAN lookup failed');
     }
   };
 
-  const handleCurrencyChange = (code) => {
-    setCurrencyCode(code);
-    const found = currencies.find((c) => c.code === code);
-    if (found) setExchangeRate(found.exchangeRate);
-  };
-
-  const baseAmount = Number((Number(foreignAmount || 0) * Number(exchangeRate || 0)).toFixed(2));
-  const taxTotal = taxes
-    .filter((t) => selectedTaxCodes.includes(t.code))
-    .reduce((sum, t) => sum + Number(((baseAmount * t.percentage) / 100).toFixed(2)), 0);
-  const grandTotal = Math.round(baseAmount + taxTotal);
+  const setCust = (patch) => setCustomer((c) => ({ ...c, ...patch }));
+  const dateVal = (v) => (v ? String(v).slice(0, 10) : '');
 
   const handleCreateAndGenerate = async (issueImmediately = true) => {
-    if (!customer?.fullName || !customer?.panNumber || !customer?.mobile || !customer?.residentialAddress) {
-      return toast.error('Please complete required customer details (Name, PAN, Mobile, Address)');
+    if (!customer?.fullName || !customer?.panNumber || !customer?.mobile) {
+      return toast.error('Complete the customer details: name, PAN and mobile');
     }
+    if (!customer.residentialAddress && !customer.city) return toast.error('Enter the customer address');
+    if (customer.tcsExempt && !customer.tcsExemptionRemarks) return toast.error('Give a remark for the TCS exemption');
+    const usable = lines.filter((l) => Number(l.foreignAmount) > 0);
+    if (!usable.length) return toast.error('Add at least one currency line with an amount');
+    if (issueImmediately && stockShort.length) return toast.error(`Not enough stock: ${stockShort.join('; ')}`);
+
     setSubmitting(true);
     try {
       let customerId = customer._id;
       if (!customerId) {
         const cRes = await api.post('/customers', customer);
         customerId = cRes.data.customer._id;
+        setCustomer(cRes.data.customer);
       } else {
         await api.put(`/customers/${customerId}`, customer);
       }
 
       const invRes = await api.post('/invoices', {
         customerId,
-        currencyCode,
-        foreignAmount: Number(foreignAmount),
-        exchangeRate: Number(exchangeRate),
         transactionType,
-        selectedTaxCodes,
+        counterpartyType,
+        lines: usable,
+        ...header,
+        riskCategory: customer.riskCategory,
+        tourPackage,
+        educationLoan,
         countryToVisit,
         purposeOfVisit,
         manualBillRef,
@@ -155,14 +257,10 @@ export default function CreateBillPage() {
         paidByName: paidByName || customer.fullName,
         paidByPan: paidByPan || customer.panNumber,
         issueImmediately,
-        formA2: {
-          ...formA2,
-          purposeCode,
-          purposeDescription: purposeOfVisit
-        },
+        formA2: { ...formA2, purposeCode, purposeDescription: purposeOfVisit },
         annexure: {
-          currencyNotes: annexure.currencyNotes,
-          travelCard: annexure.travelCard,
+          currencyNotes: annexure.currencyNotes || usable.filter((l) => l.instrument === 'CN').map((l) => `${l.currency} ${l.foreignAmount}`).join(', '),
+          travelCard: annexure.travelCard || usable.filter((l) => l.instrument === 'CARD').map((l) => `${l.currency} ${l.foreignAmount}`).join(', '),
           hospitalNameAddress: annexure.hospitalNameAddress,
           purposeCheckboxes: {
             leisureTravel: purposeCode === 'S0306',
@@ -173,19 +271,15 @@ export default function CreateBillPage() {
             othersSpecify: annexure.othersSpecify
           }
         },
-        femaDeclaration: {
-          paymentDetails: femaPayment
-        },
-        signatures: {
-          customerSignature,
-          authorisedSignatory
-        }
+        femaDeclaration: { paymentDetails: femaPayment },
+        signatures: { customerSignature, authorisedSignatory }
       });
 
       const invoice = invRes.data.invoice;
       const pdfRes = await api.post(`/pdfs/generate/${invoice._id}`, { selectedForms });
-      toast.success(issueImmediately ? `Issued ${invoice.invoiceNumber} & generated ${selectedForms.length}-page PDF` : 'Saved draft & generated preview PDF');
+      toast.success(issueImmediately ? `Issued ${invoice.invoiceNumber}` : 'Saved draft and generated preview PDF');
       setPreviewDoc(pdfRes.data.document);
+      if (issueImmediately) api.get('/stock/balances', { params: { branchCode: branch } }).then((r) => setBalances(r.data.items || []));
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to create bill');
     } finally {
@@ -193,25 +287,36 @@ export default function CreateBillPage() {
     }
   };
 
+  const sel = (value, onChange, options) => (
+    <select value={value} onChange={(e) => onChange(e.target.value)} className={inputCls}>
+      {options.map((o) => (
+        <option key={o.id ?? o} value={o.id ?? o}>{o.label ?? (o || 'Select')}</option>
+      ))}
+    </select>
+  );
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-xl font-bold text-slate-900">Create New Bill</h1>
-        <p className="text-xs text-slate-500">PAN lookup, forex calculation, RBI Form A2 / FEMA declarations, and 4-page A4 PDF generation.</p>
+        <p className="text-xs text-slate-500">
+          Buy or sell several currencies on one bill. Stock, GST and TCS are worked out as you type.
+        </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-5">
-          {/* Step 1: PAN Lookup */}
+          {/* Step 1: Customer KYC */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-slate-900">1. Customer &amp; Internal PAN Lookup</h2>
+            <h2 className="text-sm font-semibold text-slate-900">1. Customer (pax) KYC</h2>
             <div className="flex gap-2">
               <input
                 type="text"
                 maxLength={10}
                 value={panInput}
                 onChange={(e) => setPanInput(e.target.value.toUpperCase())}
-                placeholder="Enter 10-char PAN (e.g. ABCDE1234F)"
+                onKeyDown={(e) => e.key === 'Enter' && handlePanLookup()}
+                placeholder="Enter 10-character PAN (e.g. ABCDE1234F)"
                 className="flex-1 px-3 py-2 text-sm border border-slate-200 rounded-lg font-mono uppercase"
               />
               <button
@@ -220,150 +325,185 @@ export default function CreateBillPage() {
                 className="inline-flex items-center gap-2 px-4 py-2 bg-slate-900 text-white text-sm font-medium rounded-lg hover:bg-slate-800"
               >
                 <Search className="w-4 h-4" />
-                Lookup PAN
+                Look up PAN
               </button>
             </div>
 
             {customer && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100 text-sm">
-                <input
-                  placeholder="Full Name *"
-                  value={customer.fullName || ''}
-                  onChange={(e) => setCustomer({ ...customer, fullName: e.target.value })}
-                  className="px-3 py-2 border border-slate-200 rounded-lg"
-                />
-                <input
-                  placeholder="Mobile *"
-                  value={customer.mobile || ''}
-                  onChange={(e) => setCustomer({ ...customer, mobile: e.target.value })}
-                  className="px-3 py-2 border border-slate-200 rounded-lg"
-                />
-                <input
-                  placeholder="Email"
-                  value={customer.email || ''}
-                  onChange={(e) => setCustomer({ ...customer, email: e.target.value })}
-                  className="px-3 py-2 border border-slate-200 rounded-lg"
-                />
-                <input
-                  placeholder="Passport Number"
-                  value={customer.passportNumber || ''}
-                  onChange={(e) => setCustomer({ ...customer, passportNumber: e.target.value.toUpperCase() })}
-                  className="px-3 py-2 border border-slate-200 rounded-lg font-mono uppercase"
-                />
-                <input
-                  placeholder="Residential Address *"
-                  value={customer.residentialAddress || ''}
-                  onChange={(e) => setCustomer({ ...customer, residentialAddress: e.target.value })}
-                  className="sm:col-span-2 px-3 py-2 border border-slate-200 rounded-lg"
-                />
-                <input
-                  placeholder="Passport Place of Issue"
-                  value={customer.passportPlaceOfIssue || ''}
-                  onChange={(e) => setCustomer({ ...customer, passportPlaceOfIssue: e.target.value })}
-                  className="px-3 py-2 border border-slate-200 rounded-lg"
-                />
-                <input
-                  placeholder="Nationality"
-                  value={customer.nationality || 'Indian'}
-                  onChange={(e) => setCustomer({ ...customer, nationality: e.target.value })}
-                  className="px-3 py-2 border border-slate-200 rounded-lg"
-                />
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-0.5">Passport Issue Date</label>
-                  <input
-                    type="date"
-                    value={customer.passportIssueDate ? customer.passportIssueDate.slice(0, 10) : ''}
-                    onChange={(e) => setCustomer({ ...customer, passportIssueDate: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg"
-                  />
+              <div className="space-y-4 pt-2 border-t border-slate-100 text-sm">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <Field label="Full name *"><input value={customer.fullName || ''} onChange={(e) => setCust({ fullName: e.target.value })} className={inputCls} /></Field>
+                  <Field label="Date of birth"><input type="date" value={dateVal(customer.dateOfBirth)} onChange={(e) => setCust({ dateOfBirth: e.target.value })} className={inputCls} /></Field>
+                  <Field label="Mobile *"><input value={customer.mobile || ''} onChange={(e) => setCust({ mobile: e.target.value })} className={inputCls} /></Field>
+                  <Field label="Email"><input value={customer.email || ''} onChange={(e) => setCust({ email: e.target.value })} className={inputCls} /></Field>
+                  <Field label="Occupation"><input value={customer.occupation || ''} onChange={(e) => setCust({ occupation: e.target.value })} className={inputCls} /></Field>
+                  <Field label="Nationality"><input value={customer.nationality || ''} onChange={(e) => setCust({ nationality: e.target.value })} className={inputCls} /></Field>
                 </div>
-                <div>
-                  <label className="block text-[11px] text-slate-500 mb-0.5">Passport Expiry Date</label>
-                  <input
-                    type="date"
-                    value={customer.passportExpiryDate ? customer.passportExpiryDate.slice(0, 10) : ''}
-                    onChange={(e) => setCustomer({ ...customer, passportExpiryDate: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg"
-                  />
+
+                <div className="text-xs font-medium text-slate-500">Address</div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <Field label="Building / flat"><input value={customer.buildingFlat || ''} onChange={(e) => setCust({ buildingFlat: e.target.value, residentialAddress: '' })} className={inputCls} /></Field>
+                  <Field label="Street"><input value={customer.streetName || ''} onChange={(e) => setCust({ streetName: e.target.value, residentialAddress: '' })} className={inputCls} /></Field>
+                  <Field label="Locality"><input value={customer.location || ''} onChange={(e) => setCust({ location: e.target.value, residentialAddress: '' })} className={inputCls} /></Field>
+                  <Field label="City *"><input value={customer.city || ''} onChange={(e) => setCust({ city: e.target.value, residentialAddress: '' })} className={inputCls} /></Field>
+                  <Field label="State"><input value={customer.state || ''} onChange={(e) => setCust({ state: e.target.value, residentialAddress: '' })} className={inputCls} /></Field>
+                  <Field label="PIN code"><input value={customer.pinCode || ''} onChange={(e) => setCust({ pinCode: e.target.value, residentialAddress: '' })} className={inputCls} /></Field>
+                  <Field label="Country"><input value={customer.country || ''} onChange={(e) => setCust({ country: e.target.value, residentialAddress: '' })} className={inputCls} /></Field>
+                  <Field label="GST state code"><input value={customer.stateCode || ''} onChange={(e) => setCust({ stateCode: e.target.value })} className={inputCls} placeholder="e.g. 19" /></Field>
+                  <Field label="GSTIN / UIN"><input value={customer.gstinUin || ''} onChange={(e) => setCust({ gstinUin: e.target.value.toUpperCase() })} className={inputCls} /></Field>
                 </div>
+
+                <div className="text-xs font-medium text-slate-500">Passport and other ID</div>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <Field label="Passport no."><input value={customer.passportNumber || ''} onChange={(e) => setCust({ passportNumber: e.target.value.toUpperCase() })} className={`${inputCls} font-mono`} /></Field>
+                  <Field label="Issued at"><input value={customer.passportPlaceOfIssue || ''} onChange={(e) => setCust({ passportPlaceOfIssue: e.target.value })} className={inputCls} /></Field>
+                  <Field label="Issue date"><input type="date" value={dateVal(customer.passportIssueDate)} onChange={(e) => setCust({ passportIssueDate: e.target.value })} className={inputCls} /></Field>
+                  <Field label="Expiry date"><input type="date" value={dateVal(customer.passportExpiryDate)} onChange={(e) => setCust({ passportExpiryDate: e.target.value })} className={inputCls} /></Field>
+                  <Field label="Other ID type">{sel(customer.otherIdType || '', (v) => setCust({ otherIdType: v }), ID_TYPES)}</Field>
+                  <Field label="ID no."><input value={customer.otherIdNumber || ''} onChange={(e) => setCust({ otherIdNumber: e.target.value.toUpperCase() })} className={inputCls} /></Field>
+                  <Field label="Valid till"><input type="date" value={dateVal(customer.otherIdValidTill)} onChange={(e) => setCust({ otherIdValidTill: e.target.value })} className={inputCls} /></Field>
+                  <Field label="Aadhaar–PAN seeding">
+                    {sel(customer.aadhaarSeedingStatus || 'unknown', (v) => setCust({ aadhaarSeedingStatus: v }), [
+                      { id: 'unknown', label: 'Not checked' },
+                      { id: 'seeded', label: 'Seeded' },
+                      { id: 'not_seeded', label: 'Not seeded' }
+                    ])}
+                  </Field>
+                </div>
+
+                <div className="text-xs font-medium text-slate-500">Payer, risk and TCS</div>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <Field label="Payer name (if not self)"><input value={customer.payerName || ''} onChange={(e) => setCust({ payerName: e.target.value })} className={inputCls} /></Field>
+                  <Field label="Payer PAN"><input maxLength={10} value={customer.payerPan || ''} onChange={(e) => setCust({ payerPan: e.target.value.toUpperCase() })} className={`${inputCls} font-mono`} /></Field>
+                  <Field label="Relation to pax"><input value={customer.payerRelation || ''} onChange={(e) => setCust({ payerRelation: e.target.value })} className={inputCls} /></Field>
+                  <Field label="Risk category">{sel(customer.riskCategory || 'LOW', (v) => setCust({ riskCategory: v }), ['LOW', 'MEDIUM', 'HIGH'])}</Field>
+                  <label className="flex items-center gap-2 text-xs text-slate-700 sm:col-span-1">
+                    <input type="checkbox" checked={Boolean(customer.tcsExempt)} onChange={(e) => setCust({ tcsExempt: e.target.checked })} />
+                    Govt. TCS exemption
+                  </label>
+                  {customer.tcsExempt && (
+                    <Field label="Exemption remarks *" className="sm:col-span-3">
+                      <input value={customer.tcsExemptionRemarks || ''} onChange={(e) => setCust({ tcsExemptionRemarks: e.target.value })} className={inputCls} />
+                    </Field>
+                  )}
+                </div>
+                {customer.panNumber && customer.aadhaarSeedingStatus === 'not_seeded' && (
+                  <p className="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2">
+                    PAN is not linked to Aadhaar. An inoperative PAN may attract a higher TCS rate; check before issuing.
+                  </p>
+                )}
               </div>
             )}
           </div>
 
-          {/* Step 2: Forex & RBI Details */}
+          {/* Step 2: Bill and currency lines */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-slate-900">2. Foreign Exchange &amp; Form A2 Details</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Transaction Type</label>
-                <select
-                  value={transactionType}
-                  onChange={(e) => setTransactionType(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg"
-                >
-                  <option value="Sale">Sale</option>
-                  <option value="Purchase">Purchase</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Currency</label>
-                <select
-                  value={currencyCode}
-                  onChange={(e) => handleCurrencyChange(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg"
-                >
-                  {currencies.map((c) => (
-                    <option key={c._id} value={c.code}>
-                      {c.code} — {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Foreign Amount</label>
+            <h2 className="text-sm font-semibold text-slate-900">2. Bill and currencies</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-sm">
+              <Field label="We are">{sel(transactionType, changeType, [{ id: 'Sale', label: 'Selling (customer buys)' }, { id: 'Purchase', label: 'Buying (customer sells)' }])}</Field>
+              <Field label="Dealing with">{sel(counterpartyType, setCounterpartyType, COUNTERPARTIES)}</Field>
+              <Field label="Entity">{sel(header.entity, (v) => setHeader({ ...header, entity: v }), ['Individual', 'Corporate'])}</Field>
+              <Field label="Branch">
                 <input
-                  type="number"
-                  min="1"
-                  step="0.01"
-                  value={foreignAmount}
-                  onChange={(e) => setForeignAmount(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                  disabled={user?.role !== 'admin'}
+                  value={user?.role === 'admin' ? header.branchCode : user?.branchCode || ''}
+                  onChange={(e) => setHeader({ ...header, branchCode: e.target.value.toUpperCase() })}
+                  className={`${inputCls} disabled:bg-slate-50`}
                 />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Exchange Rate (INR)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={exchangeRate}
-                  onChange={(e) => setExchangeRate(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Country of Visit</label>
-                <input
-                  value={countryToVisit}
-                  onChange={(e) => setCountryToVisit(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">RBI Purpose Code</label>
-                <select
-                  value={purposeCode}
-                  onChange={(e) => setPurposeCode(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg"
-                >
-                  <option value="S0301">S0301 — Business Travel</option>
-                  <option value="S0303">S0303 — Pilgrimage</option>
-                  <option value="S0304">S0304 — Medical Treatment</option>
-                  <option value="S0305">S0305 — Education</option>
-                  <option value="S0306">S0306 — Other / Leisure Travel</option>
-                  <option value="S1101">S1101 — Film Shooting</option>
+              </Field>
+              <Field label="Purpose">
+                <select value={purposeCode} onChange={(e) => { setPurposeCode(e.target.value); setPurposeOfVisit(e.target.selectedOptions[0].dataset.label); }} className={inputCls}>
+                  <option value="S0301" data-label="Business Travel">S0301 Business travel</option>
+                  <option value="S0303" data-label="Pilgrimage">S0303 Pilgrimage</option>
+                  <option value="S0304" data-label="Medical Treatment">S0304 Medical treatment</option>
+                  <option value="S0305" data-label="Education">S0305 Education</option>
+                  <option value="S0306" data-label="Leisure Travel">S0306 Other / leisure travel</option>
+                  <option value="S1101" data-label="Film Shooting">S1101 Film shooting</option>
                 </select>
-              </div>
+              </Field>
+              <Field label="Country to visit"><input value={countryToVisit} onChange={(e) => setCountryToVisit(e.target.value)} className={inputCls} /></Field>
+              <Field label="Marketing ref."><input value={header.marketingRef} onChange={(e) => setHeader({ ...header, marketingRef: e.target.value })} className={inputCls} /></Field>
+              <Field label="Agent (if any)"><input value={header.agentName} onChange={(e) => setHeader({ ...header, agentName: e.target.value })} className={inputCls} /></Field>
+              <Field label="Delivery person"><input value={header.deliveryPerson} onChange={(e) => setHeader({ ...header, deliveryPerson: e.target.value })} className={inputCls} /></Field>
+              <Field label="Lead no."><input value={header.leadNo} onChange={(e) => setHeader({ ...header, leadNo: e.target.value })} className={inputCls} /></Field>
+              <Field label="Reference"><input value={header.reference} onChange={(e) => setHeader({ ...header, reference: e.target.value })} className={inputCls} /></Field>
+              <Field label="Remark"><input value={header.remark} onChange={(e) => setHeader({ ...header, remark: e.target.value })} className={inputCls} /></Field>
+              {transactionType === 'Sale' && purposeCode === 'S0305' && (
+                <label className="flex items-center gap-2 text-xs text-slate-700">
+                  <input type="checkbox" checked={educationLoan} onChange={(e) => setEducationLoan(e.target.checked)} />
+                  Paid from an education loan
+                </label>
+              )}
+              {transactionType === 'Sale' && (
+                <label className="flex items-center gap-2 text-xs text-slate-700">
+                  <input type="checkbox" checked={tourPackage} onChange={(e) => setTourPackage(e.target.checked)} />
+                  Overseas tour package
+                </label>
+              )}
             </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-[11px] font-medium text-slate-500 border-b border-slate-100">
+                    <th className="pb-2 pr-2">Currency</th>
+                    <th className="pb-2 pr-2">Type</th>
+                    <th className="pb-2 pr-2">FE amount</th>
+                    <th className="pb-2 pr-2">Rate</th>
+                    <th className="pb-2 pr-2">Per</th>
+                    <th className="pb-2 pr-2">Comm. %</th>
+                    <th className="pb-2 pr-2 text-right">INR</th>
+                    <th className="pb-2" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {lines.map((l, idx) => {
+                    const stock = stockOf(l.currency, l.instrument);
+                    const inrValue = (Number(l.foreignAmount || 0) * Number(l.rate || 0)) / (Number(l.per) || 1);
+                    return (
+                      <tr key={idx} className="align-top">
+                        <td className="py-1.5 pr-2 w-28">
+                          <select value={l.currency} onChange={(e) => changeLineCurrency(idx, e.target.value)} className={inputCls}>
+                            {currencies.map((c) => (
+                              <option key={c._id} value={c.code}>{c.code}</option>
+                            ))}
+                          </select>
+                          <div className={`text-[10px] mt-0.5 ${transactionType === 'Sale' && stock < Number(l.foreignAmount || 0) ? 'text-rose-600' : 'text-slate-400'}`}>
+                            Stock {stock.toLocaleString('en-IN')}
+                          </div>
+                        </td>
+                        <td className="py-1.5 pr-2 w-24">
+                          <select value={l.instrument} onChange={(e) => updateLine(idx, { instrument: e.target.value })} className={inputCls}>
+                            {INSTRUMENTS.map((i) => (
+                              <option key={i.id} value={i.id}>{i.label}</option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="py-1.5 pr-2"><input type="number" min="0" step="0.01" value={l.foreignAmount} onChange={(e) => updateLine(idx, { foreignAmount: e.target.value })} className={inputCls} /></td>
+                        <td className="py-1.5 pr-2"><input type="number" min="0" step="0.0001" value={l.rate} onChange={(e) => updateLine(idx, { rate: e.target.value })} className={inputCls} /></td>
+                        <td className="py-1.5 pr-2 w-20"><input type="number" min="1" value={l.per} onChange={(e) => updateLine(idx, { per: e.target.value })} className={inputCls} /></td>
+                        <td className="py-1.5 pr-2 w-20"><input type="number" min="0" step="0.01" value={l.commissionPercent} onChange={(e) => updateLine(idx, { commissionPercent: e.target.value })} className={inputCls} /></td>
+                        <td className="py-1.5 pr-2 text-right font-medium text-slate-900 pt-3.5">{inr(inrValue)}</td>
+                        <td className="py-1.5 pt-3">
+                          {lines.length > 1 && (
+                            <button type="button" onClick={() => setLines(lines.filter((_, i) => i !== idx))} className="text-slate-400 hover:text-rose-600" title="Remove line">
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <button
+              type="button"
+              onClick={() => currencies.length && setLines([...lines, newLine(currencies[0])])}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 hover:underline"
+            >
+              <Plus className="w-3.5 h-3.5" /> Add currency
+            </button>
           </div>
 
           {/* Step 3: Form A2, Annexure & FEMA Details */}
@@ -373,6 +513,7 @@ export default function CreateBillPage() {
               <input placeholder="Manual Bill Ref" value={manualBillRef} onChange={(e) => setManualBillRef(e.target.value)} className="px-3 py-2 border border-slate-200 rounded-lg" />
               <input placeholder="Place of Supply" value={placeOfSupply} onChange={(e) => setPlaceOfSupply(e.target.value)} className="px-3 py-2 border border-slate-200 rounded-lg" />
               <input placeholder="Paid By Name" value={paidByName} onChange={(e) => setPaidByName(e.target.value)} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="Paid By PAN" maxLength={10} value={paidByPan} onChange={(e) => setPaidByPan(e.target.value.toUpperCase())} className="px-3 py-2 border border-slate-200 rounded-lg font-mono" />
               <input placeholder="Duration (Days)" value={formA2.durationDays} onChange={(e) => setFormA2({ ...formA2, durationDays: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
               <input placeholder="Airline / Ticket No" value={formA2.airlineTicketNo} onChange={(e) => setFormA2({ ...formA2, airlineTicketNo: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
               <input placeholder="Date of Travel" value={formA2.dateOfTravel} onChange={(e) => setFormA2({ ...formA2, dateOfTravel: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
@@ -380,8 +521,8 @@ export default function CreateBillPage() {
               <input placeholder="Beneficiary Bank Name" value={formA2.bankName} onChange={(e) => setFormA2({ ...formA2, bankName: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
               <input placeholder="Account / IBAN No" value={formA2.accountIbanNo} onChange={(e) => setFormA2({ ...formA2, accountIbanNo: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
               <input placeholder="SWIFT / Sort Code" value={formA2.swiftOrSort} onChange={(e) => setFormA2({ ...formA2, swiftOrSort: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
-              <input placeholder="Currency Notes (Page 3)" value={annexure.currencyNotes} onChange={(e) => setAnnexure({ ...annexure, currencyNotes: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
-              <input placeholder="Travel Card (Page 3)" value={annexure.travelCard} onChange={(e) => setAnnexure({ ...annexure, travelCard: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="Currency notes (Page 3; filled from lines if blank)" value={annexure.currencyNotes} onChange={(e) => setAnnexure({ ...annexure, currencyNotes: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="Travel card (Page 3; filled from lines if blank)" value={annexure.travelCard} onChange={(e) => setAnnexure({ ...annexure, travelCard: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
               <input placeholder="Cash Amount (FEMA)" value={femaPayment.cash} onChange={(e) => setFemaPayment({ ...femaPayment, cash: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
               <input placeholder="Cheque / DD No" value={femaPayment.chequeDdNo} onChange={(e) => setFemaPayment({ ...femaPayment, chequeDdNo: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
               <input placeholder="Bank Name & Branch" value={femaPayment.bankNameBranch} onChange={(e) => setFemaPayment({ ...femaPayment, bankNameBranch: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
@@ -401,62 +542,74 @@ export default function CreateBillPage() {
         {/* Live Summary */}
         <div className="space-y-4">
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4 sticky top-24">
-            <h2 className="text-sm font-semibold text-slate-900">Live Bill Summary</h2>
-            <div className="space-y-2 text-sm">
-              <div className="flex justify-between text-slate-600">
-                <span>Base Amount ({currencyCode} {foreignAmount})</span>
-                <span className="font-medium text-slate-900">₹{baseAmount.toLocaleString('en-IN')}</span>
+            <h2 className="text-sm font-semibold text-slate-900">Live bill summary</h2>
+            {previewError && <p className="text-xs text-rose-600">{previewError}</p>}
+            {stockShort.length > 0 && (
+              <p className="text-xs text-rose-700 bg-rose-50 rounded-lg px-3 py-2">Not enough stock: {stockShort.join('; ')}</p>
+            )}
+            {preview ? (
+              <div className="space-y-1.5 text-sm">
+                {preview.items.map((i) => (
+                  <div key={i.srNo} className="flex justify-between text-slate-600">
+                    <span>{i.currency} {i.peAmount} {i.instrument !== 'CN' ? `(${i.instrument})` : ''} @ {i.rate}</span>
+                    <span>{inr(i.amount)}</span>
+                  </div>
+                ))}
+                <div className="flex justify-between pt-2 border-t border-slate-100 font-medium text-slate-900">
+                  <span>Currency value</span>
+                  <span>{inr(preview.grossInr)}</span>
+                </div>
+                {preview.totalCommission > 0 && (
+                  <div className="flex justify-between text-slate-600"><span>Commission</span><span>{inr(preview.totalCommission)}</span></div>
+                )}
+                <div className="flex justify-between text-xs text-slate-500">
+                  <span>GST taxable value (Rule 32)</span>
+                  <span>{inr(preview.gstTaxableValue)}</span>
+                </div>
+                {preview.taxes.map((t) => (
+                  <div key={t.code} className="flex justify-between text-slate-600"><span>{t.name}</span><span>{inr(t.amount)}</span></div>
+                ))}
+                {transactionType === 'Sale' && (
+                  <div className="flex justify-between text-slate-600">
+                    <span title={`This PAN's sales earlier this year: ${inr(preview.tcs.priorAmountThisYear)}`}>
+                      TCS {preview.tcs.exempt ? '(exempt)' : preview.tcs.rate ? `${preview.tcs.rate}%` : ''}
+                    </span>
+                    <span>{inr(preview.tcs.amount)}</span>
+                  </div>
+                )}
+                {preview.tcs.amount > 0 && (
+                  <p className="text-[11px] text-slate-500">
+                    TCS on {inr(preview.tcs.taxableAmount)} above the yearly limit. Earlier sales to this PAN this year:{' '}
+                    {inr(preview.tcs.priorAmountThisYear)}.
+                  </p>
+                )}
+                <div className="flex justify-between text-xs text-slate-500"><span>Round off</span><span>{inr(preview.roundOff)}</span></div>
+                <div className="pt-3 border-t border-slate-200 flex justify-between items-center">
+                  <span className="font-semibold text-slate-900">{transactionType === 'Sale' ? 'Customer pays' : 'We pay customer'}</span>
+                  <span className="text-xl font-bold text-[#0f766e]">{inr(preview.totalInvoiceValue)}</span>
+                </div>
               </div>
+            ) : (
+              <p className="text-xs text-slate-400">Enter a currency amount to see totals.</p>
+            )}
 
-              <div className="pt-2 border-t border-slate-100 space-y-1.5">
-                <div className="text-xs font-medium text-slate-500">Applicable Taxes</div>
-                {taxes.map((t) => {
-                  const checked = selectedTaxCodes.includes(t.code);
-                  return (
-                    <label key={t._id} className="flex items-center justify-between text-xs cursor-pointer">
-                      <span className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={(e) =>
-                            setSelectedTaxCodes((prev) =>
-                              e.target.checked ? [...prev, t.code] : prev.filter((c) => c !== t.code)
-                            )
-                          }
-                        />
-                        {t.name} ({t.percentage}%)
-                      </span>
-                      <span>₹{checked ? ((baseAmount * t.percentage) / 100).toFixed(2) : '0.00'}</span>
-                    </label>
-                  );
-                })}
-              </div>
-
-              <div className="pt-3 border-t border-slate-200 flex justify-between items-center">
-                <span className="font-semibold text-slate-900">Total Invoice Value</span>
-                <span className="text-xl font-bold text-[#0f766e]">₹{grandTotal.toLocaleString('en-IN')}</span>
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 space-y-1.5">
-                <div className="text-xs font-medium text-slate-500">Forms to Generate (Multi-select)</div>
-                {formOptions.map((opt) => {
-                  const checked = selectedForms.includes(opt.id);
-                  return (
-                    <label key={opt.id} className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={(e) =>
-                          setSelectedForms((prev) =>
-                            e.target.checked ? [...prev, opt.id] : prev.filter((id) => id !== opt.id)
-                          )
-                        }
-                      />
-                      {opt.label}
-                    </label>
-                  );
-                })}
-              </div>
+            <div className="pt-3 border-t border-slate-100 space-y-1.5">
+              <div className="text-xs font-medium text-slate-500">Forms to print</div>
+              {formOptions.map((opt) => {
+                const checked = selectedForms.includes(opt.id);
+                return (
+                  <label key={opt.id} className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) =>
+                        setSelectedForms((prev) => (e.target.checked ? [...prev, opt.id] : prev.filter((id) => id !== opt.id)))
+                      }
+                    />
+                    {opt.label}
+                  </label>
+                );
+              })}
             </div>
 
             <div className="space-y-2 pt-2">
@@ -467,7 +620,7 @@ export default function CreateBillPage() {
                 className="w-full py-2.5 bg-[#0f766e] hover:bg-[#0d645d] text-white text-sm font-medium rounded-lg flex items-center justify-center gap-2 disabled:opacity-60"
               >
                 <Send className="w-4 h-4" />
-                {submitting ? 'Processing...' : 'Issue Bill & Generate 4-Page PDF'}
+                {submitting ? 'Processing...' : 'Issue bill and print'}
               </button>
               <button
                 type="button"
@@ -476,7 +629,7 @@ export default function CreateBillPage() {
                 className="w-full py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-sm font-medium rounded-lg flex items-center justify-center gap-2"
               >
                 <Save className="w-4 h-4" />
-                Save as Draft &amp; Preview
+                Save as draft and preview
               </button>
             </div>
 
@@ -487,7 +640,7 @@ export default function CreateBillPage() {
                 className="w-full py-2 bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5"
               >
                 <FileCheck2 className="w-4 h-4" />
-                Open 4-Page PDF Preview
+                Open PDF preview
               </button>
             )}
           </div>
@@ -495,11 +648,7 @@ export default function CreateBillPage() {
       </div>
 
       {previewDoc && (
-        <PdfPreviewModal
-          documentId={previewDoc._id}
-          fileName={previewDoc.fileName}
-          onClose={() => setPreviewDoc(null)}
-        />
+        <PdfPreviewModal documentId={previewDoc._id} fileName={previewDoc.fileName} onClose={() => setPreviewDoc(null)} />
       )}
     </div>
   );

@@ -7,8 +7,19 @@ import {
   issueInvoice,
   listInvoices,
   getInvoice,
-  getDashboardStats
+  getDashboardStats,
+  previewInvoice,
+  reverseInvoice,
+  cancelDraftInvoice
 } from '../controllers/invoiceController.js';
+import {
+  listBalances,
+  listLedger,
+  createTransfer,
+  createOpeningStock,
+  listTcsRules,
+  updateTcsRule
+} from '../controllers/stockController.js';
 import {
   listTaxes,
   upsertTax,
@@ -49,9 +60,22 @@ router.put('/customers/:id', updateCustomer);
 // Invoices
 router.get('/invoices', listInvoices);
 router.get('/invoices/:id', getInvoice);
+router.post('/invoices/preview', previewInvoice);
 router.post('/invoices', createInvoice);
 router.put('/invoices/:id', updateDraftInvoice);
 router.post('/invoices/:id/issue', issueInvoice);
+router.post('/invoices/:id/reverse', authorize('admin'), reverseInvoice);
+router.post('/invoices/:id/cancel', cancelDraftInvoice);
+
+// Stock ledger
+router.get('/stock/balances', listBalances);
+router.get('/stock/ledger', listLedger);
+router.post('/stock/transfers', createTransfer);
+router.post('/stock/opening', authorize('admin'), createOpeningStock);
+
+// TCS rules
+router.get('/tcs-rules', listTcsRules);
+router.put('/tcs-rules/:id', authorize('admin'), updateTcsRule);
 
 // PDFs
 router.post('/pdfs/generate/:invoiceId', generateForInvoice);

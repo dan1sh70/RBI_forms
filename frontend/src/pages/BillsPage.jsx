@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { FileText, Printer, CheckCircle2 } from 'lucide-react';
+import { FileText, Printer, CheckCircle2, Undo2, XCircle } from 'lucide-react';
 import api from '../api/client';
 import PdfPreviewModal from '../components/PdfPreviewModal';
 import { useAuth } from '../context/AuthContext';
@@ -15,6 +15,8 @@ export default function BillsPage() {
   const [status, setStatus] = useState(searchParams.get('status') || '');
   const [createdBy, setCreatedBy] = useState('');
   const [previewDoc, setPreviewDoc] = useState(null);
+  const [reversing, setReversing] = useState(null); // invoice being reversed
+  const [reverseReason, setReverseReason] = useState('');
 
   const load = async () => {
     try {
@@ -42,6 +44,29 @@ export default function BillsPage() {
       load();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Issue failed');
+    }
+  };
+
+  const handleReverse = async () => {
+    if (reverseReason.trim().length < 3) return toast.error('Give a reason for the reversal');
+    try {
+      await api.post(`/invoices/${reversing._id}/reverse`, { reason: reverseReason.trim() });
+      toast.success(`${reversing.invoiceNumber} reversed and stock restored`);
+      setReversing(null);
+      setReverseReason('');
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Reversal failed');
+    }
+  };
+
+  const handleCancelDraft = async (id) => {
+    try {
+      await api.post(`/invoices/${id}/cancel`);
+      toast.success('Draft cancelled');
+      load();
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Cancel failed');
     }
   };
 
@@ -84,6 +109,8 @@ export default function BillsPage() {
             <option value="">All Statuses</option>
             <option value="issued">Issued</option>
             <option value="draft">Draft</option>
+            <option value="reversed">Reversed</option>
+            <option value="cancelled">Cancelled</option>
           </select>
           {user?.role === 'admin' && (
             <select
@@ -111,6 +138,7 @@ export default function BillsPage() {
                 <th className="pb-2.5">Invoice No</th>
                 <th className="pb-2.5">Date</th>
                 <th className="pb-2.5">Customer</th>
+                <th className="pb-2.5">Type</th>
                 <th className="pb-2.5">FX Amount</th>
                 <th className="pb-2.5">Total (INR)</th>
                 <th className="pb-2.5">Created By</th>
@@ -127,8 +155,17 @@ export default function BillsPage() {
                     <div>{inv.customerSnapshot?.fullName}</div>
                     <div className="text-[11px] font-mono text-slate-500">{inv.customerSnapshot?.panNumber}</div>
                   </td>
+                  <td className="py-3 text-xs text-slate-700">
+                    <div className="font-medium">{inv.transactionType === 'Purchase' ? 'Buy' : 'Sell'}</div>
+                    <div className="text-[11px] text-slate-400">{inv.branchCode}</div>
+                  </td>
                   <td className="py-3 text-slate-700">
-                    {inv.currencyCode} {inv.foreignAmount}
+                    {(inv.items?.length ? inv.items : [{ currency: inv.currencyCode, peAmount: inv.foreignAmount }]).map((it, i) => (
+                      <div key={i} className="text-xs">
+                        {it.currency} {it.peAmount}
+                        {it.instrument && it.instrument !== 'CN' && <span className="text-slate-400"> ({it.instrument})</span>}
+                      </div>
+                    ))}
                   </td>
                   <td className="py-3 font-semibold text-slate-900">₹{inv.totalInvoiceValue?.toLocaleString('en-IN')}</td>
                   <td className="py-3 text-xs text-slate-700">
@@ -140,8 +177,14 @@ export default function BillsPage() {
                   <td className="py-3">
                     <span
                       className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                        inv.status === 'issued' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+                        {
+                          issued: 'bg-emerald-50 text-emerald-700',
+                          draft: 'bg-amber-50 text-amber-700',
+                          reversed: 'bg-rose-50 text-rose-700',
+                          cancelled: 'bg-slate-100 text-slate-500'
+                        }[inv.status] || 'bg-slate-100 text-slate-600'
                       }`}
+                      title={inv.reversal?.reason ? `Reversed: ${inv.reversal.reason}` : ''}
                     >
                       {inv.status}
                     </span>
@@ -155,6 +198,22 @@ export default function BillsPage() {
                         <CheckCircle2 className="w-3.5 h-3.5" /> Issue
                       </button>
                     )}
+                    {inv.status === 'draft' && (
+                      <button
+                        onClick={() => handleCancelDraft(inv._id)}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:underline"
+                      >
+                        <XCircle className="w-3.5 h-3.5" /> Cancel
+                      </button>
+                    )}
+                    {inv.status === 'issued' && user?.role === 'admin' && (
+                      <button
+                        onClick={() => setReversing(inv)}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-rose-700 hover:underline"
+                      >
+                        <Undo2 className="w-3.5 h-3.5" /> Reverse
+                      </button>
+                    )}
                     <button
                       onClick={() => handleGeneratePdf(inv._id)}
                       className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline"
@@ -166,7 +225,7 @@ export default function BillsPage() {
               ))}
               {invoices.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-slate-400 text-xs">
+                  <td colSpan={9} className="py-8 text-center text-slate-400 text-xs">
                     <FileText className="w-6 h-6 mx-auto mb-1 opacity-50" />
                     No invoices found.
                   </td>
@@ -176,6 +235,34 @@ export default function BillsPage() {
           </table>
         </div>
       </div>
+
+      {reversing && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl border border-slate-200 p-5 w-full max-w-md space-y-3">
+            <h2 className="text-sm font-semibold text-slate-900">Reverse {reversing.invoiceNumber}</h2>
+            <p className="text-xs text-slate-500">
+              The bill keeps its number and is marked reversed. Its currency goes back into (or out of) stock through
+              contra entries, so the audit trail stays complete.
+            </p>
+            <input
+              autoFocus
+              value={reverseReason}
+              onChange={(e) => setReverseReason(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleReverse()}
+              placeholder="Reason (required)"
+              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+            />
+            <div className="flex justify-end gap-2">
+              <button onClick={() => { setReversing(null); setReverseReason(''); }} className="px-3 py-1.5 text-sm border border-slate-200 rounded-lg">
+                Keep bill
+              </button>
+              <button onClick={handleReverse} className="px-3 py-1.5 text-sm bg-rose-600 text-white rounded-lg">
+                Reverse bill
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {previewDoc && (
         <PdfPreviewModal

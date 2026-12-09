@@ -13,6 +13,7 @@ import PdfDocumentsPage from './pages/PdfDocumentsPage';
 import PaymentsPage from './pages/PaymentsPage';
 import StaffPage from './pages/StaffPage';
 import SettingsPage from './pages/SettingsPage';
+import StockPage from './pages/StockPage';
 
 const ProtectedRoute = ({ children }) => {
   const { user, loading } = useAuth();
@@ -42,6 +43,7 @@ export default function App() {
             <Route path="bills/new" element={<CreateBillPage />} />
             <Route path="bills" element={<BillsPage />} />
             <Route path="bills/:id" element={<BillsPage />} />
+            <Route path="stock" element={<StockPage />} />
             <Route path="forms" element={<FormBuilderPage />} />
             <Route path="submissions" element={<FormSubmissionsPage />} />
             <Route path="pdfs" element={<PdfDocumentsPage />} />

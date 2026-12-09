@@ -4,10 +4,13 @@ const invoiceItemSchema = new mongoose.Schema(
   {
     srNo: { type: Number, required: true },
     currency: { type: String, required: true, uppercase: true },
+    instrument: { type: String, enum: ['CN', 'CARD', 'TC'], default: 'CN' },
     si: { type: String, default: '' },
     peAmount: { type: Number, required: true, min: 0 },
     rate: { type: Number, required: true, min: 0 },
     per: { type: Number, default: 1 },
+    commissionPercent: { type: Number, default: 0, min: 0 },
+    commissionAmount: { type: Number, default: 0, min: 0 },
     taxableValue: { type: Number, required: true, min: 0 },
     amount: { type: Number, required: true, min: 0 }
   },
@@ -33,11 +36,46 @@ const invoiceSchema = new mongoose.Schema(
     invoiceDate: { type: Date, default: Date.now, index: true },
     status: {
       type: String,
-      enum: ['draft', 'issued', 'cancelled'],
+      enum: ['draft', 'issued', 'cancelled', 'reversed'],
       default: 'draft',
       index: true
     },
     transactionType: { type: String, enum: ['Sale', 'Purchase'], default: 'Sale' },
+    counterpartyType: {
+      type: String,
+      enum: ['public', 'ad_ffmc', 'rmc', 'franchisee', 'foreign_correspondent'],
+      default: 'public',
+      index: true
+    },
+    branchCode: { type: String, uppercase: true, trim: true, default: 'HO', index: true },
+    entity: { type: String, enum: ['Individual', 'Corporate'], default: 'Individual' },
+    riskCategory: { type: String, enum: ['LOW', 'MEDIUM', 'HIGH'], default: 'LOW' },
+    leadNo: { type: String, default: '' },
+    agentName: { type: String, default: '' },
+    marketingRef: { type: String, default: '' },
+    deliveryPerson: { type: String, default: '' },
+    reference: { type: String, default: '' },
+    remark: { type: String, default: '' },
+    interStateSupply: { type: Boolean, default: false },
+    grossInr: { type: Number, default: 0 },
+    totalCommission: { type: Number, default: 0 },
+    serviceValue: { type: Number, default: 0 }, // CGST Rule 32(2)(b) value of supply
+    gstTaxableValue: { type: Number, default: 0 }, // serviceValue + commission
+    tcs: {
+      purposeGroup: { type: String, default: '' },
+      exempt: { type: Boolean, default: false },
+      exemptionRemarks: { type: String, default: '' },
+      priorAmountThisYear: { type: Number, default: 0 },
+      rate: { type: Number, default: 0 },
+      taxableAmount: { type: Number, default: 0 },
+      amount: { type: Number, default: 0 }
+    },
+    educationLoan: { type: Boolean, default: false },
+    reversal: {
+      reason: { type: String, default: '' },
+      reversedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      reversedAt: { type: Date }
+    },
     customerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer', required: true, index: true },
     customerSnapshot: {
       fullName: String,
