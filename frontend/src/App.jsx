@@ -19,7 +19,7 @@ import ReportsPage from './pages/ReportsPage';
 const ProtectedRoute = ({ children }) => {
   const { user, loading } = useAuth();
   if (loading) {
-    return <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">Loading ForexFlow...</div>;
+    return <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">Loading HoldOnn...</div>;
   }
   return user ? children : <Navigate to="/login" replace />;
 };

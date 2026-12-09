@@ -12,7 +12,7 @@ const fmtNum = (v) =>
 
 export const toExcel = async (table) => {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'ForexFlow';
+  wb.creator = 'HoldOnn';
   const ws = wb.addWorksheet(table.sheetName || 'Report', { pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1 } });
   let r = 1;
   ws.getCell(r, 1).value = table.title;

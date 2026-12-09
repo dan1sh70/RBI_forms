@@ -46,7 +46,7 @@ const start = async () => {
   await connectDB();
   await seedDefaults();
   app.listen(PORT, () => {
-    console.log(`ForexFlow Backend running on http://localhost:${PORT}`);
+    console.log(`HoldOnn Backend running on http://localhost:${PORT}`);
   });
 };
 

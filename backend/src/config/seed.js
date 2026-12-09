@@ -9,25 +9,26 @@ import StockLedger from '../models/StockLedger.js';
 import { DEFAULT_TCS_RULES } from '../services/forexCalc.js';
 
 export const seedDefaults = async () => {
-  const adminExists = await User.findOne({ email: 'admin@forexflow.in' });
+  // Demo users only on a brand-new install (no admin yet)
+  const adminExists = await User.exists({ role: 'admin' });
   if (!adminExists) {
     await User.create({
       name: 'Madhusudan Sharma',
-      email: 'admin@forexflow.in',
+      email: 'admin@holdonn.in',
       password: 'Password123!',
       role: 'admin',
       branchCode: 'MUM-01'
     });
     await User.create({
       name: 'Ananya Desk',
-      email: 'staff@forexflow.in',
+      email: 'staff@holdonn.in',
       password: 'Password123!',
       role: 'staff',
       branchCode: 'MUM-01'
     });
     await User.create({
       name: 'Rahul Manager',
-      email: 'manager@forexflow.in',
+      email: 'manager@holdonn.in',
       password: 'Password123!',
       role: 'manager',
       branchCode: 'MUM-01'

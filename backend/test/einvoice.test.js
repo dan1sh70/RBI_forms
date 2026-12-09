@@ -28,7 +28,7 @@ test('e-invoice payload matches the bill totals (intra-state)', () => {
       items: [{ currency: 'USD', peAmount: 500 }],
       customerSnapshot: { fullName: 'Acme Travels', gstinUin: '27AAACA1234A1Z5' }
     },
-    { gstinNo: '27AABCU9603R1ZM', companyName: 'ForexFlow', stateCode: '27', sacCode: '997157', address: 'Mumbai - 400021' }
+    { gstinNo: '27AABCU9603R1ZM', companyName: 'HoldOnn', stateCode: '27', sacCode: '997157', address: 'Mumbai - 400021' }
   );
   assert.equal(p.DocDtls.Dt, '09/12/2026');
   assert.equal(p.ItemList[0].HsnCd, '997157');

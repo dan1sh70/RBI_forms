@@ -88,10 +88,10 @@ export default function Layout() {
         <div className="flex items-center justify-between px-5 py-5 border-b border-slate-800/80">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-400 font-bold text-lg">
-              F
+              H
             </div>
             <div>
-              <div className="text-white font-semibold text-base leading-tight">ForexFlow</div>
+              <div className="text-white font-semibold text-base leading-tight">HoldOnn</div>
               <div className="text-[11px] text-slate-400">Forex Billing &amp; Operations</div>
             </div>
           </div>

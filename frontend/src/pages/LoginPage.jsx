@@ -7,7 +7,7 @@ import { useAuth } from '../context/AuthContext';
 export default function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('admin@forexflow.in');
+  const [email, setEmail] = useState('admin@holdonn.in');
   const [password, setPassword] = useState('Password123!');
   const [submitting, setSubmitting] = useState(false);
 
@@ -16,7 +16,7 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       await login(email, password);
-      toast.success('Welcome back to ForexFlow');
+      toast.success('Welcome back to HoldOnn');
       navigate('/');
     } catch (err) {
       toast.error(err.response?.data?.message || 'Login failed');
@@ -30,10 +30,10 @@ export default function LoginPage() {
       <div className="w-full max-w-md bg-white rounded-2xl shadow-xl p-8">
         <div className="flex items-center gap-3 mb-6">
           <div className="w-10 h-10 rounded-xl bg-[#0f766e] text-white flex items-center justify-center font-bold text-xl">
-            F
+            H
           </div>
           <div>
-            <h1 className="text-xl font-bold text-slate-900">ForexFlow</h1>
+            <h1 className="text-xl font-bold text-slate-900">HoldOnn</h1>
             <p className="text-xs text-slate-500">Forex Billing &amp; RBI Document Platform</p>
           </div>
         </div>
@@ -77,8 +77,8 @@ export default function LoginPage() {
         </form>
 
         <div className="mt-6 pt-4 border-t border-slate-100 text-xs text-slate-500 space-y-1">
-          <div>Default Admin: <span className="font-mono text-slate-700">admin@forexflow.in</span> / <span className="font-mono text-slate-700">Password123!</span></div>
-          <div>Default Staff: <span className="font-mono text-slate-700">staff@forexflow.in</span> / <span className="font-mono text-slate-700">Password123!</span></div>
+          <div>Default Admin: <span className="font-mono text-slate-700">admin@holdonn.in</span> / <span className="font-mono text-slate-700">Password123!</span></div>
+          <div>Default Staff: <span className="font-mono text-slate-700">staff@holdonn.in</span> / <span className="font-mono text-slate-700">Password123!</span></div>
         </div>
       </div>
     </div>
