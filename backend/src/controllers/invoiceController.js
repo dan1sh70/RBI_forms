@@ -9,6 +9,7 @@ import { amountToIndianWords } from '../utils/numberToWords.js';
 import { logAudit } from '../services/auditService.js';
 import { computeBill, purposeGroupFor, COUNTERPARTY_TYPES } from '../services/forexCalc.js';
 import { assertStockAvailable, postInvoiceToLedger, reverseInvoiceInLedger } from '../services/stockService.js';
+import { assertDayOpen } from '../services/dayCloseService.js';
 const buildCustomerSnapshot = (customer) => ({
   fullName: customer.fullName,
   panNumber: customer.panNumber,
@@ -161,6 +162,7 @@ const fillTcsAnnexure = (invoice) => {
 };
 
 const issue = async (invoice, user) => {
+  await assertDayOpen(invoice.branchCode, invoice.invoiceDate);
   if (invoice.transactionType === 'Sale') {
     await assertStockAvailable({ branchCode: invoice.branchCode, items: invoice.items });
   }
@@ -302,6 +304,8 @@ export const reverseInvoice = async (req, res, next) => {
     const invoice = await Invoice.findById(req.params.id);
     if (!invoice) return next(new AppError('Invoice not found', 404));
     if (invoice.status !== 'issued') return next(new AppError('Only issued bills can be reversed', 400));
+    // The reversal is posted today, so today must be open (the bill's own day may be closed).
+    await assertDayOpen(invoice.branchCode, new Date());
 
     if (invoice.transactionType === 'Purchase') {
       // The currency we bought must still be in stock to hand it back out of the books.

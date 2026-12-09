@@ -21,3 +21,14 @@ A production-oriented MERN stack platform for managing customers, foreign exchan
 - **Reversal** of issued bills (admin only) with a reason, and **cancel** for drafts.
 - New screen: **Currency Stock**. New API: `POST /api/invoices/preview`, `POST /api/invoices/:id/reverse`, `POST /api/invoices/:id/cancel`, `/api/stock/*`, `/api/tcs-rules`.
 - Tests: `npm --prefix backend test`.
+
+## Phase 2: RBI reports
+- **RBI Reports** screen (`/reports`), built from the stock ledger and bills:
+  - **FLM 1** Daily Summary and Balance Book (Annex IV layout), per instrument
+  - **Registers** of purchases and sales, with the public or with ADs/FFMCs/franchisees/abroad; detail, summary by currency, or purpose-wise
+  - **FLM 8** monthly consolidated statement (due to RBI via APConnect by the 10th)
+  - **75% ratio** of notes sold to the public vs bought from ADs/FFMCs (RBI para 12(i)), by quarter
+  - Branch-wise or consolidated (leave branch blank); Excel and PDF export of every report
+- **Day-end close**: locks a branch's day (no issuing, reversing or stock moves dated that day); admin reopens with a reason. Closing stock is snapshotted.
+- Reversed bills net out of FLM totals and are listed, struck through, in the registers.
+- API: `/api/reports/flm1`, `/api/reports/flm8`, `/api/reports/register`, `/api/reports/sales-purchase-ratio` (add `export=xlsx|pdf`), `/api/day-close`.

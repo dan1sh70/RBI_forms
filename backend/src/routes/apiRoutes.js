@@ -41,6 +41,7 @@ import {
   listFormSubmissions,
   createFormSubmission
 } from '../controllers/formController.js';
+import { flm1, flm8, register, ratio, listDayCloses, createDayClose, deleteDayClose } from '../controllers/reportController.js';
 import { generateForInvoice, listPdfDocuments, streamPdfDocument } from '../controllers/pdfController.js';
 
 const router = Router();
@@ -72,6 +73,15 @@ router.get('/stock/balances', listBalances);
 router.get('/stock/ledger', listLedger);
 router.post('/stock/transfers', createTransfer);
 router.post('/stock/opening', authorize('admin'), createOpeningStock);
+
+// RBI reports and day-end close
+router.get('/reports/flm1', flm1);
+router.get('/reports/flm8', flm8);
+router.get('/reports/register', register);
+router.get('/reports/sales-purchase-ratio', ratio);
+router.get('/day-close', listDayCloses);
+router.post('/day-close', createDayClose);
+router.delete('/day-close/:branchCode/:businessDate', authorize('admin'), deleteDayClose);
 
 // TCS rules
 router.get('/tcs-rules', listTcsRules);

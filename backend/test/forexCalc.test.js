@@ -65,3 +65,12 @@ test('PAN format', () => {
   assert.ok(isValidPan('ABCDE1234F'));
   assert.ok(!isValidPan('ABCD1234F'));
 });
+
+import { istDayStart, istDayEnd, toIstYmd } from '../src/services/reportService.js';
+
+test('business days are Indian days', () => {
+  assert.equal(istDayStart('2026-12-02').toISOString(), '2026-12-01T18:30:00.000Z');
+  assert.equal(istDayEnd('2026-12-02').toISOString(), '2026-12-02T18:30:00.000Z');
+  assert.equal(toIstYmd(new Date('2026-12-01T19:00:00Z')), '2026-12-02'); // 00:30 IST
+  assert.throws(() => istDayStart('02/12/2026'));
+});
