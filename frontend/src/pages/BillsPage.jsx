@@ -4,17 +4,21 @@ import toast from 'react-hot-toast';
 import { FileText, Printer, CheckCircle2 } from 'lucide-react';
 import api from '../api/client';
 import PdfPreviewModal from '../components/PdfPreviewModal';
+import { useAuth } from '../context/AuthContext';
 
 export default function BillsPage() {
+  const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const [invoices, setInvoices] = useState([]);
+  const [vendors, setVendors] = useState([]);
   const [q, setQ] = useState(searchParams.get('q') || '');
   const [status, setStatus] = useState(searchParams.get('status') || '');
+  const [createdBy, setCreatedBy] = useState('');
   const [previewDoc, setPreviewDoc] = useState(null);
 
   const load = async () => {
     try {
-      const { data } = await api.get('/invoices', { params: { q, status, limit: 50 } });
+      const { data } = await api.get('/invoices', { params: { q, status, createdBy, limit: 50 } });
       setInvoices(data.items || []);
     } catch {
       toast.error('Failed to load invoices');
@@ -23,7 +27,13 @@ export default function BillsPage() {
 
   useEffect(() => {
     load();
-  }, [status]);
+  }, [status, createdBy]);
+
+  useEffect(() => {
+    if (user?.role === 'admin') {
+      api.get('/staff').then((r) => setVendors(r.data.items || [])).catch(() => {});
+    }
+  }, [user]);
 
   const handleIssue = async (id) => {
     try {
@@ -75,6 +85,20 @@ export default function BillsPage() {
             <option value="issued">Issued</option>
             <option value="draft">Draft</option>
           </select>
+          {user?.role === 'admin' && (
+            <select
+              value={createdBy}
+              onChange={(e) => setCreatedBy(e.target.value)}
+              className="px-3 py-2 text-sm border border-slate-200 rounded-lg"
+            >
+              <option value="">All Vendors / Staff</option>
+              {vendors.map((v) => (
+                <option key={v._id} value={v._id}>
+                  {v.name} ({v.role})
+                </option>
+              ))}
+            </select>
+          )}
           <button onClick={load} className="px-4 py-2 bg-slate-900 text-white text-sm rounded-lg">
             Filter
           </button>
@@ -89,6 +113,7 @@ export default function BillsPage() {
                 <th className="pb-2.5">Customer</th>
                 <th className="pb-2.5">FX Amount</th>
                 <th className="pb-2.5">Total (INR)</th>
+                <th className="pb-2.5">Created By</th>
                 <th className="pb-2.5">Status</th>
                 <th className="pb-2.5 text-right">Actions</th>
               </tr>
@@ -106,6 +131,12 @@ export default function BillsPage() {
                     {inv.currencyCode} {inv.foreignAmount}
                   </td>
                   <td className="py-3 font-semibold text-slate-900">₹{inv.totalInvoiceValue?.toLocaleString('en-IN')}</td>
+                  <td className="py-3 text-xs text-slate-700">
+                    <div className="font-medium">{inv.createdBy?.name || '—'}</div>
+                    <div className="text-[11px] text-slate-400 capitalize">
+                      {inv.createdBy?.role || ''} {inv.createdBy?.branchCode ? `• ${inv.createdBy.branchCode}` : ''}
+                    </div>
+                  </td>
                   <td className="py-3">
                     <span
                       className={`px-2.5 py-0.5 rounded-full text-xs font-medium ${
