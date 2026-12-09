@@ -223,8 +223,13 @@ export const issueInvoice = async (req, res, next) => {
 
 export const listInvoices = async (req, res, next) => {
   try {
-    const { q = '', status = '', fromDate = '', toDate = '', customerId = '', page = 1, limit = 20 } = req.query;
+    const { q = '', status = '', fromDate = '', toDate = '', customerId = '', createdBy = '', page = 1, limit = 20 } = req.query;
     const filter = {};
+    if (req.user.role !== 'admin') {
+      filter.createdBy = req.user._id;
+    } else if (createdBy) {
+      filter.createdBy = createdBy;
+    }
     if (status) filter.status = status;
     if (customerId) filter.customerId = customerId;
     if (fromDate || toDate) {
@@ -244,7 +249,11 @@ export const listInvoices = async (req, res, next) => {
 
     const skip = (Number(page) - 1) * Number(limit);
     const [items, total] = await Promise.all([
-      Invoice.find(filter).sort({ createdAt: -1 }).skip(skip).limit(Number(limit)).populate('createdBy', 'name'),
+      Invoice.find(filter)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(Number(limit))
+        .populate('createdBy', 'name email role branchCode'),
       Invoice.countDocuments(filter)
     ]);
 
