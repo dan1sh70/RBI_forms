@@ -80,8 +80,21 @@ export const getCompanySettings = async (req, res, next) => {
   }
 };
 
+// The logo is stored as a small PNG (max 600 x 240) so bills stay light.
+const normaliseLogo = async (logo) => {
+  if (logo === '' || logo === null) return '';
+  const m = String(logo).match(/^data:image\/(png|jpe?g|webp);base64,(.+)$/);
+  if (!m) throw new AppError('The logo must be a PNG, JPG or WebP image', 400);
+  const buf = Buffer.from(m[2], 'base64');
+  if (buf.length > 3 * 1024 * 1024) throw new AppError('The logo image is larger than 3 MB', 400);
+  const { default: sharp } = await import('sharp');
+  const png = await sharp(buf).resize(600, 240, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
+  return `data:image/png;base64,${png.toString('base64')}`;
+};
+
 export const updateCompanySettings = async (req, res, next) => {
   try {
+    if (req.body.logo !== undefined) req.body.logo = await normaliseLogo(req.body.logo);
     let settings = await CompanySettings.findOne();
     if (!settings) {
       settings = await CompanySettings.create(req.body);

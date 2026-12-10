@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 
 const companySettingsSchema = new mongoose.Schema(
   {
+    logo: { type: String, default: '' }, // PNG data URL, printed top-left on the tax invoice
     companyName: { type: String, default: 'Demo Money Changers Pvt. Ltd.' },
     gstinNo: { type: String, default: '27AABCU9603R1ZM' },
     sacCode: { type: String, default: '997157' },

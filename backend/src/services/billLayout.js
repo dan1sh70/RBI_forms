@@ -104,10 +104,11 @@ class Painter {
     }
     return start;
   }
-  async image(pdfDoc, dataUrl, x, yTop, w, h) {
+  async image(pdfDoc, dataUrl, x, yTop, w, h, { resize = true } = {}) {
     if (!dataUrl || !String(dataUrl).startsWith('data:image')) return;
     try {
-      const png = await sharp(Buffer.from(dataUrl.split(',')[1], 'base64')).resize(480, 160, { fit: 'inside' }).png().toBuffer();
+      const raw = Buffer.from(dataUrl.split(',')[1], 'base64');
+      const png = resize ? await sharp(raw).resize(480, 160, { fit: 'inside' }).png().toBuffer() : await sharp(raw).png().toBuffer();
       const img = await pdfDoc.embedPng(png);
       const s = Math.min(w / img.width, h / img.height);
       this.page.drawImage(img, { x, y: PAGE_H - yTop - img.height * s, width: img.width * s, height: img.height * s });
@@ -123,6 +124,8 @@ const drawTaxInvoice = async (pdfDoc, page, fonts, { invoice, company, warnings 
   const cust = invoice.customerSnapshot || {};
   const L = 7.5; // label size
 
+  // The money changer's own logo, top-left (uploaded in Settings > Company)
+  if (company.logo) await p.image(pdfDoc, company.logo, 16, 36, 150, 70, { resize: false });
   p.text('TAX INVOICE - CASH MEMO', 236, 82, { size: 12, bold: true, align: 'center' });
   p.text(invoice.copyLabel || 'Duplicate Copy', 409, 73, { size: 8 });
   p.line(14, 120, 579);

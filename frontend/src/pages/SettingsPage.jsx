@@ -136,6 +136,35 @@ export default function SettingsPage() {
 
       {tab === 'company' && (
         <form onSubmit={saveCompany} className="bg-white rounded-xl border border-slate-200 p-5 grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+          <div className="sm:col-span-2 flex flex-wrap items-center gap-4 pb-2 border-b border-slate-100">
+            <div className="w-48 h-20 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center overflow-hidden">
+              {company.logo ? <img src={company.logo} alt="Company logo" className="max-w-full max-h-full object-contain" data-testid="logo-preview" /> : <span className="text-xs text-slate-400">No logo</span>}
+            </div>
+            <div className="space-y-1.5">
+              <div className="text-xs font-medium text-slate-600">Company logo (printed top-left on every bill)</div>
+              {user?.role === 'admin' && (
+                <div className="flex gap-2">
+                  <label className="px-3 py-1.5 border border-slate-300 rounded-lg cursor-pointer hover:bg-slate-50 text-xs font-medium">
+                    Upload logo
+                    <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" data-testid="logo-input"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!f) return;
+                        if (f.size > 3 * 1024 * 1024) return toast.error('Logo must be under 3 MB');
+                        const r = new FileReader();
+                        r.onload = () => setCompany((c) => ({ ...c, logo: r.result }));
+                        r.readAsDataURL(f);
+                      }} />
+                  </label>
+                  {company.logo && (
+                    <button type="button" onClick={() => setCompany((c) => ({ ...c, logo: '' }))} className="px-3 py-1.5 text-xs text-rose-700 border border-rose-200 rounded-lg">Remove</button>
+                  )}
+                </div>
+              )}
+              <div className="text-[11px] text-slate-500">PNG with a transparent or white background works best. Click Save below to keep it.</div>
+            </div>
+          </div>
           {[
             ['companyName', 'Company Name'],
             ['gstinNo', 'GSTIN No.'],
