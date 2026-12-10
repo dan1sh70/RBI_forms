@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { protect, authorize } from '../middleware/auth.js';
 import { requirePermission } from '../services/permissions.js';
-import { lookupByPan, scanKyc, listCustomers, getCustomer, createCustomer, updateCustomer } from '../controllers/customerController.js';
+import { lookupByPan, scanKyc, lastBillForCustomer, listCustomers, getCustomer, createCustomer, updateCustomer } from '../controllers/customerController.js';
 import {
   createInvoice,
   updateDraftInvoice,
@@ -58,6 +58,7 @@ router.get('/dashboard/stats', getDashboardStats);
 router.post('/kyc/scan', scanKyc);
 router.get('/customers/pan/:pan', lookupByPan);
 router.get('/customers', listCustomers);
+router.get('/customers/:id/last-bill', lastBillForCustomer);
 router.get('/customers/:id', getCustomer);
 router.post('/customers', createCustomer);
 router.put('/customers/:id', updateCustomer);

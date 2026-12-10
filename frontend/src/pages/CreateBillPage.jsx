@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Search, FileCheck2, Save, Send, Plus, Trash2, ScanLine, Loader2 } from 'lucide-react';
+import { Search, FileCheck2, Save, Send, Plus, Trash2, ScanLine, Loader2, Repeat2, Keyboard, ChevronDown } from 'lucide-react';
 import api from '../api/client';
 import SignaturePad from '../components/SignaturePad';
 import PdfPreviewModal from '../components/PdfPreviewModal';
@@ -21,6 +21,9 @@ const INSTRUMENTS = [
 const ID_TYPES = ['', 'Aadhaar', 'Voter ID', 'Driving Licence', 'Visa', 'Other'];
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
+const COUNTRIES = ['United States', 'United Kingdom', 'United Arab Emirates', 'Thailand', 'Singapore', 'Malaysia', 'Saudi Arabia', 'Canada', 'Australia', 'Germany', 'France', 'Italy', 'Switzerland', 'Japan', 'China', 'Hong Kong', 'Indonesia', 'Vietnam', 'Sri Lanka', 'Maldives', 'Turkey', 'Qatar', 'Oman', 'Kuwait', 'Bahrain', 'New Zealand', 'Russia', 'Egypt', 'South Africa', 'Netherlands', 'Spain', 'Ireland', 'Mauritius'];
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const MOD = isMac ? '⌘' : 'Ctrl';
 
 const Field = ({ label, children, className = '' }) => (
   <div className={className}>
@@ -33,6 +36,12 @@ const inputCls = 'w-full px-3 py-2 border border-slate-200 rounded-lg';
 export default function CreateBillPage() {
   const { user } = useAuth();
   const [panInput, setPanInput] = useState('');
+  const panRef = useRef(null);
+  const firstAmountRef = useRef(null);
+  const [lastBill, setLastBill] = useState(null);
+  const [showMore, setShowMore] = useState(false);
+  // A returning customer's KYC shows as a short summary; the full form opens only to edit it.
+  const [editKyc, setEditKyc] = useState(false);
   const [customer, setCustomer] = useState(null);
   const [currencies, setCurrencies] = useState([]);
   const [balances, setBalances] = useState([]);
@@ -212,8 +221,11 @@ export default function CreateBillPage() {
     try {
       const { data } = await api.get(`/customers/pan/${pan}`);
       if (data.found) {
+        setEditKyc(false);
         setCustomer(data.customer);
         toast.success(`Loaded customer: ${data.customer.fullName}`);
+        loadLastBill(data.customer._id);
+        setTimeout(() => firstAmountRef.current?.focus(), 50);
       } else {
         // Keep anything already typed or scanned (e.g. from a passport) for a new customer.
         setCustomer((c) => ({ fullName: '', mobile: '', email: '', nationality: 'Indian', country: 'India', riskCategory: 'LOW', aadhaarSeedingStatus: 'unknown', ...(c && !c._id ? c : {}), panNumber: pan }));
@@ -225,6 +237,54 @@ export default function CreateBillPage() {
   };
 
   const setCust = (patch) => setCustomer((c) => ({ ...c, ...patch }));
+  const kycIncomplete = Boolean(customer?._id) && (!customer.fullName || !customer.mobile || !(customer.residentialAddress || customer.city));
+
+  // Look the PAN up as soon as all 10 characters are typed: no button press needed.
+  useEffect(() => {
+    if (PAN_RE.test(panInput) && panInput !== customer?.panNumber) handlePanLookup();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panInput]);
+
+  // ---- Speed-ups for the counter ----
+  const loadLastBill = (customerId) => {
+    setLastBill(null);
+    if (!customerId) return;
+    api.get(`/customers/${customerId}/last-bill`).then((r) => setLastBill(r.data.invoice)).catch(() => {});
+  };
+  // Copy the customer's last bill: same type, currencies, purpose and travel details, at TODAY's rates.
+  const repeatLastBill = () => {
+    const b = lastBill;
+    if (!b) return;
+    const type = b.transactionType === 'Purchase' ? 'Purchase' : 'Sale';
+    setTransactionType(type);
+    setCounterpartyType(b.counterpartyType || 'public');
+    setLines(
+      (b.items || []).map((i) => {
+        const c = currencies.find((x) => x.code === i.currency);
+        return { currency: i.currency, instrument: i.instrument || 'CN', foreignAmount: i.peAmount, rate: c ? defaultRate(c, type) : i.rate, per: i.per || 1, commissionPercent: i.commissionPercent || 0 };
+      })
+    );
+    if (b.formA2?.purposeCode) setPurposeCode(b.formA2.purposeCode);
+    if (b.purposeOfVisit) setPurposeOfVisit(b.purposeOfVisit);
+    setCountryToVisit(b.countryToVisit || '');
+    setEducationLoan(Boolean(b.educationLoan));
+    setFormA2((f) => ({ ...f, beneficiaryName: b.formA2?.beneficiaryName || '', bankName: b.formA2?.bankName || '', accountIbanNo: b.formA2?.accountIbanNo || '', swiftOrSort: b.formA2?.swiftOrSort || '', remitterName: b.formA2?.remitterName || '', relationship: b.formA2?.relationship || 'Self' }));
+    setAnnexure((a) => ({ ...a, hospitalNameAddress: b.annexure?.hospitalNameAddress || '' }));
+    toast.success(`Copied ${b.invoiceNumber || 'the last bill'} at today's rates. Check the amounts.`);
+    setTimeout(() => firstAmountRef.current?.focus(), 50);
+  };
+  // Type the rupee amount the customer wants to spend; we work out the foreign amount (whole units).
+  const setLineFromInr = (idx, inrText) => {
+    const l = lines[idx];
+    const inrVal = Number(inrText || 0);
+    const fe = Number(l.rate) > 0 ? Math.floor((inrVal * (Number(l.per) || 1)) / Number(l.rate)) : 0;
+    updateLine(idx, { foreignAmount: fe ? String(fe) : '' });
+  };
+  // One tap: the whole bill paid one way.
+  const payAllBy = (key) => {
+    const total = Math.round(preview?.totalInvoiceValue || 0);
+    setPayment({ cashInr: '', cardInr: '', chequeInr: '', bankTransferInr: '', [key]: total ? String(total) : '' });
+  };
 
   // Scan a PAN card or passport photo page: OCR runs on our server, fields are filled for the user to check.
   const scanInput = useRef(null);
@@ -302,6 +362,31 @@ export default function CreateBillPage() {
   };
   const dateVal = (v) => (v ? String(v).slice(0, 10) : '');
 
+  // Keyboard: Ctrl/Cmd+Enter issue, Ctrl/Cmd+S draft, Alt+N add currency, F2 jump to PAN.
+  const actionsRef = useRef({});
+  useEffect(() => {
+    panRef.current?.focus();
+    const onKey = (e) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key === 'Enter') {
+        e.preventDefault();
+        actionsRef.current.issue?.();
+      } else if (mod && (e.key === 's' || e.key === 'S')) {
+        e.preventDefault();
+        actionsRef.current.draft?.();
+      } else if (e.altKey && (e.code === 'KeyN')) {
+        e.preventDefault();
+        actionsRef.current.addLine?.();
+      } else if (e.key === 'F2') {
+        e.preventDefault();
+        panRef.current?.focus();
+        panRef.current?.select();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   const handleCreateAndGenerate = async (issueImmediately = true) => {
     if (!customer?.fullName || !customer?.panNumber || !customer?.mobile) {
       return toast.error('Complete the customer details: name, PAN and mobile');
@@ -371,6 +456,12 @@ export default function CreateBillPage() {
     }
   };
 
+  actionsRef.current = {
+    issue: () => !submitting && canIssue && handleCreateAndGenerate(true),
+    draft: () => !submitting && handleCreateAndGenerate(false),
+    addLine: () => currencies.length && setLines((prev) => [...prev, newLine(currencies[0])])
+  };
+
   const sel = (value, onChange, options) => (
     <select value={value} onChange={(e) => onChange(e.target.value)} className={inputCls}>
       {options.map((o) => (
@@ -395,6 +486,7 @@ export default function CreateBillPage() {
             <h2 className="text-sm font-semibold text-slate-900">1. Customer (pax) KYC</h2>
             <div className="flex flex-wrap gap-2">
               <input
+                ref={panRef}
                 type="text"
                 maxLength={10}
                 value={panInput}
@@ -423,8 +515,33 @@ export default function CreateBillPage() {
               </button>
               <input ref={scanInput} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleScan} data-testid="kyc-scan-input" />
             </div>
+            {lastBill && customer?._id && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-teal-50 border border-teal-100 px-3 py-2 text-xs text-teal-900">
+                <span>
+                  Last bill {lastBill.invoiceNumber || '(draft)'} on {new Date(lastBill.invoiceDate).toLocaleDateString('en-IN')}:{' '}
+                  {lastBill.transactionType === 'Purchase' ? 'bought' : 'sold'} {(lastBill.items || []).map((i) => `${i.currency} ${Number(i.peAmount).toLocaleString('en-IN')}`).join(', ')}
+                  {lastBill.countryToVisit ? `, ${lastBill.countryToVisit}` : ''}
+                </span>
+                <button type="button" onClick={repeatLastBill} data-testid="repeat-last-bill"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0f766e] text-white font-medium">
+                  <Repeat2 className="w-3.5 h-3.5" /> Repeat at today&apos;s rates
+                </button>
+              </div>
+            )}
 
-            {customer && (
+            {customer && customer._id && !editKyc && !kycIncomplete && (
+              <div className="flex flex-wrap items-start justify-between gap-3 pt-2 border-t border-slate-100 text-sm" data-testid="kyc-summary">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-1 text-xs">
+                  <div><div className="text-slate-500">Name</div><div className="font-medium text-slate-900">{customer.fullName}</div></div>
+                  <div><div className="text-slate-500">Mobile</div><div className="text-slate-800">{customer.mobile}</div></div>
+                  <div><div className="text-slate-500">Passport</div><div className="text-slate-800">{customer.passportNumber || '—'}{customer.passportExpiryDate ? ` (till ${new Date(customer.passportExpiryDate).toLocaleDateString('en-IN')})` : ''}</div></div>
+                  <div><div className="text-slate-500">Risk</div><div className="text-slate-800">{customer.riskCategory || 'LOW'}</div></div>
+                  <div className="col-span-2 sm:col-span-4"><div className="text-slate-500">Address</div><div className="text-slate-800">{customer.residentialAddress || [customer.buildingFlat, customer.streetName, customer.city, customer.state, customer.pinCode].filter(Boolean).join(', ')}</div></div>
+                </div>
+                <button type="button" onClick={() => setEditKyc(true)} className="text-xs font-medium text-teal-700 hover:underline">Edit KYC</button>
+              </div>
+            )}
+            {customer && (!customer._id || editKyc || kycIncomplete) && (
               <div className="space-y-4 pt-2 border-t border-slate-100 text-sm">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <Field label="Full name *"><input value={customer.fullName || ''} onChange={(e) => setCust({ fullName: e.target.value })} className={inputCls} /></Field>
@@ -516,13 +633,21 @@ export default function CreateBillPage() {
                   <option value="S1101" data-label="Film Shooting">S1101 Film shooting</option>
                 </select>
               </Field>
-              <Field label="Country to visit"><input value={countryToVisit} onChange={(e) => setCountryToVisit(e.target.value)} className={inputCls} /></Field>
-              <Field label="Marketing ref."><input value={header.marketingRef} onChange={(e) => setHeader({ ...header, marketingRef: e.target.value })} className={inputCls} /></Field>
-              <Field label="Agent (if any)"><input value={header.agentName} onChange={(e) => setHeader({ ...header, agentName: e.target.value })} className={inputCls} /></Field>
-              <Field label="Delivery person"><input value={header.deliveryPerson} onChange={(e) => setHeader({ ...header, deliveryPerson: e.target.value })} className={inputCls} /></Field>
-              <Field label="Lead no."><input value={header.leadNo} onChange={(e) => setHeader({ ...header, leadNo: e.target.value })} className={inputCls} /></Field>
-              <Field label="Reference"><input value={header.reference} onChange={(e) => setHeader({ ...header, reference: e.target.value })} className={inputCls} /></Field>
-              <Field label="Remark"><input value={header.remark} onChange={(e) => setHeader({ ...header, remark: e.target.value })} className={inputCls} /></Field>
+              <Field label="Country to visit">
+                <input list="country-list" value={countryToVisit} onChange={(e) => setCountryToVisit(e.target.value)} className={inputCls} placeholder="Start typing…" />
+                <datalist id="country-list">{COUNTRIES.map((c) => <option key={c} value={c} />)}</datalist>
+              </Field>
+              <Field label="Date of travel"><input type="date" value={formA2.dateOfTravel} onChange={(e) => setFormA2({ ...formA2, dateOfTravel: e.target.value })} className={inputCls} /></Field>
+              <Field label="Days abroad"><input type="number" min="1" value={formA2.durationDays} onChange={(e) => setFormA2({ ...formA2, durationDays: e.target.value })} className={inputCls} /></Field>
+              <button type="button" onClick={() => setShowMore((v) => !v)} className="self-end inline-flex items-center gap-1 text-xs font-medium text-slate-600 hover:text-slate-900 py-2">
+                <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showMore ? 'rotate-180' : ''}`} /> {showMore ? 'Fewer fields' : 'More fields (agent, lead, reference…)'}
+              </button>
+              {showMore && (<Field label="Marketing ref."><input value={header.marketingRef} onChange={(e) => setHeader({ ...header, marketingRef: e.target.value })} className={inputCls} /></Field>)}
+              {showMore && (<Field label="Agent (if any)"><input value={header.agentName} onChange={(e) => setHeader({ ...header, agentName: e.target.value })} className={inputCls} /></Field>)}
+              {showMore && (<Field label="Delivery person"><input value={header.deliveryPerson} onChange={(e) => setHeader({ ...header, deliveryPerson: e.target.value })} className={inputCls} /></Field>)}
+              {showMore && (<Field label="Lead no."><input value={header.leadNo} onChange={(e) => setHeader({ ...header, leadNo: e.target.value })} className={inputCls} /></Field>)}
+              {showMore && (<Field label="Reference"><input value={header.reference} onChange={(e) => setHeader({ ...header, reference: e.target.value })} className={inputCls} /></Field>)}
+              {showMore && (<Field label="Remark"><input value={header.remark} onChange={(e) => setHeader({ ...header, remark: e.target.value })} className={inputCls} /></Field>)}
               {transactionType === 'Sale' && purposeCode === 'S0305' && (
                 <label className="flex items-center gap-2 text-xs text-slate-700">
                   <input type="checkbox" checked={educationLoan} onChange={(e) => setEducationLoan(e.target.checked)} />
@@ -547,7 +672,7 @@ export default function CreateBillPage() {
                     <th className="pb-2 pr-2">Rate</th>
                     <th className="pb-2 pr-2">Per</th>
                     <th className="pb-2 pr-2">Comm. %</th>
-                    <th className="pb-2 pr-2 text-right">INR</th>
+                    <th className="pb-2 pr-2 text-right">INR (or type ₹)</th>
                     <th className="pb-2" />
                   </tr>
                 </thead>
@@ -574,11 +699,15 @@ export default function CreateBillPage() {
                             ))}
                           </select>
                         </td>
-                        <td className="py-1.5 pr-2"><input type="number" min="0" step="0.01" value={l.foreignAmount} onChange={(e) => updateLine(idx, { foreignAmount: e.target.value })} className={inputCls} /></td>
+                        <td className="py-1.5 pr-2"><input ref={idx === 0 ? firstAmountRef : undefined} type="number" min="0" step="0.01" value={l.foreignAmount} onChange={(e) => updateLine(idx, { foreignAmount: e.target.value })} className={inputCls} data-testid={`fe-amount-${idx}`} /></td>
                         <td className="py-1.5 pr-2"><input type="number" min="0" step="0.0001" value={l.rate} onChange={(e) => updateLine(idx, { rate: e.target.value })} className={inputCls} /></td>
                         <td className="py-1.5 pr-2 w-20"><input type="number" min="1" value={l.per} onChange={(e) => updateLine(idx, { per: e.target.value })} className={inputCls} /></td>
                         <td className="py-1.5 pr-2 w-20"><input type="number" min="0" step="0.01" value={l.commissionPercent} onChange={(e) => updateLine(idx, { commissionPercent: e.target.value })} className={inputCls} /></td>
-                        <td className="py-1.5 pr-2 text-right font-medium text-slate-900 pt-3.5">{inr(inrValue)}</td>
+                        <td className="py-1.5 pr-2 w-32">
+                          <input type="number" min="0" step="1" title="Or type the rupee amount; the foreign amount is worked out in whole units"
+                            value={inrValue ? Math.round(inrValue) : ''} onChange={(e) => setLineFromInr(idx, e.target.value)} data-testid={`inr-amount-${idx}`}
+                            className={`${inputCls} text-right font-medium`} placeholder="₹" />
+                        </td>
                         <td className="py-1.5 pt-3">
                           {lines.length > 1 && (
                             <button type="button" onClick={() => setLines(lines.filter((_, i) => i !== idx))} className="text-slate-400 hover:text-rose-600" title="Remove line">
@@ -604,6 +733,12 @@ export default function CreateBillPage() {
               <div className="text-xs font-medium text-slate-500">
                 {transactionType === 'Sale' ? 'Customer pays us by' : 'We pay the customer by'} (INR; leave blank if all cash)
               </div>
+              <div className="flex flex-wrap gap-2">
+                {[['cashInr', 'All cash'], ['cardInr', 'All card'], ['chequeInr', 'All cheque'], ['bankTransferInr', 'All bank transfer']].map(([k, label]) => (
+                  <button key={k} type="button" disabled={!preview} onClick={() => payAllBy(k)}
+                    className="px-2.5 py-1 text-xs rounded-full border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-50">{label}</button>
+                ))}
+              </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
                 {[
                   ['cashInr', 'Cash'],
@@ -621,15 +756,20 @@ export default function CreateBillPage() {
 
           {/* Step 3: Form A2, Annexure & FEMA Details */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-slate-900">3. Form A2, Annexure &amp; FEMA Payment Details</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+            <details className="group">
+            <summary className="cursor-pointer list-none flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-900">3. Form A2, Annexure &amp; FEMA details <span className="font-normal text-slate-500">(optional: filled in automatically)</span></h2>
+              <ChevronDown className="w-4 h-4 text-slate-400 group-open:rotate-180 transition-transform" />
+            </summary>
+            <p className="text-xs text-slate-500 mt-2">
+              Name, address, passport, purpose, currency amounts, payment and the FFMC certificate are taken from the bill. Fill these only for a remittance or when the customer gives ticket or bank details.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm mt-3">
               <input placeholder="Manual Bill Ref" value={manualBillRef} onChange={(e) => setManualBillRef(e.target.value)} className="px-3 py-2 border border-slate-200 rounded-lg" />
               <input placeholder="Place of Supply" value={placeOfSupply} onChange={(e) => setPlaceOfSupply(e.target.value)} className="px-3 py-2 border border-slate-200 rounded-lg" />
               <input placeholder="Paid By Name" value={paidByName} onChange={(e) => setPaidByName(e.target.value)} className="px-3 py-2 border border-slate-200 rounded-lg" />
               <input placeholder="Paid By PAN" maxLength={10} value={paidByPan} onChange={(e) => setPaidByPan(e.target.value.toUpperCase())} className="px-3 py-2 border border-slate-200 rounded-lg font-mono" />
-              <input placeholder="Duration (Days)" value={formA2.durationDays} onChange={(e) => setFormA2({ ...formA2, durationDays: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
               <input placeholder="Airline / Ticket No" value={formA2.airlineTicketNo} onChange={(e) => setFormA2({ ...formA2, airlineTicketNo: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
-              <input placeholder="Date of Travel" value={formA2.dateOfTravel} onChange={(e) => setFormA2({ ...formA2, dateOfTravel: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
               <input placeholder="Beneficiary Name" value={formA2.beneficiaryName} onChange={(e) => setFormA2({ ...formA2, beneficiaryName: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
               <input placeholder="Beneficiary Bank Name" value={formA2.bankName} onChange={(e) => setFormA2({ ...formA2, bankName: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
               <input placeholder="Account / IBAN No" value={formA2.accountIbanNo} onChange={(e) => setFormA2({ ...formA2, accountIbanNo: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
@@ -643,6 +783,7 @@ export default function CreateBillPage() {
               <input placeholder="Card Holder Name" value={femaPayment.cardHolderName} onChange={(e) => setFemaPayment({ ...femaPayment, cardHolderName: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
               <input placeholder="Bank Transfer From A/C" value={femaPayment.bankTransferFrom} onChange={(e) => setFemaPayment({ ...femaPayment, bankTransferFrom: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
             </div>
+            </details>
           </div>
 
           {/* Step 4: Signatures */}
@@ -764,6 +905,16 @@ export default function CreateBillPage() {
                 <Save className="w-4 h-4" />
                 Save as draft and preview
               </button>
+              <div className="flex items-start gap-1.5 text-[11px] text-slate-500 pt-1" data-testid="shortcut-hint">
+                <Keyboard className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                <span>{MOD}+Enter issue · {MOD}+S draft · Alt+N add currency · F2 new PAN</span>
+              </div>
+              {previewDoc && (
+                <button type="button" onClick={() => window.location.assign('/bills/new')}
+                  className="w-full py-2 text-sm font-medium rounded-lg border border-teal-200 text-teal-800 bg-teal-50 hover:bg-teal-100">
+                  Start the next bill
+                </button>
+              )}
             </div>
 
             {previewDoc && (

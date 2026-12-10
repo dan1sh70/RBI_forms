@@ -368,7 +368,7 @@ const drawFormA2 = async (pdfDoc, page, fonts, { invoice, warnings }) => {
   p.text('k) Airline/Ticket No:', L, 344, { size: 9.9 });
   p.line(149, 359, midEnd);
   p.value(a2.airlineTicketNo, 152, 353, { maxWidth: 145 });
-  p.field('l) Date of Travel:', R, 344, end, a2.dateOfTravel);
+  p.field('l) Date of Travel:', R, 344, end, /^\d{4}-\d{2}-\d{2}$/.test(a2.dateOfTravel || '') ? fmtDate(`${a2.dateOfTravel}T12:00:00+05:30`) : a2.dateOfTravel);
   p.text('m) Remitter Name :', L, 376.7, { size: 9.9 });
   p.line(149, 393, midEnd);
   p.value(a2.remitterName || cust.fullName, 152, 387, { maxWidth: 145 });
@@ -593,8 +593,10 @@ const drawFema = async (pdfDoc, page, fonts, { invoice, company, lrsHistory = []
   p.field('Dated', x, 491, mid, pay.dated, { size: S });
   p.field('drawn on', 304, 491, end, pay.drawnOn, { size: S });
   p.field('c) Credit/Debit Card No:', x, 515, mid, pay.cardNo || (Number(invoice.payment?.cardInr) > 0 ? `(Rs. ${money(invoice.payment.cardInr)})` : ''), { size: S });
-  p.field('Name of card holder', 304, 515, end, pay.cardHolderName, { size: S });
-  p.field('d) Bank transfer from account of:', x, 541.5, end, pay.bankTransferFrom || (Number(invoice.payment?.bankTransferInr) > 0 ? `(Rs. ${money(invoice.payment.bankTransferInr)})` : ''), { size: S });
+  // Fill the obvious ones from the bill so the counter doesn't have to type them
+  const payer = invoice.paidByName || cust.fullName || '';
+  p.field('Name of card holder', 304, 515, end, pay.cardHolderName || (Number(invoice.payment?.cardInr) > 0 ? payer : ''), { size: S });
+  p.field('d) Bank transfer from account of:', x, 541.5, end, pay.bankTransferFrom || (Number(invoice.payment?.bankTransferInr) > 0 ? `${payer} (Rs. ${money(invoice.payment.bankTransferInr)})` : ''), { size: S });
   p.line(25, 565, 573);
   const wd1 = p.text('Date:', x, 596, { size: S });
   p.value(fema.declarationDate || fmtDate(invoice.invoiceDate), x + wd1 + 5, 595.6, { size: 8.5 });

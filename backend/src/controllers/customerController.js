@@ -136,3 +136,16 @@ export const scanKyc = async (req, res, next) => {
     next(err);
   }
 };
+
+// The customer's most recent bill (any branch), so the counter can repeat it in one click.
+export const lastBillForCustomer = async (req, res, next) => {
+  try {
+    const { default: Invoice } = await import('../models/Invoice.js');
+    const inv = await Invoice.findOne({ customerId: req.params.id, status: { $in: ['issued', 'reversed', 'draft'] } })
+      .sort({ invoiceDate: -1, createdAt: -1 })
+      .select('invoiceNumber invoiceDate status transactionType counterpartyType items countryToVisit purposeOfVisit formA2 annexure payment paidByName paidByPan educationLoan entity totalInvoiceValue');
+    res.json({ success: true, invoice: inv || null });
+  } catch (err) {
+    next(err);
+  }
+};

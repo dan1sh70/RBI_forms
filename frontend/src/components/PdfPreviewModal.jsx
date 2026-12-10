@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
+// Bundled with the app, so the preview works offline and doesn't wait on a CDN.
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { X, ZoomIn, ZoomOut, Download, Printer, ChevronLeft, ChevronRight } from 'lucide-react';
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 export default function PdfPreviewModal({ documentId, fileName, onClose }) {
   const canvasRef = useRef(null);
