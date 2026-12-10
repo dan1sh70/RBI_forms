@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Lock, Mail } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { InstallButton } from '../pwa/PwaUi';
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -26,16 +27,12 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0f172a] flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-xl p-8">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="w-10 h-10 rounded-xl bg-[#0f766e] text-white flex items-center justify-center font-bold text-xl">
-            H
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">HoldOnn</h1>
-            <p className="text-xs text-slate-500">Forex Billing &amp; RBI Document Platform</p>
-          </div>
+    <div className="min-h-dvh bg-[#0b1220] bg-[radial-gradient(60rem_40rem_at_10%_-10%,rgba(20,184,166,0.28),transparent),radial-gradient(40rem_30rem_at_110%_110%,rgba(251,191,36,0.10),transparent)] flex items-center justify-center p-4 pt-[calc(1rem+env(safe-area-inset-top))]">
+      <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl shadow-black/40 p-7 sm:p-9">
+        <div className="flex flex-col items-center text-center mb-7">
+          <img src="/favicon.svg" alt="" className="w-16 h-16 rounded-2xl shadow-lg shadow-teal-900/25 mb-4" />
+          <h1 className="text-2xl font-bold text-slate-900">Sign in to HoldOnn</h1>
+          <p className="text-sm text-slate-500 mt-1">Forex billing &amp; RBI documents</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -48,7 +45,7 @@ export default function LoginPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
+                className="w-full pl-9 pr-3 h-12 text-sm border border-slate-300 rounded-xl"
               />
             </div>
           </div>
@@ -62,7 +59,7 @@ export default function LoginPage() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600/20 focus:border-teal-600"
+                className="w-full pl-9 pr-3 h-12 text-sm border border-slate-300 rounded-xl"
               />
             </div>
           </div>
@@ -70,11 +67,15 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full py-2.5 bg-[#0f766e] hover:bg-[#0d645d] text-white font-medium text-sm rounded-lg transition-colors disabled:opacity-60"
+            className="w-full h-12 bg-[#0f766e] hover:bg-[#0d645d] text-white font-semibold text-sm rounded-xl shadow-lg shadow-teal-900/20 transition-colors disabled:opacity-60"
           >
             {submitting ? 'Signing in...' : 'Sign In'}
           </button>
         </form>
+
+        <div className="mt-4 flex justify-center">
+          <InstallButton className="h-10 px-4 text-sm text-teal-800 bg-teal-50 hover:bg-teal-100" />
+        </div>
 
         <div className="mt-6 pt-4 border-t border-slate-100 text-xs text-slate-500 space-y-1">
           <div>Default Admin: <span className="font-mono text-slate-700">admin@holdonn.in</span> / <span className="font-mono text-slate-700">Password123!</span></div>

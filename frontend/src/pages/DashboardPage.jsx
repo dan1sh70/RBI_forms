@@ -79,15 +79,15 @@ export default function DashboardPage() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
         <Kpi icon={TrendingUp} tone="bg-blue-50 text-blue-700" label="Sold today" loading={loading}
           value={formatInr(data.stats.salesToday?.inr)} sub={`${data.stats.salesToday?.count || 0} bills`} />
         <Kpi icon={TrendingDown} tone="bg-orange-50 text-orange-700" label="Bought today" loading={loading}
           value={formatInr(data.stats.purchasesToday?.inr)} sub={`${data.stats.purchasesToday?.count || 0} bills`} />
         <Kpi icon={ShieldCheck} tone="bg-amber-50 text-amber-700" label="Drafts / needs approval" loading={loading}
           value={data.stats.needsApproval} sub={data.stats.einvoiceFailed ? `${data.stats.einvoiceFailed} e-invoice to retry` : 'All e-invoices fine'} />
-        <Link to="/reports" className="bg-white rounded-xl border border-slate-200/80 p-5 flex items-center gap-4 hover:bg-slate-50">
-          <div className="w-11 h-11 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
+        <Link to="/reports" className="bg-white rounded-xl border border-slate-200/80 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4 hover:bg-slate-50">
+          <div className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
             <CalendarCheck className="w-5 h-5" />
           </div>
           <div>
@@ -289,13 +289,13 @@ export default function DashboardPage() {
 
 function Kpi({ icon: Icon, tone, label, value, sub, loading }) {
   return (
-    <div className="bg-white rounded-xl border border-slate-200/80 p-5 flex items-center gap-4">
-      <div className={`w-11 h-11 rounded-xl flex items-center justify-center ${tone}`}>
+    <div className="bg-white rounded-xl border border-slate-200/80 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4 min-w-0">
+      <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center shrink-0 ${tone}`}>
         <Icon className="w-5 h-5" />
       </div>
       <div>
         <div className="text-xs font-medium text-slate-500">{label}</div>
-        <div className="text-2xl font-bold text-slate-900 mt-0.5">{loading ? '...' : value}</div>
+        <div className="text-xl sm:text-2xl font-bold text-slate-900 mt-0.5 tabular-nums truncate">{loading ? '...' : value}</div>
         {sub && <div className="text-[11px] text-slate-500">{sub}</div>}
       </div>
     </div>

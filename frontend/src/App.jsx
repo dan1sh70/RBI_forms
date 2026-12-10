@@ -1,25 +1,31 @@
+import { lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Layout from './components/Layout';
 import LoginPage from './pages/LoginPage';
-import DashboardPage from './pages/DashboardPage';
-import CustomersPage from './pages/CustomersPage';
-import CreateBillPage from './pages/CreateBillPage';
-import BillsPage from './pages/BillsPage';
-import FormBuilderPage from './pages/FormBuilderPage';
-import FormSubmissionsPage from './pages/FormSubmissionsPage';
-import PdfDocumentsPage from './pages/PdfDocumentsPage';
-import PaymentsPage from './pages/PaymentsPage';
-import StaffPage from './pages/StaffPage';
-import SettingsPage from './pages/SettingsPage';
-import StockPage from './pages/StockPage';
-import ReportsPage from './pages/ReportsPage';
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const CustomersPage = lazy(() => import('./pages/CustomersPage'));
+const CreateBillPage = lazy(() => import('./pages/CreateBillPage'));
+const BillsPage = lazy(() => import('./pages/BillsPage'));
+const FormBuilderPage = lazy(() => import('./pages/FormBuilderPage'));
+const FormSubmissionsPage = lazy(() => import('./pages/FormSubmissionsPage'));
+const PdfDocumentsPage = lazy(() => import('./pages/PdfDocumentsPage'));
+const PaymentsPage = lazy(() => import('./pages/PaymentsPage'));
+const StaffPage = lazy(() => import('./pages/StaffPage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const StockPage = lazy(() => import('./pages/StockPage'));
+const ReportsPage = lazy(() => import('./pages/ReportsPage'));
 
 const ProtectedRoute = ({ children }) => {
   const { user, loading } = useAuth();
   if (loading) {
-    return <div className="min-h-screen flex items-center justify-center text-sm text-slate-500">Loading HoldOnn...</div>;
+    return (
+      <div className="min-h-dvh flex flex-col items-center justify-center gap-4 bg-[#f4f7f8]">
+        <img src="/favicon.svg" alt="" className="w-14 h-14 rounded-2xl shadow-lg shadow-teal-900/20" />
+        <div className="w-6 h-6 rounded-full border-[3px] border-teal-600/20 border-t-teal-600 animate-spin" />
+      </div>
+    );
   }
   return user ? children : <Navigate to="/login" replace />;
 };
@@ -28,7 +34,7 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <Toaster position="top-right" />
+        <Toaster position="top-center" toastOptions={{ style: { borderRadius: 12, fontSize: 14 } }} />
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route

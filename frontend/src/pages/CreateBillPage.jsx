@@ -933,7 +933,7 @@ export default function CreateBillPage() {
 
       {/* Tablets and small laptops: the summary sits below the form, so keep the total in view. */}
       {preview && (
-        <div className="xl:hidden sticky bottom-0 -mx-4 sm:-mx-6 px-4 sm:px-6 py-3 bg-white/95 backdrop-blur border-t border-slate-200 flex items-center justify-between gap-3">
+        <div className="xl:hidden sticky bottom-0 z-20 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-white/90 backdrop-blur-xl border-t border-slate-200 shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.15)] flex items-center justify-between gap-3">
           <div className="text-sm">
             <span className="text-slate-500">{transactionType === 'Sale' ? 'Customer pays' : 'We pay customer'} </span>
             <span className="font-bold text-[#0f766e] text-lg">{inr(preview.totalInvoiceValue)}</span>
