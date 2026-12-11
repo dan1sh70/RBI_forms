@@ -129,7 +129,7 @@ router.post('/payments', createPayment);
 // Organisations / Agencies
 router.get('/organisations', authorize('admin', 'agency_admin'), listOrganisations);
 router.post('/organisations', authorize('admin'), createOrganisation);
-router.put('/organisations/:id', authorize('admin'), updateOrganisation);
+router.put('/organisations/:id', authorize('admin', 'agency_admin'), updateOrganisation);
 router.get('/organisations/:id/employees', authorize('admin', 'agency_admin'), listOrganisationEmployees);
 router.post('/organisations/:id/employees', authorize('admin', 'agency_admin'), createOrganisationEmployee);
 
