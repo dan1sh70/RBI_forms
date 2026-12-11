@@ -99,7 +99,11 @@ export const createOrganisation = async (req, res, next) => {
 
 export const updateOrganisation = async (req, res, next) => {
   try {
-    const org = await Organisation.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+    if (req.user.role !== 'admin' && String(req.user.organisationId) !== String(req.params.id)) {
+      return next(new AppError('Access denied for this organisation', 403));
+    }
+    const updates = req.user.role === 'admin' ? req.body : { logoUrl: req.body.logoUrl };
+    const org = await Organisation.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true });
     if (!org) return next(new AppError('Organisation not found', 404));
     res.json({ success: true, organisation: org });
   } catch (err) {
