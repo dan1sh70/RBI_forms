@@ -16,6 +16,7 @@ const StaffPage = lazy(() => import('./pages/StaffPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const StockPage = lazy(() => import('./pages/StockPage'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage'));
+const OrganisationsPage = lazy(() => import('./pages/OrganisationsPage'));
 
 const ProtectedRoute = ({ children }) => {
   const { user, loading } = useAuth();
@@ -57,6 +58,7 @@ export default function App() {
             <Route path="pdfs" element={<PdfDocumentsPage />} />
             <Route path="payments" element={<PaymentsPage />} />
             <Route path="staff" element={<StaffPage />} />
+            <Route path="organisations" element={<OrganisationsPage />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>
         </Routes>
