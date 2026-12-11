@@ -12,6 +12,7 @@ const organisationSchema = new mongoose.Schema(
     gstinNo: { type: String, default: '', trim: true },
     address: { type: String, default: '', trim: true },
     contactNo: { type: String, default: '', trim: true },
+    logoUrl: { type: String, default: '' },
     shareToken: {
       type: String,
       unique: true,
