@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Search, UserPlus, Edit3, CheckCircle2, X } from 'lucide-react';
+import { Search, UserPlus, Edit3, CheckCircle2 } from 'lucide-react';
 import api from '../api/client';
 
 const emptyCustomer = {
@@ -85,13 +86,13 @@ export default function CustomersPage() {
           <h1 className="text-xl font-bold text-slate-900">Customers</h1>
           <p className="text-xs text-slate-500">Manage KYC, PAN, and passport records for forex transactions.</p>
         </div>
-        <button
-          onClick={openNew}
+        <Link
+          to="/customers/new"
           className="inline-flex items-center gap-2 px-4 py-2 bg-[#0f766e] hover:bg-[#0d645d] text-white text-sm font-medium rounded-lg"
         >
           <UserPlus className="w-4 h-4" />
           Register Customer
-        </button>
+        </Link>
       </div>
 
       <div className="bg-white rounded-xl border border-slate-200 p-4">
@@ -148,9 +149,9 @@ export default function CustomersPage() {
                       </span>
                     </td>
                     <td className="py-3 text-right">
-                      <button onClick={() => openEdit(c)} className="text-teal-700 hover:underline text-xs font-medium inline-flex items-center gap-1">
+                      <Link to={`/customers/${c._id}/edit`} className="text-teal-700 hover:underline text-xs font-medium inline-flex items-center gap-1">
                         <Edit3 className="w-3.5 h-3.5" /> Edit
-                      </button>
+                      </Link>
                     </td>
                   </tr>
                 ))
