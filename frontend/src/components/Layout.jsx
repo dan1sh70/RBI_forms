@@ -12,6 +12,7 @@ import {
   FileCheck2,
   CreditCard,
   UserCog,
+  Building2,
   Settings,
   Search,
   Coins,
@@ -54,6 +55,7 @@ const navGroups = [
     title: 'Admin',
     items: [
       { to: '/staff', label: 'Users & Roles', icon: UserCog, permission: 'users.manage' },
+      { to: '/organisations', label: 'Organisations', icon: Building2 },
       { to: '/settings', label: 'Settings', icon: Settings }
     ]
   }
@@ -71,6 +73,7 @@ const titles = {
   '/submissions': 'Form Submissions',
   '/pdfs': 'PDF Documents',
   '/staff': 'Users & Roles',
+  '/organisations': 'Organisations & Agencies',
   '/settings': 'Settings'
 };
 const titleFor = (path) => titles[path] || (path.startsWith('/bills/') ? 'Bill' : 'HoldOnn');
