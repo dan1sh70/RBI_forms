@@ -17,6 +17,8 @@ const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const StockPage = lazy(() => import('./pages/StockPage'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage'));
 const OrganisationsPage = lazy(() => import('./pages/OrganisationsPage'));
+const OrganisationCreatePage = lazy(() => import('./pages/OrganisationCreatePage'));
+const CustomerFormPage = lazy(() => import('./pages/CustomerFormPage'));
 
 const ProtectedRoute = ({ children }) => {
   const { user, loading } = useAuth();
@@ -48,6 +50,8 @@ export default function App() {
           >
             <Route index element={<DashboardPage />} />
             <Route path="customers" element={<CustomersPage />} />
+            <Route path="customers/new" element={<CustomerFormPage />} />
+            <Route path="customers/:id/edit" element={<CustomerFormPage />} />
             <Route path="bills/new" element={<CreateBillPage />} />
             <Route path="bills" element={<BillsPage />} />
             <Route path="bills/:id" element={<BillsPage />} />
@@ -59,6 +63,7 @@ export default function App() {
             <Route path="payments" element={<PaymentsPage />} />
             <Route path="staff" element={<StaffPage />} />
             <Route path="organisations" element={<OrganisationsPage />} />
+            <Route path="organisations/new" element={<OrganisationCreatePage />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>
         </Routes>
