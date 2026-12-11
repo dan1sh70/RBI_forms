@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Building2, Share2, UserPlus, Users, FileText, Plus, X } from 'lucide-react';
 import api from '../api/client';
@@ -112,13 +113,13 @@ export default function OrganisationsPage() {
           </p>
         </div>
         {user?.role === 'admin' && (
-          <button
-            onClick={() => setCreateOpen(true)}
+          <Link
+            to="/organisations/new"
             className="inline-flex items-center gap-2 px-4 py-2 bg-[#0f766e] hover:bg-[#0d645d] text-white text-sm font-medium rounded-lg"
           >
             <Plus className="w-4 h-4" />
             Create Organisation / Agency
-          </button>
+          </Link>
         )}
       </div>
 
