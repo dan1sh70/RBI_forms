@@ -406,6 +406,12 @@ export default function CreateBillPage() {
     }
     if (!customer.residentialAddress && !customer.city) return toast.error('Enter the customer address');
     if (customer.tcsExempt && !customer.tcsExemptionRemarks) return toast.error('Give a remark for the TCS exemption');
+    if (customer.payerPan && !PAN_RE.test(customer.payerPan)) {
+      const el = document.getElementById('payer-pan');
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el?.focus();
+      return toast.error('Payer PAN must look like ABCDE1234F. Leave it empty if the pax pays.');
+    }
     const usable = lines.filter((l) => Number(l.foreignAmount) > 0);
     if (!usable.length) return toast.error('Add at least one currency line with an amount');
     if (issueImmediately && stockShort.length) return toast.error(`Not enough stock: ${stockShort.join('; ')}`);
@@ -599,7 +605,19 @@ export default function CreateBillPage() {
                 <div className="text-xs font-medium text-slate-500">Payer, risk and TCS</div>
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <Field label="Payer name (if not self)"><input value={customer.payerName || ''} onChange={(e) => setCust({ payerName: e.target.value })} className={inputCls} /></Field>
-                  <Field label="Payer PAN"><input maxLength={10} value={customer.payerPan || ''} onChange={(e) => setCust({ payerPan: e.target.value.toUpperCase() })} className={`${inputCls} font-mono`} /></Field>
+                  <Field label="Payer PAN (optional)">
+                    <input
+                      id="payer-pan"
+                      maxLength={10}
+                      placeholder="ABCDE1234F"
+                      value={customer.payerPan || ''}
+                      onChange={(e) => setCust({ payerPan: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })}
+                      className={`${inputCls} font-mono ${customer.payerPan && !PAN_RE.test(customer.payerPan) ? 'border-red-400 bg-red-50' : ''}`}
+                    />
+                    {customer.payerPan && !PAN_RE.test(customer.payerPan) && (
+                      <p className="mt-0.5 text-[11px] text-red-600">Use the format ABCDE1234F, or leave it empty if the pax pays.</p>
+                    )}
+                  </Field>
                   <Field label="Relation to pax"><input value={customer.payerRelation || ''} onChange={(e) => setCust({ payerRelation: e.target.value })} className={inputCls} /></Field>
                   <Field label="Risk category">{sel(customer.riskCategory || 'LOW', (v) => setCust({ riskCategory: v }), ['LOW', 'MEDIUM', 'HIGH'])}</Field>
                   <label className="flex items-center gap-2 text-xs text-slate-700 sm:col-span-1">
