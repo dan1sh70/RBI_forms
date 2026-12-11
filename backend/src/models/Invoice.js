@@ -242,6 +242,7 @@ const invoiceSchema = new mongoose.Schema(
       ffmcOfficialSignature: { type: String, default: '' }
     },
     pdfDocumentId: { type: mongoose.Schema.Types.ObjectId, ref: 'PdfDocument' },
+    organisationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organisation', default: null, index: true },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     issuedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     issuedAt: { type: Date }
