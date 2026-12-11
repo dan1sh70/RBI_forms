@@ -12,7 +12,6 @@ import {
   FileCheck2,
   CreditCard,
   UserCog,
-  Building2,
   Settings,
   Search,
   Coins,
