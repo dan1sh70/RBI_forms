@@ -12,12 +12,13 @@ import apiRoutes from './routes/apiRoutes.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
 const app = express();
-const PORT = process.env.PORT || 5000;
+// 5081 rather than 5000: macOS uses port 5000 for AirPlay, and other dev projects often take it.
+const PORT = process.env.PORT || 5081;
 
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    origin: (process.env.CLIENT_URL || 'http://localhost:5180,http://localhost:5182').split(',').map((o) => o.trim()),
     credentials: true
   })
 );
