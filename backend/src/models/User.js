@@ -6,7 +6,8 @@ const userSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
     password: { type: String, required: true, minlength: 6, select: false },
-    role: { type: String, enum: ['admin', 'manager', 'staff', 'vendor'], default: 'vendor', index: true },
+    role: { type: String, enum: ['admin', 'agency_admin', 'manager', 'staff', 'vendor'], default: 'vendor', index: true },
+    organisationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Organisation', default: null, index: true },
     // The branch the user is working in right now. Bills, stock moves and reports use it.
     branchCode: { type: String, default: 'HO-01', trim: true, uppercase: true },
     // Branches the user may switch to (their home branch is always allowed). Admins may use any.
