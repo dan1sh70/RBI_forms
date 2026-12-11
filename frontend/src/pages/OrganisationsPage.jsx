@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Building2, Share2, UserPlus, Users, FileText, Plus, X } from 'lucide-react';
+import { Building2, Share2, UserPlus, Users, FileText, Plus, X, ImagePlus } from 'lucide-react';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
@@ -100,6 +100,21 @@ export default function OrganisationsPage() {
     toast.success('Organisation share details copied to clipboard');
   };
 
+  const handleLogoUpload = (org, file) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        await api.put(`/organisations/${org._id}`, { logoUrl: reader.result });
+        toast.success('Organisation logo updated');
+        loadOrgs();
+      } catch (err) {
+        toast.error(err.response?.data?.message || 'Failed to update logo');
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   const formatInr = (val) =>
     new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(val || 0);
 
@@ -141,7 +156,11 @@ export default function OrganisationsPage() {
               <tr key={org._id} className="hover:bg-slate-50/70">
                 <td className="py-3">
                   <div className="font-semibold text-slate-900 flex items-center gap-2">
-                    <Building2 className="w-4 h-4 text-teal-700" />
+                    {org.logoUrl ? (
+                      <img src={org.logoUrl} alt={org.name} className="w-6 h-6 rounded object-cover border border-slate-200" />
+                    ) : (
+                      <Building2 className="w-4 h-4 text-teal-700" />
+                    )}
                     {org.name}
                   </div>
                   <div className="text-[11px] font-mono text-slate-500">{org.code}</div>
@@ -154,6 +173,15 @@ export default function OrganisationsPage() {
                 <td className="py-3 font-semibold text-teal-700">{org.invoiceCount || 0}</td>
                 <td className="py-3 font-medium text-slate-900">{formatInr(org.totalVolumeInr)}</td>
                 <td className="py-3 text-right space-x-3">
+                  <label className="cursor-pointer inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:text-teal-700">
+                    <ImagePlus className="w-3.5 h-3.5" /> Set Logo
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => handleLogoUpload(org, e.target.files?.[0])}
+                    />
+                  </label>
                   <button
                     onClick={() => handleShare(org)}
                     className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:text-teal-700"
