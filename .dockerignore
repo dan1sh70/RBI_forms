@@ -1,0 +1,7 @@
+node_modules
+.git
+.mongodb-data
+dist
+build
+.env
+*.log
