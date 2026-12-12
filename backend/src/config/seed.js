@@ -26,13 +26,6 @@ export const seedDefaults = async () => {
       role: 'staff',
       branchCode: 'MUM-01'
     });
-    await User.create({
-      name: 'Rahul Manager',
-      email: 'manager@holdonn.in',
-      password: 'Password123!',
-      role: 'manager',
-      branchCode: 'MUM-01'
-    });
   }
 
   const currencyCount = await CurrencyConfig.countDocuments();
