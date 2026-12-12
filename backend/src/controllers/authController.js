@@ -22,10 +22,11 @@ const signToken = (id) =>
     expiresIn: process.env.JWT_EXPIRES_IN || '7d'
   });
 
-const sendTokenCookie = (res, token) => {
+const sendTokenCookie = (req, res, token) => {
+  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
   res.cookie('token', token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
+    secure: isHttps,
     sameSite: 'lax',
     maxAge: 7 * 24 * 60 * 60 * 1000
   });
@@ -51,7 +52,7 @@ export const login = async (req, res, next) => {
     await user.save({ validateBeforeSave: false });
 
     const token = signToken(user._id);
-    sendTokenCookie(res, token);
+    sendTokenCookie(req, res, token);
 
     await logAudit({ user, action: 'LOGIN', resourceType: 'User', resourceId: user._id, req });
 
