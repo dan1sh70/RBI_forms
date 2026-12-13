@@ -160,7 +160,7 @@ const drawTaxInvoice = async (pdfDoc, page, fonts, { invoice, company, warnings 
   const vx = 410;
   p.text('DETAILS OF PERSON WHOM THE INVOICE IS BILLED', rx, 127.5, { size: L, bold: true });
   const right = [
-    ['PARTY NAME', 139.3, cust.fullName],
+    ['PARTY NAME', 139.3, invoice.partyName || 'INDIVIDUAL'],
     ['PAX NAME', 151, cust.fullName],
     ['PAN NO.', 162.8, cust.panNumber],
     ['ADDRESS', 181, null],
