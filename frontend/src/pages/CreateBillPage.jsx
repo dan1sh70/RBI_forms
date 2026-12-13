@@ -18,6 +18,19 @@ const INSTRUMENTS = [
   { id: 'CARD', label: 'Card' },
   { id: 'TC', label: 'TC' }
 ];
+const INDIAN_STATES = [
+  'Andhra Pradesh (37)', 'Arunachal Pradesh (12)', 'Assam (18)', 'Bihar (10)', 'Chhattisgarh (22)',
+  'Delhi (07)', 'Goa (30)', 'Gujarat (24)', 'Haryana (06)', 'Himachal Pradesh (02)',
+  'Jammu & Kashmir (01)', 'Jharkhand (20)', 'Karnataka (29)', 'Kerala (32)', 'Madhya Pradesh (23)',
+  'Maharashtra (27)', 'Manipur (14)', 'Meghalaya (17)', 'Mizoram (15)', 'Nagaland (13)',
+  'Odisha (21)', 'Punjab (03)', 'Rajasthan (08)', 'Sikkim (11)', 'Tamil Nadu (33)',
+  'Telangana (36)', 'Tripura (16)', 'Uttar Pradesh (09)', 'Uttarakhand (05)', 'West Bengal (19)'
+];
+const AIRWAYS_LIST = [
+  'AIR INDIA', 'INDIGO', 'EMIRATES', 'QATAR AIRWAYS', 'ETIHAD AIRWAYS',
+  'LUFTHANSA', 'BRITISH AIRWAYS', 'SINGAPORE AIRLINES', 'AIR ARABIA',
+  'FLYDUBAI', 'SPICEJET', 'AKASA AIR', 'THAI AIRWAYS', 'OTHER'
+];
 const ID_TYPES = ['', 'Aadhaar', 'Voter ID', 'Driving Licence', 'Visa', 'Other'];
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
@@ -765,11 +778,39 @@ export default function CreateBillPage() {
               Name, address, passport, purpose, currency amounts, payment and the FFMC certificate are taken from the bill. Fill these only for a remittance or when the customer gives ticket or bank details.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm mt-3">
-              <input placeholder="Manual Bill Ref" value={manualBillRef} onChange={(e) => setManualBillRef(e.target.value)} className="px-3 py-2 border border-slate-200 rounded-lg" />
-              <input placeholder="Place of Supply" value={placeOfSupply} onChange={(e) => setPlaceOfSupply(e.target.value)} className="px-3 py-2 border border-slate-200 rounded-lg" />
-              <input placeholder="Paid By Name" value={paidByName} onChange={(e) => setPaidByName(e.target.value)} className="px-3 py-2 border border-slate-200 rounded-lg" />
-              <input placeholder="Paid By PAN" maxLength={10} value={paidByPan} onChange={(e) => setPaidByPan(e.target.value.toUpperCase())} className="px-3 py-2 border border-slate-200 rounded-lg font-mono" />
-              <input placeholder="Airline / Ticket No" value={formA2.airlineTicketNo} onChange={(e) => setFormA2({ ...formA2, airlineTicketNo: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="Manual Bill Ref" value={manualBillRef} onChange={(e) => setManualBillRef(e.target.value.toUpperCase())} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />
+              <select
+                value={placeOfSupply}
+                onChange={(e) => setPlaceOfSupply(e.target.value.toUpperCase())}
+                className="px-3 py-2 border border-slate-200 rounded-lg bg-white uppercase"
+              >
+                <option value="">Select State / Place of Supply</option>
+                {INDIAN_STATES.map((st) => (
+                  <option key={st} value={st.toUpperCase()}>
+                    {st}
+                  </option>
+                ))}
+              </select>
+              <input placeholder="Paid By Name" value={paidByName} onChange={(e) => setPaidByName(e.target.value.toUpperCase())} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />
+              <input placeholder="Paid By PAN" maxLength={10} value={paidByPan} onChange={(e) => setPaidByPan(e.target.value.toUpperCase())} className="px-3 py-2 border border-slate-200 rounded-lg font-mono uppercase" />
+              <select
+                value={formA2.airways || ''}
+                onChange={(e) => {
+                  const airline = e.target.value;
+                  setFormA2({
+                    ...formA2,
+                    airways: airline,
+                    airlineTicketNo: airline && !formA2.airlineTicketNo ? `${airline} - ` : formA2.airlineTicketNo
+                  });
+                }}
+                className="px-3 py-2 border border-slate-200 rounded-lg bg-white uppercase"
+              >
+                <option value="">Select Airways / Airline</option>
+                {AIRWAYS_LIST.map((air) => (
+                  <option key={air} value={air}>{air}</option>
+                ))}
+              </select>
+              <input placeholder="Airline / Ticket No" value={formA2.airlineTicketNo} onChange={(e) => setFormA2({ ...formA2, airlineTicketNo: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />
               <input placeholder="Beneficiary Name" value={formA2.beneficiaryName} onChange={(e) => setFormA2({ ...formA2, beneficiaryName: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
               <input placeholder="Beneficiary Bank Name" value={formA2.bankName} onChange={(e) => setFormA2({ ...formA2, bankName: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
               <input placeholder="Account / IBAN No" value={formA2.accountIbanNo} onChange={(e) => setFormA2({ ...formA2, accountIbanNo: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
