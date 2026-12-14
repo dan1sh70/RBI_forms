@@ -134,7 +134,7 @@ export default function OrganisationCreatePage() {
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-[#0f766e] text-white rounded-lg font-medium disabled:opacity-60"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-[#1d4ed8] text-white rounded-lg font-medium disabled:opacity-60"
           >
             <Building2 className="w-4 h-4" />
             {submitting ? 'Creating...' : 'Create Organisation'}

@@ -188,7 +188,7 @@ export default function ReportsPage() {
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold ${tab === t.id ? 'bg-[#0f766e] text-white' : 'bg-white text-slate-600 border border-slate-200'}`}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold ${tab === t.id ? 'bg-[#1d4ed8] text-white' : 'bg-white text-slate-600 border border-slate-200'}`}
           >
             {t.label}
           </button>

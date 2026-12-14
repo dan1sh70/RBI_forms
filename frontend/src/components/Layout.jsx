@@ -87,7 +87,7 @@ const tabs = [
 
 function BrandMark({ size = 'md' }) {
   const box = size === 'sm' ? 'w-8 h-8 rounded-[10px]' : 'w-10 h-10 rounded-xl';
-  return <img src="/favicon.svg" alt="" className={`${box} shadow-sm shadow-teal-950/30`} />;
+  return <img src="/favicon.svg" alt="" className={`${box} shadow-sm shadow-black/30`} />;
 }
 
 export default function Layout() {
@@ -187,7 +187,7 @@ export default function Layout() {
   return (
     <div className="min-h-dvh flex bg-[#f4f7f8]">
       {/* Desktop sidebar */}
-      <aside className="hidden lg:flex fixed inset-y-0 left-0 z-40 w-64 flex-col bg-[#0b1220] text-slate-300 border-r border-white/5">
+      <aside className="hidden lg:flex fixed inset-y-0 left-0 z-40 w-64 flex-col bg-[#0a1430] text-slate-300 border-r border-white/5">
         <div className="flex items-center gap-3 px-5 h-16">
           <BrandMark />
           <div>
@@ -200,11 +200,11 @@ export default function Layout() {
           <NavLink
             to="/bills/new"
             data-testid="sidebar-new-bill"
-            className="flex items-center justify-center gap-2 h-11 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 text-sm font-semibold shadow-lg shadow-teal-950/40 transition-colors"
+            className="flex items-center justify-center gap-2 h-11 rounded-xl bg-saffron-500 hover:bg-saffron-400 text-slate-950 text-sm font-semibold shadow-lg shadow-saffron-900/30 transition-colors"
           >
             <Plus className="w-4 h-4" strokeWidth={2.5} />
             New bill
-            <kbd className="ml-1 text-[10px] font-medium text-teal-950/70 bg-teal-950/10 rounded px-1.5 py-0.5">F2</kbd>
+            <kbd className="ml-1 text-[10px] font-medium text-saffron-900/80 bg-saffron-900/10 rounded px-1.5 py-0.5">F2</kbd>
           </NavLink>
         </div>
 
@@ -228,8 +228,8 @@ export default function Layout() {
                     >
                       {({ isActive }) => (
                         <>
-                          {isActive && <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-teal-400" />}
-                          <Icon className={`w-[18px] h-[18px] shrink-0 ${isActive ? 'text-teal-300' : ''}`} />
+                          {isActive && <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-saffron-500" />}
+                          <Icon className={`w-[18px] h-[18px] shrink-0 ${isActive ? 'text-saffron-400' : ''}`} />
                           <span>{item.label}</span>
                         </>
                       )}
@@ -332,10 +332,10 @@ export default function Layout() {
               if (t.primary) {
                 return (
                   <NavLink key={t.to} to={t.to} className="flex flex-col items-center justify-center" data-testid="tab-new-bill">
-                    <span className="w-12 h-12 -mt-5 rounded-2xl bg-[#0f766e] text-white flex items-center justify-center shadow-lg shadow-teal-900/30 ring-4 ring-[#f4f7f8]">
+                    <span className="w-12 h-12 -mt-5 rounded-2xl bg-saffron-500 text-slate-950 flex items-center justify-center shadow-lg shadow-saffron-700/30 ring-4 ring-[#f4f7f8]">
                       <Icon className="w-6 h-6" strokeWidth={2.5} />
                     </span>
-                    <span className="text-[10px] font-semibold text-[#0f766e] mt-0.5">{t.label}</span>
+                    <span className="text-[10px] font-semibold text-saffron-700 mt-0.5">{t.label}</span>
                   </NavLink>
                 );
               }
@@ -346,7 +346,7 @@ export default function Layout() {
                   end
                   className={({ isActive }) =>
                     `flex flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors ${
-                      isActive ? 'text-[#0f766e]' : 'text-slate-500'
+                      isActive ? 'text-[#1d4ed8]' : 'text-slate-500'
                     }`
                   }
                 >
@@ -364,7 +364,7 @@ export default function Layout() {
             <button
               onClick={() => setMoreOpen(true)}
               data-testid="tab-more"
-              className={`flex flex-col items-center justify-center gap-1 text-[10px] font-semibold ${moreOpen ? 'text-[#0f766e]' : 'text-slate-500'}`}
+              className={`flex flex-col items-center justify-center gap-1 text-[10px] font-semibold ${moreOpen ? 'text-[#1d4ed8]' : 'text-slate-500'}`}
             >
               <span className="px-4 py-1 rounded-full">
                 <Menu className="w-5 h-5" />
@@ -412,7 +412,7 @@ export default function Layout() {
                           to={item.to}
                           end={item.to === '/' || item.to === '/bills'}
                           className={({ isActive }) =>
-                            `flex items-center gap-3 px-4 h-12 text-sm font-medium ${isActive ? 'text-[#0f766e] bg-teal-50' : 'text-slate-700 active:bg-slate-100'}`
+                            `flex items-center gap-3 px-4 h-12 text-sm font-medium ${isActive ? 'text-[#1d4ed8] bg-teal-50' : 'text-slate-700 active:bg-slate-100'}`
                           }
                         >
                           <span className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center">

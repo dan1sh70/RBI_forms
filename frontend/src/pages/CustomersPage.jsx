@@ -88,7 +88,7 @@ export default function CustomersPage() {
         </div>
         <Link
           to="/customers/new"
-          className="inline-flex items-center gap-2 px-4 py-2 bg-[#0f766e] hover:bg-[#0d645d] text-white text-sm font-medium rounded-lg"
+          className="inline-flex items-center gap-2 px-4 py-2 bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-sm font-medium rounded-lg"
         >
           <UserPlus className="w-4 h-4" />
           Register Customer
@@ -279,7 +279,7 @@ export default function CustomersPage() {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-4 py-2 text-sm bg-[#0f766e] text-white rounded-lg font-medium disabled:opacity-60"
+                  className="px-4 py-2 text-sm bg-[#1d4ed8] text-white rounded-lg font-medium disabled:opacity-60"
                 >
                   {saving ? 'Saving...' : 'Save Customer'}
                 </button>

@@ -20,7 +20,7 @@ export default defineConfig({
         name: 'HoldOnn — Forex Billing',
         short_name: 'HoldOnn',
         description: 'Forex billing, RBI forms and currency stock for money changers.',
-        theme_color: '#0f766e',
+        theme_color: '#1d4ed8',
         background_color: '#f4f7f8',
         display: 'standalone',
         display_override: ['window-controls-overlay', 'standalone'],

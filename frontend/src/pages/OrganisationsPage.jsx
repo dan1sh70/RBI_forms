@@ -130,7 +130,7 @@ export default function OrganisationsPage() {
         {user?.role === 'admin' && (
           <Link
             to="/organisations/new"
-            className="inline-flex items-center gap-2 px-4 py-2 bg-[#0f766e] hover:bg-[#0d645d] text-white text-sm font-medium rounded-lg"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-sm font-medium rounded-lg"
           >
             <Plus className="w-4 h-4" />
             Create Organisation / Agency
@@ -257,7 +257,7 @@ export default function OrganisationsPage() {
             </select>
             <button
               type="submit"
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#0f766e] text-white rounded-lg font-medium"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#1d4ed8] text-white rounded-lg font-medium"
             >
               <UserPlus className="w-4 h-4" /> Add Employee
             </button>
@@ -350,7 +350,7 @@ export default function OrganisationsPage() {
                 <button type="button" onClick={() => setCreateOpen(false)} className="px-4 py-2 border border-slate-200 rounded-lg">
                   Cancel
                 </button>
-                <button type="submit" className="px-4 py-2 bg-[#0f766e] text-white rounded-lg font-medium">
+                <button type="submit" className="px-4 py-2 bg-[#1d4ed8] text-white rounded-lg font-medium">
                   Create &amp; Enable Agency
                 </button>
               </div>

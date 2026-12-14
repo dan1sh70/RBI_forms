@@ -214,7 +214,7 @@ export default function StockPage() {
                 onChange={(e) => setOpening({ ...opening, rate: e.target.value })}
                 className="px-3 py-2 border border-slate-200 rounded-lg"
               />
-              <button className="px-4 py-2 bg-[#0f766e] text-white rounded-lg">Post entry</button>
+              <button className="px-4 py-2 bg-[#1d4ed8] text-white rounded-lg">Post entry</button>
             </div>
           </form>
         )}

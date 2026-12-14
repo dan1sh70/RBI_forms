@@ -89,7 +89,7 @@ export default function StaffPage() {
         </div>
         <div className="flex items-center justify-between gap-3">
           <p className="text-xs text-slate-500">{ROLES.find((r) => r.id === form.role)?.help}</p>
-          <button type="submit" className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0f766e] text-white rounded-lg font-medium shrink-0">
+          <button type="submit" className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#1d4ed8] text-white rounded-lg font-medium shrink-0">
             <UserPlus className="w-4 h-4" /> Add user
           </button>
         </div>
