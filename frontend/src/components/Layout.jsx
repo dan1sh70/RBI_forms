@@ -46,6 +46,10 @@ const navGroups = [
     title: 'Documents',
     items: [
       { to: '/forms', label: 'Form Management', icon: ClipboardList },
+      { to: '/forms/tax-invoice', label: '1. Tax Invoice', icon: FileText },
+      { to: '/forms/form-a2', label: '2. Form A2', icon: FileText },
+      { to: '/forms/annexure', label: '3. Annexure', icon: FileText },
+      { to: '/forms/fema-declaration', label: '4. FEMA Declaration', icon: FileText },
       { to: '/submissions', label: 'Form Submissions', icon: Inbox },
       { to: '/pdfs', label: 'PDF Documents', icon: FileCheck2 }
     ]
@@ -63,6 +67,10 @@ const navGroups = [
 const titles = {
   '/': 'Overview',
   '/bills/new': 'New bill',
+  '/forms/tax-invoice': 'Tax Invoice (Page 1)',
+  '/forms/form-a2': 'Form A2 (Page 2)',
+  '/forms/annexure': 'Annexure (Page 3)',
+  '/forms/fema-declaration': 'FEMA Declaration (Page 4)',
   '/bills': 'All Bills',
   '/customers': 'Customers',
   '/stock': 'Currency Stock',
