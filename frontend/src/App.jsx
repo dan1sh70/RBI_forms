@@ -19,6 +19,10 @@ const ReportsPage = lazy(() => import('./pages/ReportsPage'));
 const OrganisationsPage = lazy(() => import('./pages/OrganisationsPage'));
 const OrganisationCreatePage = lazy(() => import('./pages/OrganisationCreatePage'));
 const CustomerFormPage = lazy(() => import('./pages/CustomerFormPage'));
+const TaxInvoiceFormPage = lazy(() => import('./pages/TaxInvoiceFormPage'));
+const FormA2Page = lazy(() => import('./pages/FormA2Page'));
+const AnnexureFormPage = lazy(() => import('./pages/AnnexureFormPage'));
+const FemaDeclarationPage = lazy(() => import('./pages/FemaDeclarationPage'));
 
 const ProtectedRoute = ({ children }) => {
   const { user, loading } = useAuth();
@@ -58,6 +62,10 @@ export default function App() {
             <Route path="stock" element={<StockPage />} />
             <Route path="reports" element={<ReportsPage />} />
             <Route path="forms" element={<FormBuilderPage />} />
+            <Route path="forms/tax-invoice" element={<TaxInvoiceFormPage />} />
+            <Route path="forms/form-a2" element={<FormA2Page />} />
+            <Route path="forms/annexure" element={<AnnexureFormPage />} />
+            <Route path="forms/fema-declaration" element={<FemaDeclarationPage />} />
             <Route path="submissions" element={<FormSubmissionsPage />} />
             <Route path="pdfs" element={<PdfDocumentsPage />} />
             <Route path="payments" element={<PaymentsPage />} />
