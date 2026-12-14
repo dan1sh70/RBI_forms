@@ -137,10 +137,20 @@ export default function FormA2Page() {
         </select>
         <input placeholder="Airline / Ticket No" value={formA2.airlineTicketNo} onChange={(e) => setFormA2({ ...formA2, airlineTicketNo: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />
         <input placeholder="Date of Travel" value={formA2.dateOfTravel} onChange={(e) => setFormA2({ ...formA2, dateOfTravel: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+        <input placeholder="Remitter Name" value={formA2.remitterName} onChange={(e) => setFormA2({ ...formA2, remitterName: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />
+        <input placeholder="Relationship (e.g. SELF)" value={formA2.relationship} onChange={(e) => setFormA2({ ...formA2, relationship: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />
         <input placeholder="Beneficiary Name" value={formA2.beneficiaryName} onChange={(e) => setFormA2({ ...formA2, beneficiaryName: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />
+        <input placeholder="Beneficiary Address" value={formA2.beneficiaryAddress} onChange={(e) => setFormA2({ ...formA2, beneficiaryAddress: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />
         <input placeholder="Beneficiary Bank" value={formA2.bankName} onChange={(e) => setFormA2({ ...formA2, bankName: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />
+        <input placeholder="Beneficiary Bank Address" value={formA2.bankAddress} onChange={(e) => setFormA2({ ...formA2, bankAddress: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />
         <input placeholder="Account / IBAN No" value={formA2.accountIbanNo} onChange={(e) => setFormA2({ ...formA2, accountIbanNo: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />
         <input placeholder="SWIFT / Sort Code" value={formA2.swiftOrSort} onChange={(e) => setFormA2({ ...formA2, swiftOrSort: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />
+        <input placeholder="Transit Code" value={formA2.transitCode} onChange={(e) => setFormA2({ ...formA2, transitCode: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />
+        <input placeholder="BSB Code" value={formA2.bsbCode} onChange={(e) => setFormA2({ ...formA2, bsbCode: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />
+        <select value={formA2.underLrs} onChange={(e) => setFormA2({ ...formA2, underLrs: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg">
+          <option value="Yes">Under LRS: Yes</option>
+          <option value="No">Under LRS: No</option>
+        </select>
         <select value={purposeCode} onChange={(e) => setPurposeCode(e.target.value)} className="px-3 py-2 border border-slate-200 rounded-lg">
           <option value="S0301">S0301 — Business Travel</option>
           <option value="S0303">S0303 — Pilgrimage</option>
