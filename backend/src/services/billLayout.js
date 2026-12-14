@@ -119,7 +119,7 @@ class Painter {
 }
 
 // ---------------- Page 1: Tax Invoice - Cash Memo ----------------
-const drawTaxInvoice = async (pdfDoc, page, fonts, { invoice, company, warnings }) => {
+const drawTaxInvoice = async (pdfDoc, page, fonts, { invoice, company, warnings, anchors = {} }) => {
   const p = new Painter(page, fonts, warnings);
   const cust = invoice.customerSnapshot || {};
   const L = 7.5; // label size
@@ -296,12 +296,14 @@ const drawTaxInvoice = async (pdfDoc, page, fonts, { invoice, company, warnings 
     const qrPng = await QRCode.toBuffer(ei.signedQrCode, { errorCorrectionLevel: 'L', margin: 1, width: 300 });
     const qr = await pdfDoc.embedPng(qrPng);
     page.drawImage(qr, { x: 525, y: PAGE_H - 112, width: 54, height: 54 });
+    anchors.qrLeft = 525;
     p.text(`IRN: ${ei.irn}`, 210, eb + 24, { size: 6 });
     p.text(`Ack No: ${ei.ackNo}  Ack Dt: ${new Date(ei.ackDate).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}${ei.mode === 'sandbox' ? '  (SANDBOX)' : ''}`, 210, eb + 33, { size: 6 });
   }
 
   // Signatures
   const sl = eb + 51.5;
+  anchors.signatoryTop = sl;
   await p.image(pdfDoc, invoice.signatures?.customerSignature, 40, sl - 15, 110, 14);
   await p.image(pdfDoc, invoice.signatures?.authorisedSignatory, 450, sl - 15, 110, 14);
   p.line(14, sl, 173);
@@ -333,6 +335,7 @@ const drawTaxInvoice = async (pdfDoc, page, fonts, { invoice, company, warnings 
     ];
     cells.forEach((v, i) => p.value(v, (ac[i] + ac[i + 1]) / 2, ay, { size: 7, align: 'center', maxWidth: ac[i + 1] - ac[i] - 4 }));
   }
+  anchors.contentBottom = aTop + 38;
   if (aTop + 38 > PAGE_H - 20) warnings.push('Tax invoice page is very full');
 };
 
@@ -617,6 +620,53 @@ const drawFema = async (pdfDoc, page, fonts, { invoice, company, lrsHistory = []
   // The printed form says "Signature of Customer" here too; it is where the FFMC official signs.
   p.text('Signature of Customer', 571, 747, { size: S, align: 'right' });
   await p.image(pdfDoc, invoice.signatures?.ffmcOfficialSignature || invoice.signatures?.authorisedSignatory, 470, 720, 100, 20);
+};
+
+const STAMP_SIZES = { small: 64, medium: 84, large: 108 };
+
+// Top-left corner of the stamp, in points from the top-left of the A4 page.
+// On page 1 the bottom spots sit under the TCS table; the stamp shrinks if that space is small.
+export const stampBox = (position, pageKey, wanted, anchors = {}) => {
+  const margin = 28;
+  let size = wanted;
+  const bottomEdge = PAGE_H - 14;
+  if (position !== 'signatory' && position !== 'top-right' && pageKey === 'page1' && anchors.contentBottom) {
+    size = Math.max(40, Math.min(wanted, bottomEdge - anchors.contentBottom - 6));
+  }
+  const bottomY = bottomEdge - size;
+  const box = (x, y) => ({ x, y, size });
+  if (position === 'signatory') {
+    if (pageKey === 'page1' && anchors.signatoryTop) return box(504 - size / 2, anchors.signatoryTop - size * 0.55);
+    if (pageKey === 'page4') return box(500 - size / 2, 740 - size);
+    return box(PAGE_W - margin - size, bottomY);
+  }
+  if (position === 'bottom-left') return box(margin, bottomY);
+  if (position === 'bottom-center') return box((PAGE_W - size) / 2, bottomY);
+  if (position === 'top-right' && pageKey === 'page1' && anchors.qrLeft) {
+    // Keep clear of the e-invoice QR code, which must stay scannable.
+    size = Math.min(wanted, 64);
+    return box(anchors.qrLeft - 6 - size, 8);
+  }
+  if (position === 'top-right') return box(PAGE_W - margin - size, 26);
+  return box(PAGE_W - margin - size, bottomY);
+};
+
+// Draws the company stamp, if one is set. Slightly see-through, like ink.
+export const drawStamp = async (pdfDoc, page, pageKey, company, anchors, warnings = []) => {
+  if (!company?.stamp || !String(company.stamp).startsWith('data:image')) return;
+  if ((company.stampPages || 'first') === 'first' && pageKey !== 'page1') return;
+  try {
+    const raw = Buffer.from(company.stamp.split(',')[1], 'base64');
+    const img = await pdfDoc.embedPng(await sharp(raw).png().toBuffer());
+    const box = stampBox(company.stampPosition || 'signatory', pageKey, STAMP_SIZES[company.stampSize] || STAMP_SIZES.medium, anchors);
+    const size = box.size;
+    const s = Math.min(size / img.width, size / img.height);
+    const w = img.width * s;
+    const h = img.height * s;
+    page.drawImage(img, { x: box.x + (size - w) / 2, y: PAGE_H - box.y - size + (size - h) / 2, width: w, height: h, opacity: 0.88 });
+  } catch (err) {
+    warnings.push('Company stamp could not be added: ' + err.message);
+  }
 };
 
 export const embedBillFonts = async (pdfDoc) => ({

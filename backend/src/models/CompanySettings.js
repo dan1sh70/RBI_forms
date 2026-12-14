@@ -3,6 +3,10 @@ import mongoose from 'mongoose';
 const companySettingsSchema = new mongoose.Schema(
   {
     logo: { type: String, default: '' }, // PNG data URL, printed top-left on the tax invoice
+    stamp: { type: String, default: '' }, // optional PNG data URL, printed on bills
+    stampPosition: { type: String, enum: ['signatory', 'bottom-right', 'bottom-center', 'bottom-left', 'top-right'], default: 'signatory' },
+    stampPages: { type: String, enum: ['first', 'all'], default: 'first' },
+    stampSize: { type: String, enum: ['small', 'medium', 'large'], default: 'medium' },
     companyName: { type: String, default: 'Demo Money Changers Pvt. Ltd.' },
     gstinNo: { type: String, default: '27AABCU9603R1ZM' },
     sacCode: { type: String, default: '997157' },

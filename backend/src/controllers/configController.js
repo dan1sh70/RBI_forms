@@ -92,9 +92,22 @@ const normaliseLogo = async (logo) => {
   return `data:image/png;base64,${png.toString('base64')}`;
 };
 
+// The stamp is optional. An empty value removes it.
+const normaliseStamp = async (stamp) => {
+  if (stamp === '' || stamp === null) return '';
+  const m = String(stamp).match(/^data:image\/(png|jpe?g|webp);base64,(.+)$/);
+  if (!m) throw new AppError('The stamp must be a PNG, JPG or WebP image', 400);
+  const buf = Buffer.from(m[2], 'base64');
+  if (buf.length > 3 * 1024 * 1024) throw new AppError('The stamp image is larger than 3 MB', 400);
+  const { default: sharp } = await import('sharp');
+  const png = await sharp(buf).resize(500, 500, { fit: 'inside', withoutEnlargement: true }).png().toBuffer();
+  return 'data:image/png;base64,' + png.toString('base64');
+};
+
 export const updateCompanySettings = async (req, res, next) => {
   try {
     if (req.body.logo !== undefined) req.body.logo = await normaliseLogo(req.body.logo);
+    if (req.body.stamp !== undefined) req.body.stamp = await normaliseStamp(req.body.stamp);
     let settings = await CompanySettings.findOne();
     if (!settings) {
       settings = await CompanySettings.create(req.body);
