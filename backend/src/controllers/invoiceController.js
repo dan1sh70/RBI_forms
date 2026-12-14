@@ -441,7 +441,6 @@ export const listInvoices = async (req, res, next) => {
     } else {
       filter.createdBy = req.user._id;
     }
-    if (status) filter.status = status;
     if (customerId) filter.customerId = customerId;
     if (fromDate || toDate) {
       filter.invoiceDate = {};
@@ -449,7 +448,8 @@ export const listInvoices = async (req, res, next) => {
       if (toDate) filter.invoiceDate.$lte = new Date(toDate);
     }
     if (q.trim()) {
-      const regex = new RegExp(q.trim(), 'i');
+      // Escape the text so a search such as "INV/(" can't break the query.
+      const regex = new RegExp(q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
       filter.$or = [
         { invoiceNumber: regex },
         { 'customerSnapshot.fullName': regex },
@@ -457,6 +457,23 @@ export const listInvoices = async (req, res, next) => {
         { currencyCode: regex }
       ];
     }
+
+    // Counts per status and issued totals for the same filters (before the status tab), for the summary strip.
+    // aggregate() doesn't convert id strings the way find() does, so cast the filter first.
+    const match = Invoice.find(filter).cast(Invoice);
+    const [byStatus, byType] = await Promise.all([
+      Invoice.aggregate([{ $match: match }, { $group: { _id: '$status', count: { $sum: 1 } } }]),
+      Invoice.aggregate([
+        { $match: { ...match, status: 'issued' } },
+        { $group: { _id: '$transactionType', value: { $sum: '$totalInvoiceValue' }, count: { $sum: 1 } } }
+      ])
+    ]);
+    const summary = {
+      counts: Object.fromEntries(byStatus.map((r) => [r._id, r.count])),
+      sold: byType.find((r) => r._id === 'Sale') || { value: 0, count: 0 },
+      bought: byType.find((r) => r._id === 'Purchase') || { value: 0, count: 0 }
+    };
+    if (status) filter.status = status;
 
     const skip = (Number(page) - 1) * Number(limit);
     const [items, total] = await Promise.all([
@@ -468,7 +485,7 @@ export const listInvoices = async (req, res, next) => {
       Invoice.countDocuments(filter)
     ]);
 
-    res.json({ success: true, items, total, page: Number(page), pages: Math.ceil(total / Number(limit)) });
+    res.json({ success: true, items, total, summary, page: Number(page), pages: Math.ceil(total / Number(limit)) });
   } catch (err) {
     next(err);
   }
