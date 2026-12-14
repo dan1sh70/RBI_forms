@@ -136,6 +136,7 @@ export default function TaxInvoiceFormPage() {
         <input placeholder="Country to Visit" value={countryToVisit} onChange={(e) => setCountryToVisit(e.target.value.toUpperCase())} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />
         <input placeholder="Purpose of Visit" value={purposeOfVisit} onChange={(e) => setPurposeOfVisit(e.target.value.toUpperCase())} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />
         <input placeholder="Paid By Name" value={paidByName} onChange={(e) => setPaidByName(e.target.value.toUpperCase())} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />
+        <input placeholder="Paid By PAN" maxLength={10} value={paidByPan} onChange={(e) => setPaidByPan(e.target.value.toUpperCase())} className="px-3 py-2 border border-slate-200 rounded-lg font-mono uppercase" />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
