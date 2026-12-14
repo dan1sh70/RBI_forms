@@ -3,6 +3,11 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+// HoldOnn uses its own ports so it can run next to other projects:
+// app 5180, installable preview 5182, backend 5081. Override with HOLDONN_WEB_PORT / HOLDONN_API_PORT.
+const webPort = Number(process.env.HOLDONN_WEB_PORT || 5180);
+const apiTarget = `http://localhost:${process.env.HOLDONN_API_PORT || 5081}`;
+
 export default defineConfig({
   plugins: [
     react(),
@@ -15,7 +20,7 @@ export default defineConfig({
         name: 'HoldOnn — Forex Billing',
         short_name: 'HoldOnn',
         description: 'Forex billing, RBI forms and currency stock for money changers.',
-        theme_color: '#0f766e',
+        theme_color: '#1d4ed8',
         background_color: '#f4f7f8',
         display: 'standalone',
         display_override: ['window-controls-overlay', 'standalone'],
@@ -48,19 +53,21 @@ export default defineConfig({
     })
   ],
   server: {
-    port: 5173,
+    port: webPort,
+    strictPort: true,
     proxy: {
       '/api': {
-        target: 'http://localhost:5000',
+        target: apiTarget,
         changeOrigin: true
       }
     }
   },
   preview: {
-    port: 4173,
+    port: webPort + 2,
+    strictPort: true,
     proxy: {
       '/api': {
-        target: 'http://localhost:5000',
+        target: apiTarget,
         changeOrigin: true
       }
     }

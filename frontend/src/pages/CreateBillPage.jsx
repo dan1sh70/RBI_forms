@@ -406,6 +406,12 @@ export default function CreateBillPage() {
     }
     if (!customer.residentialAddress && !customer.city) return toast.error('Enter the customer address');
     if (customer.tcsExempt && !customer.tcsExemptionRemarks) return toast.error('Give a remark for the TCS exemption');
+    if (customer.payerPan && !PAN_RE.test(customer.payerPan)) {
+      const el = document.getElementById('payer-pan');
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el?.focus();
+      return toast.error('Payer PAN must look like ABCDE1234F. Leave it empty if the pax pays.');
+    }
     const usable = lines.filter((l) => Number(l.foreignAmount) > 0);
     if (!usable.length) return toast.error('Add at least one currency line with an amount');
     if (issueImmediately && stockShort.length) return toast.error(`Not enough stock: ${stockShort.join('; ')}`);
@@ -536,7 +542,7 @@ export default function CreateBillPage() {
                   {lastBill.countryToVisit ? `, ${lastBill.countryToVisit}` : ''}
                 </span>
                 <button type="button" onClick={repeatLastBill} data-testid="repeat-last-bill"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0f766e] text-white font-medium">
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1d4ed8] text-white font-medium">
                   <Repeat2 className="w-3.5 h-3.5" /> Repeat at today&apos;s rates
                 </button>
               </div>
@@ -599,7 +605,19 @@ export default function CreateBillPage() {
                 <div className="text-xs font-medium text-slate-500">Payer, risk and TCS</div>
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <Field label="Payer name (if not self)"><input value={customer.payerName || ''} onChange={(e) => setCust({ payerName: e.target.value })} className={inputCls} /></Field>
-                  <Field label="Payer PAN"><input maxLength={10} value={customer.payerPan || ''} onChange={(e) => setCust({ payerPan: e.target.value.toUpperCase() })} className={`${inputCls} font-mono`} /></Field>
+                  <Field label="Payer PAN (optional)">
+                    <input
+                      id="payer-pan"
+                      maxLength={10}
+                      placeholder="ABCDE1234F"
+                      value={customer.payerPan || ''}
+                      onChange={(e) => setCust({ payerPan: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })}
+                      className={`${inputCls} font-mono ${customer.payerPan && !PAN_RE.test(customer.payerPan) ? 'border-red-400 bg-red-50' : ''}`}
+                    />
+                    {customer.payerPan && !PAN_RE.test(customer.payerPan) && (
+                      <p className="mt-0.5 text-[11px] text-red-600">Use the format ABCDE1234F, or leave it empty if the pax pays.</p>
+                    )}
+                  </Field>
                   <Field label="Relation to pax"><input value={customer.payerRelation || ''} onChange={(e) => setCust({ payerRelation: e.target.value })} className={inputCls} /></Field>
                   <Field label="Risk category">{sel(customer.riskCategory || 'LOW', (v) => setCust({ riskCategory: v }), ['LOW', 'MEDIUM', 'HIGH'])}</Field>
                   <label className="flex items-center gap-2 text-xs text-slate-700 sm:col-span-1">
@@ -893,14 +911,14 @@ export default function CreateBillPage() {
                       </span>
                     </div>
                     <div className="h-1.5 mt-1 rounded-full bg-slate-100 overflow-hidden">
-                      <div className="h-full bg-[#0f766e]" style={{ width: `${Math.min(100, ((preview.lrs.priorUsdThisYear + preview.usdEquivalent) / preview.lrs.limitUsd) * 100)}%` }} />
+                      <div className="h-full bg-[#1d4ed8]" style={{ width: `${Math.min(100, ((preview.lrs.priorUsdThisYear + preview.usdEquivalent) / preview.lrs.limitUsd) * 100)}%` }} />
                     </div>
                   </div>
                 )}
                 <div className="flex justify-between text-xs text-slate-500"><span>Round off</span><span>{inr(preview.roundOff)}</span></div>
                 <div className="pt-3 border-t border-slate-200 flex justify-between items-center">
                   <span className="font-semibold text-slate-900">{transactionType === 'Sale' ? 'Customer pays' : 'We pay customer'}</span>
-                  <span className="text-xl font-bold text-[#0f766e]">{inr(preview.totalInvoiceValue)}</span>
+                  <span className="text-xl font-bold text-[#1d4ed8]">{inr(preview.totalInvoiceValue)}</span>
                 </div>
               </div>
             ) : (
@@ -932,7 +950,7 @@ export default function CreateBillPage() {
                 disabled={submitting || !canIssue}
                 title={canIssue ? '' : 'Fix the items in red, or save as a draft for a manager to issue'}
                 onClick={() => handleCreateAndGenerate(true)}
-                className="w-full py-2.5 bg-[#0f766e] hover:bg-[#0d645d] text-white text-sm font-medium rounded-lg flex items-center justify-center gap-2 disabled:opacity-60"
+                className="w-full py-2.5 bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-sm font-medium rounded-lg flex items-center justify-center gap-2 disabled:opacity-60"
               >
                 <Send className="w-4 h-4" />
                 {submitting ? 'Processing...' : 'Issue bill and print'}
@@ -977,11 +995,11 @@ export default function CreateBillPage() {
         <div className="xl:hidden sticky bottom-0 z-20 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-white/90 backdrop-blur-xl border-t border-slate-200 shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.15)] flex items-center justify-between gap-3">
           <div className="text-sm">
             <span className="text-slate-500">{transactionType === 'Sale' ? 'Customer pays' : 'We pay customer'} </span>
-            <span className="font-bold text-[#0f766e] text-lg">{inr(preview.totalInvoiceValue)}</span>
+            <span className="font-bold text-[#1d4ed8] text-lg">{inr(preview.totalInvoiceValue)}</span>
             {preview.compliance?.blocks?.length > 0 && <span className="ml-2 text-xs font-medium text-rose-700">{preview.compliance.blocks.length} problem(s) to fix</span>}
           </div>
           <button type="button" onClick={() => document.getElementById('bill-summary')?.scrollIntoView({ behavior: 'smooth' })}
-            className="px-4 py-2 text-sm font-medium rounded-lg bg-[#0f766e] text-white">
+            className="px-4 py-2 text-sm font-medium rounded-lg bg-[#1d4ed8] text-white">
             Review and issue
           </button>
         </div>

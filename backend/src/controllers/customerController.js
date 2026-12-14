@@ -7,7 +7,8 @@ import { isValidPan, ageOn } from '../services/forexCalc.js';
 // KYC checks for the Add New Pax screen. Returns a message, or null when the data is fine.
 const kycProblem = (c) => {
   if (c.panNumber !== undefined && !isValidPan(c.panNumber)) return 'Please enter a valid PAN (e.g. ABCDE1234F)';
-  if (c.payerPan && !isValidPan(c.payerPan)) return "Please enter a valid payer's PAN";
+  if (typeof c.payerPan === 'string') c.payerPan = c.payerPan.replace(/\s+/g, '').toUpperCase();
+  if (c.payerPan && !isValidPan(c.payerPan)) return "Payer PAN must look like ABCDE1234F. Leave it empty if the pax pays.";
   if (c.mobile !== undefined && !/^[6-9][0-9]{9}$|^\+?[0-9]{8,15}$/.test(String(c.mobile).replace(/[\s-]/g, ''))) {
     return 'Please enter a valid mobile number';
   }
@@ -98,6 +99,7 @@ export const updateCustomer = async (req, res, next) => {
     if (updates.panNumber) {
       updates.panNumber = String(updates.panNumber).trim().toUpperCase();
     }
+    if (typeof updates.payerPan === 'string') updates.payerPan = updates.payerPan.replace(/\s+/g, '').toUpperCase();
 
     Object.assign(customer, updates);
     if (!customer.residentialAddress) customer.residentialAddress = composeAddress(customer);

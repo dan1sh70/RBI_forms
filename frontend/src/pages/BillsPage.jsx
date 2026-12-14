@@ -123,7 +123,7 @@ export default function BillsPage() {
           <h1 className="text-xl font-bold text-slate-900">All Bills &amp; Invoices</h1>
           <p className="text-xs text-slate-500">Search, filter, issue drafts, and generate 4-page A4 PDFs.</p>
         </div>
-        <Link to="/bills/new" className="px-4 py-2 bg-[#0f766e] text-white text-sm font-medium rounded-lg">
+        <Link to="/bills/new" className="px-4 py-2 bg-[#1d4ed8] text-white text-sm font-medium rounded-lg">
           + New Bill
         </Link>
       </div>
@@ -333,7 +333,7 @@ export default function BillsPage() {
             <p className="text-[11px] text-slate-500">The 4-page PDF is generated fresh and attached. Every send is logged on the bill.</p>
             <div className="flex justify-end gap-2">
               <button onClick={() => setSending(null)} className="px-3 py-1.5 text-sm border border-slate-200 rounded-lg">Close</button>
-              <button onClick={handleSend} disabled={sendBusy || !sendForm.to.trim()} className="px-3 py-1.5 text-sm bg-[#0f766e] text-white rounded-lg disabled:opacity-60">
+              <button onClick={handleSend} disabled={sendBusy || !sendForm.to.trim()} className="px-3 py-1.5 text-sm bg-[#1d4ed8] text-white rounded-lg disabled:opacity-60">
                 {sendBusy ? 'Sending…' : 'Send bill'}
               </button>
             </div>

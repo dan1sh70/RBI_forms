@@ -27,8 +27,8 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-dvh bg-[#0b1220] bg-[radial-gradient(60rem_40rem_at_10%_-10%,rgba(20,184,166,0.28),transparent),radial-gradient(40rem_30rem_at_110%_110%,rgba(251,191,36,0.10),transparent)] flex items-center justify-center p-4 pt-[calc(1rem+env(safe-area-inset-top))]">
-      <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl shadow-black/40 p-7 sm:p-9">
+    <div className="min-h-dvh bg-[#0a1430] bg-[radial-gradient(60rem_40rem_at_10%_-10%,rgba(37,99,235,0.35),transparent),radial-gradient(40rem_30rem_at_110%_110%,rgba(255,153,51,0.18),transparent)] flex items-center justify-center p-4 pt-[calc(1rem+env(safe-area-inset-top))]">
+      <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl shadow-black/40 p-7 sm:p-9 border-t-4 border-saffron-500">
         <div className="flex flex-col items-center text-center mb-7">
           <img src="/favicon.svg" alt="" className="w-16 h-16 rounded-2xl shadow-lg shadow-teal-900/25 mb-4" />
           <h1 className="text-2xl font-bold text-slate-900">Sign in to HoldOnn</h1>
@@ -67,7 +67,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full h-12 bg-[#0f766e] hover:bg-[#0d645d] text-white font-semibold text-sm rounded-xl shadow-lg shadow-teal-900/20 transition-colors disabled:opacity-60"
+            className="w-full h-12 bg-[#1d4ed8] hover:bg-[#1e40af] text-white font-semibold text-sm rounded-xl shadow-lg shadow-teal-900/20 transition-colors disabled:opacity-60"
           >
             {submitting ? 'Signing in...' : 'Sign In'}
           </button>

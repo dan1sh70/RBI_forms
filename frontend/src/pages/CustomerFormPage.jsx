@@ -124,7 +124,7 @@ export default function CustomerFormPage() {
 
         <div className="sm:col-span-2 flex justify-end gap-2 pt-3 border-t border-slate-100">
           <Link to="/customers" className="px-4 py-2 border border-slate-200 rounded-lg text-slate-700">Cancel</Link>
-          <button type="submit" disabled={saving} className="inline-flex items-center gap-2 px-4 py-2 bg-[#0f766e] text-white rounded-lg font-medium disabled:opacity-60">
+          <button type="submit" disabled={saving} className="inline-flex items-center gap-2 px-4 py-2 bg-[#1d4ed8] text-white rounded-lg font-medium disabled:opacity-60">
             <Save className="w-4 h-4" />
             {saving ? 'Saving...' : 'Save Customer'}
           </button>

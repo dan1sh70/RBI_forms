@@ -132,7 +132,7 @@ export default function FormBuilderPage() {
             ))}
           </div>
 
-          <button type="submit" className="inline-flex items-center gap-2 px-4 py-2 bg-[#0f766e] text-white text-sm font-medium rounded-lg">
+          <button type="submit" className="inline-flex items-center gap-2 px-4 py-2 bg-[#1d4ed8] text-white text-sm font-medium rounded-lg">
             <Save className="w-4 h-4" /> Save Form Template
           </button>
         </form>
