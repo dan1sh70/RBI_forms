@@ -103,8 +103,9 @@ export const computeTcs = ({ amount, priorAmountThisYear = 0, rule, exempt = fal
 /**
  * Whole-bill totals. Purchases (we buy foreign currency) pay the customer, so GST is deducted
  * from what we pay out; sales add GST and TCS to what the customer pays.
+ * `gstExempt`: inter se sale/purchase amongst authorised dealers (Bill of Supply): no GST at all.
  */
-export const computeBill = ({ lines = [], transactionType = 'Sale', interState = false, tcsRule = null, tcsExempt = false, priorAmountThisYear = 0, otherCharges = 0 }) => {
+export const computeBill = ({ lines = [], transactionType = 'Sale', interState = false, tcsRule = null, tcsExempt = false, priorAmountThisYear = 0, otherCharges = 0, gstExempt = false }) => {
   const computed = lines.map((l, i) => {
     const { inrValue, commissionAmount } = computeLine(l);
     return {
@@ -122,8 +123,8 @@ export const computeBill = ({ lines = [], transactionType = 'Sale', interState =
   });
   const grossInr = round2(computed.reduce((s, l) => s + l.amount, 0));
   const commission = round2(computed.reduce((s, l) => s + l.commissionAmount, 0));
-  const serviceValue = forexServiceValue(grossInr);
-  const gst = computeGst({ serviceValue, commission, interState });
+  const serviceValue = gstExempt ? 0 : forexServiceValue(grossInr);
+  const gst = gstExempt ? { taxable: 0, lines: [], total: 0 } : computeGst({ serviceValue, commission, interState });
 
   const isSale = transactionType === 'Sale';
   const tcs = isSale

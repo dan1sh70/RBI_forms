@@ -33,8 +33,16 @@ const lrsHistoryFor = async (invoice) => {
 export const generateInvoicePdf = async ({ invoice, user, selectedForms = ['page1', 'page2', 'page3', 'page4'] }) => {
   fs.mkdirSync(STORAGE_DIR, { recursive: true });
   const company = (await CompanySettings.findOne()) || {};
-  const formsToBuild = (Array.isArray(selectedForms) && selectedForms.length > 0 ? selectedForms : ['page1', 'page2', 'page3', 'page4'])
-    .filter((k) => PAGE_DRAWERS[k]);
+  const corporate = invoice.billKind === 'bill_of_supply';
+  // A corporate bill is a one-page Bill of Supply, printed as an original and a duplicate copy.
+  const allowed = corporate ? ['bos_original', 'bos_duplicate'] : ['page1', 'page2', 'page3', 'page4'];
+  const wanted = (Array.isArray(selectedForms) ? selectedForms : []).filter((k) => allowed.includes(k));
+  const formsToBuild = wanted.length ? wanted : allowed;
+  let issuedByName = '';
+  if (corporate) {
+    const User = (await import('../models/User.js')).default;
+    issuedByName = (await User.findById(invoice.issuedBy || invoice.createdBy).select('name'))?.name || '';
+  }
 
   const pdfDoc = await PDFDocument.create();
   pdfDoc.setTitle(`${invoice.invoiceNumber || 'Draft bill'} - ${company.companyName || ''}`);
@@ -43,15 +51,17 @@ export const generateInvoicePdf = async ({ invoice, user, selectedForms = ['page
   const missingFields = [];
   const cust = invoice.customerSnapshot || {};
   if (!cust.fullName) missingFields.push('Customer Name');
-  if (!cust.panNumber) missingFields.push('PAN Number');
+  if (!cust.panNumber && !corporate) missingFields.push('PAN Number');
 
   const lrsHistory = formsToBuild.includes('page4') ? await lrsHistoryFor(invoice) : [];
   // Pages are drawn from scratch in the layout of the printed bill (see billLayout.js).
   const anchors = {};
   for (const key of formsToBuild) {
     const page = pdfDoc.addPage([A4_WIDTH, A4_HEIGHT]);
-    await PAGE_DRAWERS[key](pdfDoc, page, fonts, { invoice, company, lrsHistory, warnings, anchors });
-    await drawStamp(pdfDoc, page, key, company, anchors, warnings);
+    const pageAnchors = corporate ? {} : anchors;
+    await PAGE_DRAWERS[key](pdfDoc, page, fonts, { invoice, company, lrsHistory, warnings, anchors: pageAnchors, issuedByName });
+    // Each Bill of Supply copy is a complete bill, so each gets the stamp.
+    await drawStamp(pdfDoc, page, corporate ? 'page1' : key, company, pageAnchors, warnings);
   }
 
   const pages = pdfDoc.getPages();
@@ -71,7 +81,7 @@ export const generateInvoicePdf = async ({ invoice, user, selectedForms = ['page
   const docRecord = await PdfDocument.create({
     invoiceId: invoice._id,
     invoiceNumber: invoice.invoiceNumber || 'DRAFT',
-    customerId: invoice.customerId,
+    customerId: invoice.customerId || undefined,
     fileName,
     storageKey,
     fileSize: pdfBytes.length,

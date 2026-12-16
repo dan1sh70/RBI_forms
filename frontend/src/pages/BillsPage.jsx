@@ -46,6 +46,16 @@ function TypeChip({ type }) {
   );
 }
 
+// Corporate bills (Bill of Supply to another FFMC / AD / RMC) get a small tag next to the party name.
+function CorporateChip({ inv }) {
+  if (inv.billKind !== 'bill_of_supply') return null;
+  return (
+    <span className="inline-flex items-center px-1.5 py-px rounded text-[10px] font-bold uppercase tracking-wide bg-indigo-50 text-indigo-700" title="Bill of Supply to a corporate party">
+      Corporate
+    </span>
+  );
+}
+
 function Initials({ name }) {
   const text = String(name || '?').split(' ').filter(Boolean).map((p) => p[0]).join('').slice(0, 2).toUpperCase();
   return (
@@ -96,7 +106,7 @@ function StatusBadge({ inv, compact = false }) {
   );
 }
 
-export default function BillsPage() {
+export default function BillsPage({ corporate = false }) {
   const { user, can } = useAuth();
   const [branchFilter, setBranchFilter] = useState('');
   const [searchParams] = useSearchParams();
@@ -165,7 +175,7 @@ export default function BillsPage() {
     setLoading(true);
     try {
       const { data } = await api.get('/invoices', {
-        params: { q, status, createdBy, branchCode: branchFilter, ...periodRange(), page: nextPage, limit: PAGE_SIZE }
+        params: { q, status, createdBy, branchCode: branchFilter, ...periodRange(), page: nextPage, limit: PAGE_SIZE, ...(corporate ? { billKind: 'bill_of_supply' } : {}) }
       });
       setInvoices((prev) => (more ? [...prev, ...(data.items || [])] : data.items || []));
       setSummary(data.summary || null);
@@ -182,7 +192,7 @@ export default function BillsPage() {
   useEffect(() => {
     const t = setTimeout(() => load(), q ? 300 : 0);
     return () => clearTimeout(t);
-  }, [q, status, createdBy, branchFilter, period]);
+  }, [q, status, createdBy, branchFilter, period, corporate]);
 
   useEffect(() => {
     if (user?.role === 'admin') {
@@ -266,12 +276,12 @@ export default function BillsPage() {
             </button>
           </>
         )}
-        {issued && inv.customerSnapshot?.gstinUin && inv.einvoice?.status !== 'generated' && (
+        {issued && inv.billKind !== 'bill_of_supply' && inv.customerSnapshot?.gstinUin && inv.einvoice?.status !== 'generated' && (
           <button onClick={() => handleEinvoice(inv)} className={`${btn} border-indigo-200 text-indigo-700 hover:bg-indigo-50`}>
             <QrCode className="w-3.5 h-3.5" /> {inv.einvoice?.status === 'failed' ? 'Retry IRN' : 'Get IRN'}
           </button>
         )}
-        <button onClick={() => handleGeneratePdf(inv._id)} className={`${btn} border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100`} title="Open the 4-page A4 bill">
+        <button onClick={() => handleGeneratePdf(inv._id)} className={`${btn} border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100`} title={inv.billKind === 'bill_of_supply' ? 'Open the Bill of Supply (original and duplicate)' : 'Open the 4-page A4 bill'}>
           <Printer className="w-3.5 h-3.5" /> PDF
         </button>
         {issued && (
@@ -299,14 +309,16 @@ export default function BillsPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">All Bills</h1>
-          <p className="text-sm text-slate-500">Find any bill, issue drafts, print, send or reverse.</p>
+          <h1 className="text-2xl font-bold text-slate-900">{corporate ? 'Corporate Bills' : 'All Bills'}</h1>
+          <p className="text-sm text-slate-500">
+            {corporate ? 'Bills of supply for currency sold to or bought from FFMCs, AD banks, RMCs and franchisees.' : 'Find any bill, issue drafts, print, send or reverse.'}
+          </p>
         </div>
         <Link
-          to="/bills/new"
+          to={corporate ? '/corporate/bills/new' : '/bills/new'}
           className="hidden sm:inline-flex items-center gap-2 h-10 px-4 bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-sm font-semibold rounded-xl shadow-sm shadow-blue-900/20"
         >
-          <Plus className="w-4 h-4" strokeWidth={2.5} /> New bill
+          <Plus className="w-4 h-4" strokeWidth={2.5} /> {corporate ? 'New corporate bill' : 'New bill'}
         </Link>
       </div>
 
@@ -431,6 +443,7 @@ export default function BillsPage() {
                     <div className="font-semibold text-teal-700 font-mono text-[13px]">{inv.invoiceNumber || 'Draft'}</div>
                     <div className="flex items-center gap-1.5 mt-1 text-xs text-slate-500">
                       <TypeChip type={inv.transactionType} />
+                      <CorporateChip inv={inv} />
                       <span>{dateStr(inv.invoiceDate)}</span>
                       <span className="text-slate-300">·</span>
                       <span>{inv.branchCode}</span>
@@ -441,7 +454,9 @@ export default function BillsPage() {
                       <Initials name={inv.customerSnapshot?.fullName} />
                       <div className="min-w-0">
                         <div className="font-medium text-slate-900 truncate max-w-[220px]">{inv.customerSnapshot?.fullName}</div>
-                        <div className="text-[11px] font-mono text-slate-500">{inv.customerSnapshot?.panNumber}</div>
+                        <div className="text-[11px] font-mono text-slate-500">
+                          {inv.partySnapshot?.partyCode ? `${inv.partySnapshot.partyCode} · ` : ''}{inv.customerSnapshot?.panNumber}
+                        </div>
                       </div>
                     </div>
                   </td>
@@ -489,6 +504,7 @@ export default function BillsPage() {
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 <TypeChip type={inv.transactionType} />
+                <CorporateChip inv={inv} />
                 {lineSummary(inv).map((it, i) => (
                   <span key={i} className="px-2 py-0.5 rounded-md bg-slate-100 text-xs text-slate-700 tabular-nums">
                     <b className="font-semibold">{it.currency}</b> {Number(it.peAmount || 0).toLocaleString('en-IN')}

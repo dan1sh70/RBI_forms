@@ -1,0 +1,61 @@
+import mongoose from 'mongoose';
+
+/**
+ * Corporate party master: other licensed dealers we buy foreign currency from or sell it to
+ * (FFMCs, AD banks, RMCs, franchisees, foreign correspondents). Bills to these parties are
+ * "Bill of Supply" documents: inter se sale/purchase of foreign currency amongst authorised
+ * dealers is exempt from GST (Notification 12/2017-CT(Rate), Sl. No. 27).
+ */
+export const PARTY_TYPES = ['FFMC', 'AD_CAT_I', 'AD_CAT_II', 'RMC', 'FRANCHISEE', 'FOREIGN_CORRESPONDENT'];
+export const PARTY_TYPE_LABELS = {
+  FFMC: 'FFMC (Full Fledged Money Changer)',
+  AD_CAT_I: 'Authorised Dealer Cat-I (Bank)',
+  AD_CAT_II: 'Authorised Dealer Cat-II',
+  RMC: 'RMC',
+  FRANCHISEE: 'Franchisee',
+  FOREIGN_CORRESPONDENT: 'Foreign Correspondent'
+};
+// Which FLM register / counterparty bucket a party's bills fall into.
+export const COUNTERPARTY_FOR_PARTY = {
+  FFMC: 'ad_ffmc',
+  AD_CAT_I: 'ad_ffmc',
+  AD_CAT_II: 'ad_ffmc',
+  RMC: 'rmc',
+  FRANCHISEE: 'franchisee',
+  FOREIGN_CORRESPONDENT: 'foreign_correspondent'
+};
+
+const corporatePartySchema = new mongoose.Schema(
+  {
+    partyCode: { type: String, required: true, unique: true, uppercase: true, trim: true, index: true },
+    partyName: { type: String, required: true, trim: true, index: true },
+    partyType: { type: String, enum: PARTY_TYPES, default: 'FFMC' },
+    panNumber: {
+      type: String,
+      uppercase: true,
+      trim: true,
+      default: '',
+      match: [/^$|^[A-Z]{5}[0-9]{4}[A-Z]$/, 'Invalid PAN format']
+    },
+    gstinUin: { type: String, uppercase: true, trim: true, default: '' },
+    stateCode: { type: String, trim: true, default: '' },
+    state: { type: String, trim: true, default: '' },
+    address: { type: String, required: true, trim: true },
+    city: { type: String, trim: true, default: '' },
+    pinCode: { type: String, trim: true, default: '' },
+    contactPerson: { type: String, trim: true, default: '' },
+    contactNo: { type: String, trim: true, default: '' },
+    email: { type: String, trim: true, lowercase: true, default: '' },
+    rbiLicenseNo: { type: String, trim: true, default: '' },
+    bankName: { type: String, trim: true, default: '' },
+    bankAccountNo: { type: String, trim: true, default: '' },
+    ifsc: { type: String, trim: true, uppercase: true, default: '' },
+    remarks: { type: String, trim: true, default: '' },
+    isActive: { type: Boolean, default: true },
+    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
+  },
+  { timestamps: true }
+);
+
+export default mongoose.model('CorporateParty', corporatePartySchema);

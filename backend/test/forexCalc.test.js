@@ -74,3 +74,13 @@ test('business days are Indian days', () => {
   assert.equal(toIstYmd(new Date('2026-12-01T19:00:00Z')), '2026-12-02'); // 00:30 IST
   assert.throws(() => istDayStart('02/12/2026'));
 });
+
+test('bill of supply to another dealer: no GST, total is currency value', () => {
+  // Reference bill: USD 10,000 CN @ 93.15 to another FFMC = 9,31,500.00
+  const bill = computeBill({ lines: [{ currency: 'USD', foreignAmount: 10000, rate: 93.15 }], transactionType: 'Sale', gstExempt: true });
+  assert.equal(bill.grossInr, 931500);
+  assert.equal(bill.totalTaxes, 0);
+  assert.deepEqual(bill.taxes, []);
+  assert.equal(bill.serviceValue, 0);
+  assert.equal(bill.total, 931500);
+});

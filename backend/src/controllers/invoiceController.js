@@ -1,5 +1,6 @@
 import Invoice from '../models/Invoice.js';
 import Customer from '../models/Customer.js';
+import CorporateParty, { COUNTERPARTY_FOR_PARTY } from '../models/CorporateParty.js';
 import CurrencyConfig from '../models/CurrencyConfig.js';
 import CompanySettings from '../models/CompanySettings.js';
 import TcsRule from '../models/TcsRule.js';
@@ -30,6 +31,42 @@ const buildCustomerSnapshot = (customer) => ({
   stateCode: customer.stateCode,
   gstinUin: customer.gstinUin
 });
+
+const buildPartySnapshot = (party) => ({
+  partyCode: party.partyCode,
+  partyName: party.partyName,
+  partyType: party.partyType,
+  panNumber: party.panNumber,
+  gstinUin: party.gstinUin,
+  stateCode: party.stateCode,
+  state: party.state,
+  address: [party.address, party.city, party.state, party.pinCode].filter(Boolean).join(', '),
+  contactPerson: party.contactPerson,
+  contactNo: party.contactNo,
+  email: party.email,
+  rbiLicenseNo: party.rbiLicenseNo
+});
+// Corporate bills also fill customerSnapshot, so bill lists, registers and the stock ledger show the party.
+const customerSnapshotFromParty = (party) => {
+  const snap = buildPartySnapshot(party);
+  return {
+    fullName: snap.partyName,
+    panNumber: snap.panNumber,
+    email: snap.email,
+    mobile: snap.contactNo,
+    nationality: 'Indian',
+    residentialAddress: snap.address,
+    residentialStatus: 'Resident Indian',
+    stateCode: snap.stateCode,
+    gstinUin: snap.gstinUin
+  };
+};
+const loadParty = async (partyId) => {
+  if (!partyId) return null;
+  const party = await CorporateParty.findById(partyId);
+  if (!party) throw new AppError('Corporate party not found', 404);
+  return party;
+};
 
 const fyRange = (date) => {
   const fy = getFinancialYear(date);
@@ -81,9 +118,14 @@ const normaliseLines = (body) => {
  * Work out every computed field of a bill from the request. Used by preview, create and update,
  * so the screen and the saved bill always agree.
  */
-const buildBill = async ({ body, customer, user, excludeId = null }) => {
+const buildBill = async ({ body, customer, party = null, user, excludeId = null }) => {
   const transactionType = body.transactionType === 'Purchase' ? 'Purchase' : 'Sale';
-  const counterpartyType = COUNTERPARTY_TYPES.includes(body.counterpartyType) ? body.counterpartyType : 'public';
+  // A bill to a corporate party (another licensed dealer) is a GST-exempt Bill of Supply.
+  const counterpartyType = party
+    ? COUNTERPARTY_FOR_PARTY[party.partyType] || 'ad_ffmc'
+    : COUNTERPARTY_TYPES.includes(body.counterpartyType) ? body.counterpartyType : 'public';
+  const gstExempt = Boolean(party);
+  if (party) customer = null;
   const lines = normaliseLines(body);
   if (!lines.length) throw new AppError('Add at least one currency line', 400);
 
@@ -102,7 +144,7 @@ const buildBill = async ({ body, customer, user, excludeId = null }) => {
   const interState =
     typeof body.interStateSupply === 'boolean'
       ? body.interStateSupply
-      : Boolean(customer?.stateCode && company.stateCode && customer.stateCode !== company.stateCode);
+      : Boolean((party || customer)?.stateCode && company.stateCode && (party || customer).stateCode !== company.stateCode);
 
   const purposeCode = body.formA2?.purposeCode || body.purposeCode || '';
   const purposeGroup = body.tourPackage ? 'tour_package' : purposeGroupFor(purposeCode, { educationLoan: Boolean(body.educationLoan) });
@@ -119,7 +161,8 @@ const buildBill = async ({ body, customer, user, excludeId = null }) => {
     tcsRule,
     tcsExempt,
     priorAmountThisYear,
-    otherCharges: body.totalOtherCharges
+    otherCharges: body.totalOtherCharges,
+    gstExempt
   });
   bill.items.forEach((i) => {
     i.si = transactionType === 'Sale' ? 'S' : 'P';
@@ -153,6 +196,7 @@ const buildBill = async ({ body, customer, user, excludeId = null }) => {
 
   const first = bill.items[0];
   return {
+    billKind: party ? 'bill_of_supply' : 'tax_invoice',
     payment,
     compliance,
     complianceWarnings: compliance.warnings,
@@ -196,7 +240,7 @@ const EDITABLE_FIELDS = [
   'manualBillRef', 'placeOfSupply', 'descriptionOfService', 'countryToVisit', 'purposeOfVisit',
   'paidByName', 'paidByPan', 'entity', 'riskCategory', 'leadNo', 'agentName', 'marketingRef',
   'deliveryPerson', 'reference', 'remark', 'educationLoan', 'electronicReference', 'tcsAnnexure',
-  'formA2', 'annexure', 'femaDeclaration', 'signatures', 'exchangeRateDate'
+  'formA2', 'annexure', 'femaDeclaration', 'signatures', 'exchangeRateDate', 'reverseCharge'
 ];
 const pickEditable = (body) => Object.fromEntries(EDITABLE_FIELDS.filter((k) => body[k] !== undefined).map((k) => [k, body[k]]));
 
@@ -232,7 +276,7 @@ const issue = async (invoice, user, compliance = { blocks: [] }) => {
   await invoice.save();
   await postInvoiceToLedger(invoice, user);
   // B2B bills get an IRN. A failure is kept on the bill (retry from the bill list); the bill stays issued.
-  if (invoice.customerSnapshot?.gstinUin) {
+  if (invoice.billKind !== 'bill_of_supply' && invoice.customerSnapshot?.gstinUin) {
     await generateEinvoice(invoice);
     await invoice.save();
   }
@@ -245,7 +289,8 @@ export const previewInvoice = async (req, res, next) => {
       : req.body.panNumber
         ? await Customer.findOne({ panNumber: String(req.body.panNumber).toUpperCase() })
         : null;
-    const computed = await buildBill({ body: req.body, customer: customer || req.body.customer, user: req.user });
+    const party = await loadParty(req.body.partyId);
+    const computed = await buildBill({ body: req.body, customer: customer || req.body.customer, party, user: req.user });
     res.json({ success: true, bill: computed, canIssue: computed.compliance.blocks.length === 0 && can(req.user, 'invoice.issue', computed.branchCode) });
   } catch (err) {
     next(err);
@@ -254,19 +299,28 @@ export const previewInvoice = async (req, res, next) => {
 
 export const createInvoice = async (req, res, next) => {
   try {
-    const customer = await Customer.findById(req.body.customerId);
-    if (!customer) return next(new AppError('Customer not found', 404));
+    const party = await loadParty(req.body.partyId);
+    const customer = party ? null : await Customer.findById(req.body.customerId);
+    if (!party && !customer) return next(new AppError('Customer not found', 404));
+    if (party && !party.isActive) return next(new AppError('This party is inactive. Activate it in the party master first.', 400));
 
     assertCan(req.user, 'invoice.create');
-    const { compliance, ...computed } = await buildBill({ body: req.body, customer, user: req.user });
+    const { compliance, ...computed } = await buildBill({ body: req.body, customer, party, user: req.user });
     const invoice = new Invoice({
       ...pickEditable(req.body),
       ...computed,
       financialYear: getFinancialYear(computed.invoiceDate),
       status: 'draft',
-      customerId: customer._id,
-      customerSnapshot: buildCustomerSnapshot(customer),
-      riskCategory: req.body.riskCategory || customer.riskCategory || 'LOW',
+      ...(party
+        ? {
+            partyId: party._id,
+            partySnapshot: buildPartySnapshot(party),
+            customerSnapshot: customerSnapshotFromParty(party),
+            entity: 'Corporate',
+            placeOfSupply: req.body.placeOfSupply || [party.stateCode, party.state].filter(Boolean).join(' ').toUpperCase()
+          }
+        : { customerId: customer._id, customerSnapshot: buildCustomerSnapshot(customer) }),
+      riskCategory: req.body.riskCategory || customer?.riskCategory || 'LOW',
       createdBy: req.user._id
     });
 
@@ -298,7 +352,8 @@ export const updateDraftInvoice = async (req, res, next) => {
     if (invoice.status !== 'draft') {
       return next(new AppError('Only draft bills can be edited. Reverse an issued bill instead.', 400));
     }
-    const customer = await Customer.findById(invoice.customerId);
+    const party = invoice.partyId ? await CorporateParty.findById(invoice.partyId) : null;
+    const customer = party ? null : await Customer.findById(invoice.customerId);
     const body = {
       transactionType: invoice.transactionType,
       counterpartyType: invoice.counterpartyType,
@@ -312,7 +367,7 @@ export const updateDraftInvoice = async (req, res, next) => {
       countryToVisit: invoice.countryToVisit,
       ...req.body
     };
-    const { compliance, ...computed } = await buildBill({ body, customer, user: { ...req.user.toObject(), branchCode: invoice.branchCode }, excludeId: invoice._id });
+    const { compliance, ...computed } = await buildBill({ body, customer, party, user: { ...req.user.toObject(), branchCode: invoice.branchCode }, excludeId: invoice._id });
     Object.assign(invoice, pickEditable(req.body), computed);
     await invoice.save();
     await logAudit({ user: req.user, action: 'UPDATE_DRAFT_INVOICE', resourceType: 'Invoice', resourceId: invoice._id, req });
@@ -329,8 +384,13 @@ export const issueInvoice = async (req, res, next) => {
     if (invoice.status === 'issued') return res.json({ success: true, invoice });
     if (invoice.status !== 'draft') return next(new AppError(`A ${invoice.status} bill cannot be issued`, 400));
 
-    const customer = await Customer.findById(invoice.customerId);
+    const party = invoice.partyId ? await CorporateParty.findById(invoice.partyId) : null;
+    const customer = party ? null : await Customer.findById(invoice.customerId);
     if (customer) invoice.customerSnapshot = buildCustomerSnapshot(customer);
+    if (party) {
+      invoice.partySnapshot = buildPartySnapshot(party);
+      invoice.customerSnapshot = customerSnapshotFromParty(party);
+    }
     // Recompute TCS and checks at issue time: other bills for this PAN may have been issued since the draft.
     const computedWithCompliance = await buildBill({
       body: {
@@ -349,6 +409,7 @@ export const issueInvoice = async (req, res, next) => {
         countryToVisit: invoice.countryToVisit
       },
       customer,
+      party,
       // Price the draft in its own branch; permission to issue there is checked in issue().
       user: { ...req.user.toObject(), branchCode: invoice.branchCode },
       excludeId: invoice._id
@@ -401,6 +462,7 @@ export const retryEinvoice = async (req, res, next) => {
     const invoice = await Invoice.findById(req.params.id);
     if (!invoice) return next(new AppError('Invoice not found', 404));
     if (invoice.status !== 'issued') return next(new AppError('Only issued bills get an e-invoice', 400));
+    if (invoice.billKind === 'bill_of_supply') return next(new AppError('A Bill of Supply is GST-exempt and needs no e-invoice', 400));
     assertCan(req.user, 'invoice.issue', invoice.branchCode);
     if (invoice.einvoice?.status === 'generated') return res.json({ success: true, einvoice: invoice.einvoice });
     await generateEinvoice(invoice);
@@ -442,6 +504,12 @@ export const listInvoices = async (req, res, next) => {
       filter.createdBy = req.user._id;
     }
     if (customerId) filter.customerId = customerId;
+    if (req.query.partyId) filter.partyId = req.query.partyId;
+    if (['tax_invoice', 'bill_of_supply'].includes(req.query.billKind)) {
+      // Bills saved before corporate billing have no billKind: they are retail tax invoices.
+      filter.billKind = req.query.billKind === 'tax_invoice' ? { $ne: 'bill_of_supply' } : 'bill_of_supply';
+    }
+    if (['Sale', 'Purchase'].includes(req.query.transactionType)) filter.transactionType = req.query.transactionType;
     if (fromDate || toDate) {
       filter.invoiceDate = {};
       if (fromDate) filter.invoiceDate.$gte = new Date(fromDate);
@@ -454,6 +522,8 @@ export const listInvoices = async (req, res, next) => {
         { invoiceNumber: regex },
         { 'customerSnapshot.fullName': regex },
         { 'customerSnapshot.panNumber': regex },
+        { 'partySnapshot.partyCode': regex },
+        { manualBillRef: regex },
         { currencyCode: regex }
       ];
     }
@@ -495,6 +565,7 @@ export const getInvoice = async (req, res, next) => {
   try {
     const invoice = await Invoice.findById(req.params.id)
       .populate('customerId')
+      .populate('partyId')
       .populate('createdBy', 'name email')
       .populate('pdfDocumentId');
     if (!invoice) return next(new AppError('Invoice not found', 404));

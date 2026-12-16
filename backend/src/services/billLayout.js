@@ -630,6 +630,162 @@ const drawFema = async (pdfDoc, page, fonts, { invoice, company, lrsHistory = []
   await p.image(pdfDoc, invoice.signatures?.ffmcOfficialSignature || invoice.signatures?.authorisedSignatory, 470, 720, 100, 20);
 };
 
+// ---------------- Bill of Supply: corporate bill to another FFMC / AD / RMC ----------------
+// One A4 page per copy, laid out like the "BILL OF SUPPLY - SALE" printed by other FFMC software.
+// No GST: inter se sale/purchase of foreign currency amongst authorised dealers is exempt.
+const drawBillOfSupply = async (pdfDoc, page, fonts, { invoice, company, warnings, anchors = {}, copyLabel = 'Original Copy', issuedByName = '' }) => {
+  const p = new Painter(page, fonts, warnings);
+  const party = invoice.partySnapshot || {};
+  const isSale = invoice.transactionType !== 'Purchase';
+  const L = 7.5;
+
+  if (company.logo) await p.image(pdfDoc, company.logo, 16, 30, 140, 64, { resize: false });
+  p.text(`BILL OF SUPPLY - ${isSale ? 'SALE' : 'PURCHASE'}`, 297.6, 62, { size: 13, bold: true, align: 'center' });
+  p.text(copyLabel, 577, 62, { size: 8.5, bold: true, align: 'right' });
+  if (invoice.status === 'draft') p.text('DRAFT - NOT ISSUED', 297.6, 78, { size: 8, bold: true, align: 'center', color: rgb(0.75, 0.1, 0.1) });
+  if (invoice.status === 'reversed') p.text('REVERSED', 297.6, 78, { size: 9, bold: true, align: 'center', color: rgb(0.75, 0.1, 0.1) });
+  p.line(14, 100, 579, 100, 1);
+
+  // Left: our company (the supplier on a sale)
+  const lx = 16;
+  const lv = 124;
+  let y = 112;
+  const row = (label, value, { bold = false, wrapLines = 1 } = {}) => {
+    p.text(label, lx, y, { size: L, bold: true });
+    let used = 1;
+    if (value) used = wrapLines > 1 ? p.wrap(value, lv, y, 170, { size: 7.8, lineGap: 9, maxLines: wrapLines, bold }) : (p.value(value, lv, y, { size: 8, maxWidth: 170, bold }), 1);
+    y += 12.5 + (used - 1) * 9;
+  };
+  row('GSTIN NO.', company.gstinNo);
+  row('SAC CODE', company.sacCode || '997157');
+  row('STATE CODE', [company.stateCode, (company.defaultPlaceOfSupply || '').replace(/\s*\(\d+\)\s*$/, '')].filter(Boolean).join('-').toUpperCase());
+  row('COMPANY', String(company.companyName || '').toUpperCase(), { bold: true });
+  row('ADDRESS', String(company.address || '').toUpperCase(), { wrapLines: 3 });
+  row('CONTACT NO.', company.contactNo);
+  row('EMAIL ID', company.emailId);
+  row('INVOICE NO.', invoice.invoiceNumber || 'DRAFT', { bold: true });
+  row('DATE OF INVOICE', fmtDate(invoice.invoiceDate));
+  row('RBI LICENSE NO.', company.rbiLicenseNo);
+  row('GST REF. NO.', company.gstRefNo);
+  row('PAN NO', company.panNo);
+  row('DESCRIPTION OF SERVICE', String(invoice.descriptionOfService || 'Foreign Exchange Services').toUpperCase());
+  const leftBottom = y;
+
+  // Right: the party
+  const rx = 308;
+  const rv = 405;
+  y = 112;
+  p.text(isSale ? 'DETAILS OF PERSON WHOM THE INVOICE IS BILLED' : 'DETAILS OF PARTY FROM WHOM PURCHASED', rx, y, { size: L, bold: true });
+  y += 14;
+  const rrow = (label, value, { bold = false, wrapLines = 1 } = {}) => {
+    p.text(label, rx, y, { size: L, bold: true });
+    let used = 1;
+    if (value) used = wrapLines > 1 ? p.wrap(value, rv, y, 172, { size: 7.8, lineGap: 9, maxLines: wrapLines, bold }) : (p.value(value, rv, y, { size: 8, maxWidth: 172, bold }), 1);
+    y += 12.5 + (used - 1) * 9;
+  };
+  rrow('PARTY NAME', String(party.partyName || invoice.customerSnapshot?.fullName || '').toUpperCase(), { bold: true, wrapLines: 2 });
+  rrow('PARTY CODE', party.partyCode);
+  rrow('PAN NO.', party.panNumber);
+  rrow('ADDRESS', String(party.address || '').toUpperCase(), { wrapLines: 3 });
+  rrow('CONTACT NO.', party.contactNo);
+  rrow('GSTIN/UIN', party.gstinUin);
+  rrow('STATE CODE', party.stateCode);
+  rrow('RBI LICENSE NO.', party.rbiLicenseNo);
+  rrow('MANUAL BILL REF', invoice.manualBillRef);
+  rrow('PLACE OF SUPPLY', String(invoice.placeOfSupply || [party.stateCode, party.state].filter(Boolean).join('') || '').toUpperCase());
+  const headBottom = Math.max(leftBottom, y) + 4;
+  p.line(14, headBottom, 579, headBottom, 0.8);
+  p.line(300, 100, 300, headBottom, 0.8);
+
+  // Currency lines
+  const items = invoice.items || [];
+  const maxRows = 12;
+  if (items.length > maxRows) warnings.push(`Only the first ${maxRows} currency lines fit on the bill of supply`);
+  const cols = [14, 52, 140, 190, 290, 375, 420, 580];
+  const top = headBottom + 14;
+  const headH = 16;
+  const rowH = 15;
+  const n = Math.max(1, Math.min(items.length, maxRows));
+  const rowsY = [top, top + headH];
+  for (let i = 0; i < n; i++) rowsY.push(rowsY[rowsY.length - 1] + rowH);
+  const totalBottom = rowsY[rowsY.length - 1] + rowH;
+  p.grid(cols, rowsY);
+  p.line(cols[0], totalBottom, cols[7], totalBottom, 0.8);
+  [cols[0], cols[6], cols[7]].forEach((x) => p.line(x, rowsY[rowsY.length - 1], x, totalBottom, 0.8));
+  ['SR.NO', 'CURRENCY', 'EX', 'FE AMOUNT', 'RATE', 'PER', 'AMOUNT'].forEach((h, i) => p.text(h, cols[i] + 4, top + headH / 2, { size: 7.5, bold: true }));
+  items.slice(0, maxRows).forEach((it, i) => {
+    const cy = rowsY[i + 1] + rowH / 2;
+    p.value(it.srNo || i + 1, cols[0] + 4, cy, { size: 8 });
+    p.value(it.currency, cols[1] + 4, cy, { size: 8 });
+    p.value(it.instrument || 'CN', cols[2] + 4, cy, { size: 8 });
+    p.value(plain(it.peAmount), cols[4] - 4, cy, { size: 8, align: 'right' });
+    p.value(Number(it.rate).toFixed(6), cols[5] - 4, cy, { size: 8, align: 'right' });
+    p.value(it.per || 1, cols[6] - 4, cy, { size: 8, align: 'right' });
+    p.value(plain(it.amount), cols[7] - 4, cy, { size: 8, align: 'right' });
+  });
+  const totY = rowsY[rowsY.length - 1] + rowH / 2;
+  p.text('Total', cols[6] - 4, totY, { size: 8, bold: true, align: 'right' });
+  p.value(plain(invoice.grossInr ?? invoice.baseAmount), cols[7] - 4, totY, { size: 8.5, align: 'right', bold: true });
+
+  // Totals
+  y = totalBottom + 20;
+  const extras = [];
+  if (Number(invoice.totalCommission)) extras.push(['COMMISSION', plain(invoice.totalCommission)]);
+  if (Number(invoice.totalOtherCharges)) extras.push(['OTHER CHARGES', plain(invoice.totalOtherCharges)]);
+  if (Number(invoice.roundOff)) extras.push(['R OFF', plain(invoice.roundOff)]);
+  extras.forEach(([label, v]) => {
+    p.text(label, 16, y, { size: L, bold: true });
+    p.value(v, 577, y, { size: 8, align: 'right' });
+    y += 13;
+  });
+  p.text('TOTAL INVOICE VALUE IN FIGURE', 16, y, { size: L, bold: true });
+  p.value(plain(invoice.totalInvoiceValue), 577, y, { size: 9.5, align: 'right', bold: true });
+  y += 16;
+  p.text('TOTAL INVOICE VALUE IN WORDS', 16, y, { size: L, bold: true });
+  p.wrap(invoice.totalInvoiceValueInWords, 175, y, 402, { size: 8.5, lineGap: 10, maxLines: 2, bold: true });
+  y += 26;
+
+  // Electronic reference: bank / UTR given on the bill, else how the INR side was settled
+  const er = invoice.electronicReference || {};
+  const pay = invoice.payment || {};
+  const modes = [['cashInr', 'Cash'], ['cardInr', 'Card'], ['chequeInr', 'Cheque/DD'], ['bankTransferInr', 'NEFT/RTGS']]
+    .filter(([k]) => Number(pay[k]) > 0)
+    .map(([k, label]) => `${label} ${money(pay[k])}`);
+  const ref = [er.receiptNo, er.bank, er.chqNo && `Chq ${er.chqNo}${er.chqDt ? ` dt ${er.chqDt}` : ''}`].filter(Boolean).join(' / ');
+  p.text('ELECTRONIC REFERENCE NO', 16, y, { size: L });
+  p.value(ref || modes.join(', '), 175, y, { size: 8, maxWidth: 402 });
+  if (ref && modes.length) p.text(`(${modes.join(', ')})`, 175, y + 10, { size: 6.5, color: VALUE_INK });
+  y += 18;
+  p.line(14, y, 579, y, 0.8);
+  y += 13;
+  p.text(`Whether tax is payable under RCM: ${invoice.reverseCharge ? 'Yes' : 'No'}`, 16, y, { size: L, bold: true });
+  y += 11;
+  p.text(`Original for ${isSale ? 'Customer' : 'Supplier'} and Duplicate for ${isSale ? 'Supplier' : 'Recipient'}`, 16, y, { size: L, bold: true });
+  y += 11;
+  p.text('Exempt supply: inter se sale / purchase of foreign currency amongst authorised dealers (Notification 12/2017-CT(Rate), Sl. No. 27). No GST is charged.', 16, y, { size: 6.5 });
+  if (invoice.remark) {
+    y += 10;
+    p.text(`Remark: ${invoice.remark}`, 16, y, { size: 6.8, maxWidth: 560 });
+  }
+
+  // Signatures
+  const sl = Math.max(y + 62, 640);
+  anchors.signatoryTop = sl;
+  p.text(`For ${String(company.companyName || '').toUpperCase()}`, 579, sl - 44, { size: 8, bold: true, align: 'right', maxWidth: 300 });
+  await p.image(pdfDoc, invoice.signatures?.customerSignature, 40, sl - 22, 110, 20);
+  await p.image(pdfDoc, invoice.signatures?.authorisedSignatory, 450, sl - 22, 110, 20);
+  p.line(14, sl, 180);
+  p.line(429, sl, 580);
+  p.text(isSale ? 'Signature of customer' : 'Signature of supplier', 97, sl + 10, { size: 7.5, bold: true, align: 'center' });
+  p.text('Authorised Signatory', 504, sl + 10, { size: 7.5, bold: true, align: 'center' });
+  if (issuedByName) p.text(issuedByName, 504, sl + 21, { size: 7, align: 'center' });
+  anchors.contentBottom = sl + 25;
+};
+
+export const BILL_OF_SUPPLY_COPIES = { bos_original: 'Original Copy', bos_duplicate: 'Duplicate Copy' };
+export const drawBillOfSupplyCopy = (key) => (pdfDoc, page, fonts, ctx) =>
+  drawBillOfSupply(pdfDoc, page, fonts, { ...ctx, copyLabel: BILL_OF_SUPPLY_COPIES[key] });
+
 const STAMP_SIZES = { small: 64, medium: 84, large: 108 };
 
 // Top-left corner of the stamp, in points from the top-left of the A4 page.
@@ -686,5 +842,7 @@ export const PAGE_DRAWERS = {
   page1: drawTaxInvoice,
   page2: drawFormA2,
   page3: async (pdfDoc, page, fonts, ctx) => drawAnnexure(page, fonts, ctx),
-  page4: drawFema
+  page4: drawFema,
+  bos_original: drawBillOfSupplyCopy('bos_original'),
+  bos_duplicate: drawBillOfSupplyCopy('bos_duplicate')
 };

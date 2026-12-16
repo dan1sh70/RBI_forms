@@ -20,7 +20,9 @@ import {
   LogOut,
   Menu,
   X,
-  ChevronRight
+  ChevronRight,
+  Briefcase,
+  FilePlus2
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { InstallButton, OfflineBanner, UpdatePrompt } from '../pwa/PwaUi';
@@ -32,6 +34,14 @@ const navGroups = [
       { to: '/', label: 'Overview', icon: LayoutDashboard },
       { to: '/bills', label: 'All Bills', icon: FileText },
       { to: '/customers', label: 'Customers', icon: Users }
+    ]
+  },
+  {
+    title: 'Corporate',
+    items: [
+      { to: '/corporate/bills/new', label: 'New Corporate Bill', icon: FilePlus2 },
+      { to: '/corporate/bills', label: 'Corporate Bills', icon: Briefcase },
+      { to: '/corporate/parties', label: 'Corporate Parties', icon: Building2 }
     ]
   },
   {
@@ -67,6 +77,9 @@ const navGroups = [
 const titles = {
   '/': 'Overview',
   '/bills/new': 'New bill',
+  '/corporate/bills/new': 'New corporate bill',
+  '/corporate/bills': 'Corporate Bills',
+  '/corporate/parties': 'Corporate Parties',
   '/forms/tax-invoice': 'Tax Invoice (Page 1)',
   '/forms/form-a2': 'Form A2 (Page 2)',
   '/forms/annexure': 'Annexure (Page 3)',
@@ -227,7 +240,7 @@ export default function Layout() {
                     <NavLink
                       key={item.to}
                       to={item.to}
-                      end={item.to === '/' || item.to === '/bills'}
+                      end={item.to === '/' || item.to === '/bills' || item.to === '/corporate/bills'}
                       className={({ isActive }) =>
                         `group relative flex items-center gap-3 px-3 h-10 rounded-lg text-[13px] font-medium transition-colors ${
                           isActive ? 'bg-white/[0.08] text-white' : 'text-slate-400 hover:bg-white/[0.04] hover:text-slate-100'
@@ -418,7 +431,7 @@ export default function Layout() {
                         <NavLink
                           key={item.to}
                           to={item.to}
-                          end={item.to === '/' || item.to === '/bills'}
+                          end={item.to === '/' || item.to === '/bills' || item.to === '/corporate/bills'}
                           className={({ isActive }) =>
                             `flex items-center gap-3 px-4 h-12 text-sm font-medium ${isActive ? 'text-[#1d4ed8] bg-teal-50' : 'text-slate-700 active:bg-slate-100'}`
                           }

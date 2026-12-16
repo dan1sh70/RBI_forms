@@ -56,3 +56,12 @@ A production-oriented MERN stack platform for managing customers, foreign exchan
 ## Printed bill layout
 
 The 4-page bill (Tax Invoice - Cash Memo, Form A2, Annexure, FEMA declaration) is drawn as vector pages in `backend/src/services/billLayout.js`, laid out like the money changer's existing printed bill. No template PDFs are needed. It adds what the paper form leaves blank: one receipt row per payment mode (cash, card, cheque, bank transfer), a tick on the chosen purpose code, the customer's earlier LRS purchases this year on the FEMA page, and the e-invoice QR for B2B bills.
+
+## Corporate billing (Bill of Supply to other dealers)
+
+- **Corporate Parties** (`/corporate/parties`): master of FFMCs, AD Cat-I/II banks, RMCs, franchisees and foreign correspondents (code, type, GSTIN, PAN, state code, address, contact, RBI licence, bank). Typing a GSTIN fills the PAN, state code and state.
+- **New Corporate Bill** (`/corporate/bills/new`): sale to or purchase from a party, several currencies (CN / card / TC), rate to 6 decimals, manual bill ref, place of supply, NEFT/RTGS or cheque reference. Stock moves through the same ledger and the bill lands in the dealer registers.
+- **No GST**: inter se sale/purchase of foreign currency amongst authorised dealers is exempt (Notification 12/2017-CT(Rate), Sl. No. 27), so no tax, no TCS, no LRS and no e-invoice.
+- **Printed bill**: one A4 "BILL OF SUPPLY - SALE / PURCHASE" page per copy (original and duplicate), laid out like the bill used by other FFMC software.
+- **Corporate Bills** (`/corporate/bills`): the All Bills list filtered to corporate bills, with issue, PDF, send and reverse.
+- API: `/api/corporate-parties`; `POST /api/invoices` with `partyId` instead of `customerId`; `GET /api/invoices?billKind=bill_of_supply`.

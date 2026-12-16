@@ -52,6 +52,7 @@ import {
 } from '../controllers/formController.js';
 import { flm1, flm8, register, ratio, listDayCloses, createDayClose, deleteDayClose } from '../controllers/reportController.js';
 import { listBranches, upsertBranch, listFyLocks, lockFy, unlockFy } from '../controllers/branchController.js';
+import { listParties, getParty, createParty, updateParty } from '../controllers/corporatePartyController.js';
 import { generateForInvoice, sendInvoice, integrationStatus, listPdfDocuments, streamPdfDocument } from '../controllers/pdfController.js';
 
 const router = Router();
@@ -69,6 +70,12 @@ router.get('/customers/:id/last-bill', lastBillForCustomer);
 router.get('/customers/:id', getCustomer);
 router.post('/customers', createCustomer);
 router.put('/customers/:id', updateCustomer);
+
+// Corporate party master (FFMCs, AD banks, RMCs, franchisees)
+router.get('/corporate-parties', listParties);
+router.get('/corporate-parties/:id', getParty);
+router.post('/corporate-parties', createParty);
+router.put('/corporate-parties/:id', updateParty);
 
 // Invoices
 router.get('/invoices', listInvoices);

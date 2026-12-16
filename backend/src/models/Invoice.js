@@ -115,7 +115,33 @@ const invoiceSchema = new mongoose.Schema(
       reversedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
       reversedAt: { type: Date }
     },
-    customerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Customer', required: true, index: true },
+    // Retail bills are to a customer (pax); corporate bills are to a party from the corporate party master.
+    customerId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Customer',
+      index: true,
+      required() {
+        return !this.partyId;
+      }
+    },
+    // 'tax_invoice': the 4-page retail bill. 'bill_of_supply': a GST-exempt bill to another dealer.
+    billKind: { type: String, enum: ['tax_invoice', 'bill_of_supply'], default: 'tax_invoice', index: true },
+    partyId: { type: mongoose.Schema.Types.ObjectId, ref: 'CorporateParty', index: true },
+    partySnapshot: {
+      partyCode: String,
+      partyName: String,
+      partyType: String,
+      panNumber: String,
+      gstinUin: String,
+      stateCode: String,
+      state: String,
+      address: String,
+      contactPerson: String,
+      contactNo: String,
+      email: String,
+      rbiLicenseNo: String
+    },
+    reverseCharge: { type: Boolean, default: false },
     customerSnapshot: {
       fullName: String,
       panNumber: String,
