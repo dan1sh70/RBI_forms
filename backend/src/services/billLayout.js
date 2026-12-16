@@ -119,6 +119,9 @@ class Painter {
 }
 
 // ---------------- Page 1: Tax Invoice - Cash Memo ----------------
+// Fields the printed bill shows in capitals, whatever case they were typed in.
+const caps = (v) => (v == null || v === '' ? v : String(v).toUpperCase());
+
 const drawTaxInvoice = async (pdfDoc, page, fonts, { invoice, company, warnings, anchors = {} }) => {
   const p = new Painter(page, fonts, warnings);
   const cust = invoice.customerSnapshot || {};
@@ -135,7 +138,7 @@ const drawTaxInvoice = async (pdfDoc, page, fonts, { invoice, company, warnings,
     ['GSTIN NO.', 127.5, company.gstinNo],
     ['SAC CODE', 139.3, company.sacCode],
     ['STATE CODE', 151, company.stateCode],
-    ['COMPANY', 162.8, company.companyName],
+    ['COMPANY', 162.8, caps(company.companyName)],
     ['Contact No', 181, company.contactNo],
     ['ADDRESS', 203.4, null],
     ['EMAIL ID', 225.6, company.emailId],
@@ -144,7 +147,7 @@ const drawTaxInvoice = async (pdfDoc, page, fonts, { invoice, company, warnings,
     ['MANUAL BILL REF', 260.3, invoice.manualBillRef],
     ['PAN NO', 271.4, company.panNo],
     ['PLACE OF SUPPLY', 282.5, invoice.placeOfSupply || company.defaultPlaceOfSupply],
-    ['DESCRIPTION OF SERVICE', 293.6, invoice.descriptionOfService || 'Foreign Exchange Services'],
+    ['DESCRIPTION OF SERVICE', 293.6, caps(invoice.descriptionOfService || 'Foreign Exchange Services')],
     ['RBI LICENSE NO.', 304.8, company.rbiLicenseNo],
     ['GST REF. NO.', 317.8, company.gstRefNo]
   ];
@@ -153,7 +156,7 @@ const drawTaxInvoice = async (pdfDoc, page, fonts, { invoice, company, warnings,
     p.text(':', 114, y, { size: L, bold: true });
     if (v) p.value(v, 122, y, { size: 8, maxWidth: 182, bold: label === 'INVOICE NO.' || label === 'COMPANY' });
   });
-  p.wrap(company.address, 122, 203.4, 182, { size: 7.5, lineGap: 8.6, maxLines: 2 });
+  p.wrap(caps(company.address), 122, 203.4, 182, { size: 7.5, lineGap: 8.6, maxLines: 2 });
 
   // Right block: the customer
   const rx = 310;
@@ -170,7 +173,7 @@ const drawTaxInvoice = async (pdfDoc, page, fonts, { invoice, company, warnings,
     ['NATIONALITY', 249.8, cust.nationality],
     ['PASSPORT NO.', 262.2, cust.passportNumber],
     ['COUNTRY TO BE VISITED', 283.8, invoice.countryToVisit],
-    ['PURPOSE OF VISIT', 294.3, invoice.purposeOfVisit],
+    ['PURPOSE OF VISIT', 294.3, caps(invoice.purposeOfVisit)],
     ['PAID BY NAME', 305.4, invoice.paidByName || cust.fullName],
     ['PAID BY PAN', 334.2, invoice.paidByPan || cust.panNumber]
   ];
@@ -324,7 +327,7 @@ const drawTaxInvoice = async (pdfDoc, page, fonts, { invoice, company, warnings,
     const ay = aTop + 28.75;
     const cells = [
       an.id || '1',
-      an.transType || invoice.transactionType,
+      caps(an.transType || invoice.transactionType),
       an.billDate || fmtDate(invoice.invoiceDate),
       an.partyCode || String(invoice.customerId || '').slice(-6).toUpperCase(),
       an.panNumber || cust.panNumber,
