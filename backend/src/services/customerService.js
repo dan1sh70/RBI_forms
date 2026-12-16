@@ -9,7 +9,8 @@ export const findCustomerByPan = async (panNumber) => {
 export const searchCustomers = async ({ q = '', page = 1, limit = 20 }) => {
   const filter = {};
   if (q.trim()) {
-    const regex = new RegExp(q.trim(), 'i');
+    // Escape the text so a search such as "(" can't break the query.
+    const regex = new RegExp(q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
     filter.$or = [
       { fullName: regex },
       { panNumber: regex },

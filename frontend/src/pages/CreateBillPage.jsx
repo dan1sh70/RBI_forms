@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Search, FileCheck2, Save, Send, Plus, Trash2, ScanLine, Loader2, Repeat2, Keyboard, ChevronDown, Calculator } from 'lucide-react';
+import { Search, FileCheck2, Save, Send, Plus, Trash2, ScanLine, Loader2, Repeat2, Keyboard, ChevronDown, Calculator, Printer, CheckCircle2, UserPlus } from 'lucide-react';
 import api from '../api/client';
 import CurrencyOptions from '../components/CurrencyOptions';
 import SignaturePad from '../components/SignaturePad';
 import PdfPreviewModal from '../components/PdfPreviewModal';
 import { useAuth } from '../context/AuthContext';
+import { enterToAdvance, focusField, loadDefaults, saveDefaults, printPdf, MOBILE_RE, PIN_RE } from '../utils/billSpeed';
 
 const COUNTERPARTIES = [
   { id: 'public', label: 'Individual / Corporate (public)' },
@@ -46,16 +47,35 @@ const Field = ({ label, children, className = '' }) => (
   </div>
 );
 const inputCls = 'w-full px-3 py-2 border border-slate-200 rounded-lg';
+const errCls = '!border-rose-400 bg-rose-50/60';
+const DEFAULTS_KEY = 'retailBillDefaults';
+const looksLikeMobile = (s) => /^\+?[0-9]{8,15}$/.test(s);
+const looksLikePassport = (s) => /^[A-Z][0-9]{7}$/.test(s);
+const hasRate = (c) => Number(c.sellRate) > 0 || Number(c.buyRate) > 0 || Number(c.exchangeRate) > 0;
 
+// "Issue, print & next" starts a fresh bill in place (no page reload) and keeps the bill just
+// issued at hand for a reprint.
 export default function CreateBillPage() {
+  const [run, setRun] = useState({ n: 0, last: null });
+  return <CreateBillForm key={run.n} lastIssued={run.last} onNext={(last = null) => { window.scrollTo({ top: 0 }); setRun((r) => ({ n: r.n + 1, last })); }} />;
+}
+
+function CreateBillForm({ lastIssued, onNext }) {
   const { user } = useAuth();
+  const defaults = useRef(loadDefaults(DEFAULTS_KEY)).current;
   const [panInput, setPanInput] = useState('');
+  const [matches, setMatches] = useState([]);
+  const [activeMatch, setActiveMatch] = useState(0);
+  const [showErrors, setShowErrors] = useState(false);
+  const [payMode, setPayMode] = useState(null);
   const panRef = useRef(null);
   const firstAmountRef = useRef(null);
   const [lastBill, setLastBill] = useState(null);
   const [showMore, setShowMore] = useState(false);
   // A returning customer's KYC shows as a short summary; the full form opens only to edit it.
   const [editKyc, setEditKyc] = useState(false);
+  // A new customer's optional KYC (address details, passport, payer, risk) stays folded until needed.
+  const [kycMore, setKycMore] = useState(false);
   const [customer, setCustomer] = useState(null);
   const [currencies, setCurrencies] = useState([]);
   const [balances, setBalances] = useState([]);
@@ -83,8 +103,8 @@ export default function CreateBillPage() {
   const [previewError, setPreviewError] = useState('');
 
   const [countryToVisit, setCountryToVisit] = useState('');
-  const [purposeOfVisit, setPurposeOfVisit] = useState('Leisure Travel');
-  const [purposeCode, setPurposeCode] = useState('S0306');
+  const [purposeOfVisit, setPurposeOfVisit] = useState(defaults.purposeOfVisit || 'Leisure Travel');
+  const [purposeCode, setPurposeCode] = useState(defaults.purposeCode || 'S0306');
   const [manualBillRef, setManualBillRef] = useState('');
   const [placeOfSupply, setPlaceOfSupply] = useState('');
   const [descriptionOfService] = useState('Foreign Exchange Services');
@@ -131,7 +151,7 @@ export default function CreateBillPage() {
 
   const [submitting, setSubmitting] = useState(false);
   const [previewDoc, setPreviewDoc] = useState(null);
-  const [selectedForms, setSelectedForms] = useState(['page1', 'page2', 'page3', 'page4']);
+  const [selectedForms, setSelectedForms] = useState(defaults.selectedForms?.length ? defaults.selectedForms : ['page1', 'page2', 'page3', 'page4']);
 
   const formOptions = [
     { id: 'page1', label: 'Page 1 — Tax Invoice / Cash Memo' },
@@ -146,8 +166,9 @@ export default function CreateBillPage() {
     api.get('/currencies').then((r) => {
       const curr = (r.data.items || []).filter((c) => c.isActive !== false);
       setCurrencies(curr);
-      const start = curr.find((c) => c.code === 'USD') || curr[0];
-      if (start) setLines([newLine(start, 'Sale')]);
+      // Start with the currency this counter used last (USD the first time).
+      const start = curr.find((c) => c.code === defaults.currency) || curr.find((c) => c.code === 'USD') || curr[0];
+      if (start) setLines([{ ...newLine(start, 'Sale'), instrument: defaults.instrument || 'CN' }]);
     });
   }, []);
 
@@ -235,15 +256,10 @@ export default function CreateBillPage() {
     try {
       const { data } = await api.get(`/customers/pan/${pan}`);
       if (data.found) {
-        setEditKyc(false);
-        setCustomer(data.customer);
-        toast.success(`Loaded customer: ${data.customer.fullName}`);
-        loadLastBill(data.customer._id);
-        setTimeout(() => firstAmountRef.current?.focus(), 50);
+        selectCustomer(data.customer);
       } else {
         // Keep anything already typed or scanned (e.g. from a passport) for a new customer.
-        setCustomer((c) => ({ fullName: '', mobile: '', email: '', nationality: 'Indian', country: 'India', riskCategory: 'LOW', aadhaarSeedingStatus: 'unknown', ...(c && !c._id ? c : {}), panNumber: pan }));
-        toast('New customer. Fill in the KYC details below.');
+        startNewCustomer({ panNumber: pan });
       }
     } catch {
       toast.error('PAN lookup failed');
@@ -253,11 +269,88 @@ export default function CreateBillPage() {
   const setCust = (patch) => setCustomer((c) => ({ ...c, ...patch }));
   const kycIncomplete = Boolean(customer?._id) && (!customer.fullName || !customer.mobile || !(customer.residentialAddress || customer.city));
 
+  // A returning customer: show the KYC summary and go straight to the amount.
+  const selectCustomer = (c) => {
+    setMatches([]);
+    setEditKyc(false);
+    setCustomer(c);
+    setPanInput(c.panNumber || '');
+    toast.success(`Loaded customer: ${c.fullName}`);
+    loadLastBill(c._id);
+    setTimeout(() => focusField(firstAmountRef.current), 50);
+  };
+  // A new customer: whatever was typed in the search box (PAN, mobile, passport or name) is kept.
+  const startNewCustomer = (patch = {}) => {
+    setMatches([]);
+    setCustomer((c) => ({ fullName: '', mobile: '', email: '', nationality: 'Indian', country: 'India', riskCategory: 'LOW', aadhaarSeedingStatus: 'unknown', ...(c && !c._id ? c : {}), ...patch }));
+    toast('New customer. Fill in name, mobile and city; the rest is optional.');
+    setTimeout(() => focusField(document.getElementById(patch.panNumber ? 'kyc-name' : 'kyc-pan')), 60);
+  };
+  // A PAN typed into a new customer's form may already be on file: load that customer instead.
+  const checkPanExisting = async (pan) => {
+    try {
+      const { data } = await api.get(`/customers/pan/${pan}`);
+      if (data.found) selectCustomer(data.customer);
+    } catch {
+      /* lookup failure: carry on as a new customer */
+    }
+  };
+  const startNewFromQuery = () => {
+    const q = panInput.trim().toUpperCase();
+    if (PAN_RE.test(q)) return startNewCustomer({ panNumber: q });
+    if (looksLikeMobile(q)) return startNewCustomer({ mobile: q, panNumber: '' });
+    if (looksLikePassport(q)) return startNewCustomer({ passportNumber: q, panNumber: '' });
+    return startNewCustomer({ fullName: q, panNumber: '' });
+  };
+
   // Look the PAN up as soon as all 10 characters are typed: no button press needed.
+  // Anything else (mobile, passport, name) searches as you type; a single exact mobile match loads at once.
   useEffect(() => {
-    if (PAN_RE.test(panInput) && panInput !== customer?.panNumber) handlePanLookup();
+    const q = panInput.trim();
+    if (PAN_RE.test(q)) {
+      setMatches([]);
+      if (q !== customer?.panNumber) handlePanLookup();
+      return undefined;
+    }
+    if (q.length < 3 || (customer?._id && q === customer.panNumber)) {
+      setMatches([]);
+      return undefined;
+    }
+    const t = setTimeout(async () => {
+      try {
+        const { data } = await api.get('/customers', { params: { q, limit: 6 } });
+        const items = data.items || [];
+        const digits = q.replace(/\D/g, '');
+        const exact = items.filter((c) => digits.length >= 10 && String(c.mobile || '').replace(/\D/g, '').endsWith(digits));
+        if (exact.length === 1 && /^[0-9]{10,}$/.test(q)) return selectCustomer(exact[0]);
+        setMatches(items.length ? items : [{ _new: true }]);
+        setActiveMatch(0);
+      } catch {
+        setMatches([]);
+      }
+    }, 250);
+    return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panInput]);
+
+  const onLookupKey = (e) => {
+    if (e.key === 'ArrowDown' && matches.length) {
+      e.preventDefault();
+      setActiveMatch((i) => Math.min(i + 1, matches.length - 1));
+    } else if (e.key === 'ArrowUp' && matches.length) {
+      e.preventDefault();
+      setActiveMatch((i) => Math.max(i - 1, 0));
+    } else if (e.key === 'Escape') {
+      setMatches([]);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const m = matches[activeMatch];
+      if (m && !m._new) selectCustomer(m);
+      else if (m?._new) startNewFromQuery();
+      else if (PAN_RE.test(panInput)) handlePanLookup();
+      else if (panInput.trim().length >= 3) startNewFromQuery();
+    }
+  };
 
   // ---- Speed-ups for the counter ----
   const loadLastBill = (customerId) => {
@@ -294,11 +387,17 @@ export default function CreateBillPage() {
     const fe = Number(l.rate) > 0 ? Math.floor((inrVal * (Number(l.per) || 1)) / Number(l.rate)) : 0;
     updateLine(idx, { foreignAmount: fe ? String(fe) : '' });
   };
-  // One tap: the whole bill paid one way.
-  const payAllBy = (key) => {
-    const total = Math.round(preview?.totalInvoiceValue || 0);
-    setPayment({ cashInr: '', cardInr: '', chequeInr: '', bankTransferInr: '', [key]: total ? String(total) : '' });
-  };
+  // One tap: the whole bill paid one way. The amount then follows the total as lines change.
+  const payAllBy = (key) => setPayMode((m) => (m === key ? null : key));
+  const payTotal = Math.round(preview?.totalInvoiceValue || 0);
+  useEffect(() => {
+    if (!payMode) return;
+    const want = payTotal ? String(payTotal) : '';
+    if (payment[payMode] !== want || Object.entries(payment).some(([k, v]) => k !== payMode && v)) {
+      setPayment({ cashInr: '', cardInr: '', chequeInr: '', bankTransferInr: '', [payMode]: want });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [payMode, payTotal]);
 
   // Scan a PAN card or passport photo page: OCR runs on our server, fields are filled for the user to check.
   const scanInput = useRef(null);
@@ -365,6 +464,7 @@ export default function CreateBillPage() {
           passportNumber: f.passportNumber,
           passportExpiryDate: f.passportExpiryDate
         }));
+        setKycMore(true);
         if (f.valid) toast.success(`Passport ${f.passportNumber} read and its check digits match. Add the issue date and place.`);
         else toast(`Passport read, but some check digits do not match. Compare the fields with the passport carefully.`, { icon: '⚠️' });
       }
@@ -384,13 +484,17 @@ export default function CreateBillPage() {
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key === 'Enter') {
         e.preventDefault();
-        actionsRef.current.issue?.();
+        if (e.shiftKey) actionsRef.current.issuePreview?.();
+        else actionsRef.current.issue?.();
       } else if (mod && (e.key === 's' || e.key === 'S')) {
         e.preventDefault();
         actionsRef.current.draft?.();
       } else if (e.altKey && (e.code === 'KeyN')) {
         e.preventDefault();
         actionsRef.current.addLine?.();
+      } else if (e.altKey && e.code === 'KeyR') {
+        e.preventDefault();
+        actionsRef.current.repeat?.();
       } else if (e.key === 'F2') {
         e.preventDefault();
         panRef.current?.focus();
@@ -401,20 +505,45 @@ export default function CreateBillPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const handleCreateAndGenerate = async (issueImmediately = true) => {
-    if (!customer?.fullName || !customer?.panNumber || !customer?.mobile) {
-      return toast.error('Complete the customer details: name, PAN and mobile');
+  // What still stops this bill from being saved, checked as you type. Each entry names the field
+  // to jump to, so the counter fixes it in place instead of reading an error and hunting for it.
+  const problems = useMemo(() => {
+    const p = [];
+    if (!customer) {
+      p.push({ id: 'bill-lookup', label: 'Customer (PAN, mobile or passport)' });
+    } else {
+      const c = customer;
+      if (!PAN_RE.test(c.panNumber || '')) p.push({ id: 'kyc-pan', label: 'PAN', kyc: true });
+      if (!String(c.fullName || '').trim()) p.push({ id: 'kyc-name', label: 'Name', kyc: true });
+      if (!MOBILE_RE.test(String(c.mobile || '').replace(/[\s-]/g, ''))) p.push({ id: 'kyc-mobile', label: c.mobile ? 'Valid mobile' : 'Mobile', kyc: true });
+      if (!c.residentialAddress && !String(c.city || '').trim()) p.push({ id: 'kyc-city', label: 'City', kyc: true });
+      if (c.pinCode && (c.country || 'India') === 'India' && !PIN_RE.test(c.pinCode)) p.push({ id: 'kyc-pin', label: '6-digit PIN code', kyc: true });
+      if (c.payerPan && !PAN_RE.test(c.payerPan)) p.push({ id: 'payer-pan', label: 'Payer PAN format', kyc: true });
+      if (c.tcsExempt && !String(c.tcsExemptionRemarks || '').trim()) p.push({ id: 'kyc-tcs-remarks', label: 'TCS exemption remark', kyc: true });
     }
-    if (!customer.residentialAddress && !customer.city) return toast.error('Enter the customer address');
-    if (customer.tcsExempt && !customer.tcsExemptionRemarks) return toast.error('Give a remark for the TCS exemption');
-    if (customer.payerPan && !PAN_RE.test(customer.payerPan)) {
-      const el = document.getElementById('payer-pan');
+    if (!lines.some((l) => Number(l.foreignAmount) > 0)) p.push({ id: 'fe-amount-0', label: 'Currency amount' });
+    return p;
+  }, [customer, lines]);
+  const invalid = (id) => showErrors && problems.some((x) => x.id === id);
+  const goToProblem = (prob) => {
+    if (!prob) return;
+    if (prob.kyc && customer?._id && !editKyc) setEditKyc(true);
+    if (['kyc-pin', 'payer-pan', 'kyc-tcs-remarks'].includes(prob.id)) setKycMore(true);
+    setTimeout(() => {
+      const el = document.getElementById(prob.id);
       el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      el?.focus();
-      return toast.error('Payer PAN must look like ABCDE1234F. Leave it empty if the pax pays.');
+      focusField(el);
+    }, 60);
+  };
+
+  // mode: 'next' = issue, print at once and start the next bill; 'preview' = open the PDF viewer.
+  const handleCreateAndGenerate = async (issueImmediately = true, mode = 'preview') => {
+    if (problems.length) {
+      setShowErrors(true);
+      goToProblem(problems[0]);
+      return toast.error(`Still needed: ${problems.map((x) => x.label).join(', ')}`);
     }
     const usable = lines.filter((l) => Number(l.foreignAmount) > 0);
-    if (!usable.length) return toast.error('Add at least one currency line with an amount');
     if (issueImmediately && stockShort.length) return toast.error(`Not enough stock: ${stockShort.join('; ')}`);
 
     setSubmitting(true);
@@ -466,8 +595,16 @@ export default function CreateBillPage() {
 
       const invoice = invRes.data.invoice;
       const pdfRes = await api.post(`/pdfs/generate/${invoice._id}`, { selectedForms });
+      saveDefaults(DEFAULTS_KEY, { currency: usable[0].currency, instrument: usable[0].instrument, purposeCode, purposeOfVisit, selectedForms });
+      const doc = pdfRes.data.document;
+      if (issueImmediately && mode === 'next') {
+        toast.success(`Issued ${invoice.invoiceNumber}. Printing…`);
+        printPdf(doc._id, () => document.getElementById('bill-lookup')?.focus()).catch(() => toast.error('Could not print automatically. Use Reprint above the form.'));
+        onNext({ invoiceNumber: invoice.invoiceNumber, name: customer.fullName, total: invoice.totalInvoiceValue, doc });
+        return;
+      }
       toast.success(issueImmediately ? `Issued ${invoice.invoiceNumber}` : 'Saved draft and generated preview PDF');
-      setPreviewDoc(pdfRes.data.document);
+      setPreviewDoc(doc);
       if (issueImmediately) api.get('/stock/balances', { params: { branchCode: branch } }).then((r) => setBalances(r.data.items || []));
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to create bill');
@@ -476,10 +613,20 @@ export default function CreateBillPage() {
     }
   };
 
+  // A new line gets the next rated currency not already on the bill, with the cursor in it.
+  const addLine = () => {
+    if (!currencies.length) return;
+    const used = new Set(lines.map((l) => l.currency));
+    const c = currencies.find((x) => hasRate(x) && !used.has(x.code)) || currencies[0];
+    setLines((prev) => [...prev, newLine(c)]);
+    setTimeout(() => document.getElementById(`line-currency-${lines.length}`)?.focus(), 30);
+  };
   actionsRef.current = {
-    issue: () => !submitting && canIssue && handleCreateAndGenerate(true),
+    issue: () => !submitting && canIssue && handleCreateAndGenerate(true, 'next'),
+    issuePreview: () => !submitting && canIssue && handleCreateAndGenerate(true, 'preview'),
     draft: () => !submitting && handleCreateAndGenerate(false),
-    addLine: () => currencies.length && setLines((prev) => [...prev, newLine(currencies[0])])
+    addLine,
+    repeat: () => lastBill && customer?._id && repeatLastBill()
   };
 
   const sel = (value, onChange, options) => (
@@ -491,13 +638,32 @@ export default function CreateBillPage() {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" onKeyDown={enterToAdvance}>
       <div>
         <h1 className="page-title">Create New Bill</h1>
         <p className="text-xs text-slate-500">
-          Buy or sell several currencies on one bill. Stock, GST and TCS are worked out as you type.
+          Buy or sell several currencies on one bill. Stock, GST and TCS are worked out as you type. Press Enter to move to the next field.
         </p>
       </div>
+
+      {lastIssued && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900" data-testid="last-issued">
+          <span className="inline-flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            Issued <b>{lastIssued.invoiceNumber}</b> for {lastIssued.name} · {inr(lastIssued.total)}. Ready for the next customer.
+          </span>
+          <span className="flex gap-2">
+            <button type="button" onClick={() => printPdf(lastIssued.doc._id).catch(() => toast.error('Could not print'))}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-emerald-200 text-xs font-semibold hover:bg-emerald-100">
+              <Printer className="w-3.5 h-3.5" /> Reprint
+            </button>
+            <button type="button" onClick={() => setPreviewDoc(lastIssued.doc)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-emerald-200 text-xs font-semibold hover:bg-emerald-100">
+              <FileCheck2 className="w-3.5 h-3.5" /> Open PDF
+            </button>
+          </span>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <div className="xl:col-span-2 space-y-5">
@@ -505,23 +671,53 @@ export default function CreateBillPage() {
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
             <h2 className="step-title"><span className="step-num">1</span>Customer (pax) KYC</h2>
             <div className="flex flex-wrap gap-2">
-              <input
-                ref={panRef}
-                type="text"
-                maxLength={10}
-                value={panInput}
-                onChange={(e) => setPanInput(e.target.value.toUpperCase())}
-                onKeyDown={(e) => e.key === 'Enter' && handlePanLookup()}
-                placeholder="Enter 10-character PAN (e.g. ABCDE1234F)"
-                className="flex-1 min-w-[14rem] basis-full sm:basis-auto px-3 h-10 text-sm border border-slate-200 rounded-xl font-mono uppercase"
-              />
+              <div className="relative flex-1 min-w-[14rem] basis-full sm:basis-auto">
+                <input
+                  id="bill-lookup"
+                  ref={panRef}
+                  type="text"
+                  maxLength={40}
+                  autoComplete="off"
+                  value={panInput}
+                  onChange={(e) => setPanInput(e.target.value.toUpperCase())}
+                  onKeyDown={onLookupKey}
+                  onBlur={() => setTimeout(() => setMatches([]), 150)}
+                  placeholder="PAN, mobile, passport or name"
+                  className={`w-full px-3 h-10 text-sm border border-slate-200 rounded-xl font-mono uppercase ${invalid('bill-lookup') ? errCls : ''}`}
+                  data-testid="customer-lookup"
+                />
+                {matches.length > 0 && (
+                  <div className="absolute z-30 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden" data-testid="customer-matches">
+                    {matches.map((m, i) => (
+                      <button key={m._id || 'new'} type="button" onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => (m._new ? startNewFromQuery() : selectCustomer(m))}
+                        className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-3 ${i === activeMatch ? 'bg-teal-50' : 'hover:bg-slate-50'}`}>
+                        {m._new ? (
+                          <span className="inline-flex items-center gap-2 text-teal-800 font-medium"><UserPlus className="w-3.5 h-3.5" /> No match. Add a new customer with “{panInput}”</span>
+                        ) : (
+                          <>
+                            <span className="font-medium text-slate-900 truncate">{m.fullName}</span>
+                            <span className="font-mono text-slate-500 shrink-0">{m.panNumber} · {m.mobile || '—'}{m.passportNumber ? ` · ${m.passportNumber}` : ''}</span>
+                          </>
+                        )}
+                      </button>
+                    ))}
+                    {!matches[0]?._new && (
+                      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={startNewFromQuery}
+                        className="w-full text-left px-3 py-2 text-xs border-t border-slate-100 text-teal-800 hover:bg-slate-50 inline-flex items-center gap-2">
+                        <UserPlus className="w-3.5 h-3.5" /> New customer instead
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
               <button
                 type="button"
-                onClick={handlePanLookup}
+                onClick={() => (PAN_RE.test(panInput) ? handlePanLookup() : matches[activeMatch] && !matches[activeMatch]._new ? selectCustomer(matches[activeMatch]) : panInput.trim().length >= 3 ? startNewFromQuery() : toast.error('Type a PAN, mobile, passport or name'))}
                 className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 h-10 whitespace-nowrap bg-navy-800 text-white text-sm font-semibold rounded-xl hover:bg-navy-700"
               >
                 <Search className="w-4 h-4" />
-                Look up PAN
+                Find
               </button>
               <button
                 type="button"
@@ -544,7 +740,7 @@ export default function CreateBillPage() {
                 </span>
                 <button type="button" onClick={repeatLastBill} data-testid="repeat-last-bill"
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-navy-800 text-white font-medium">
-                  <Repeat2 className="w-3.5 h-3.5" /> Repeat at today&apos;s rates
+                  <Repeat2 className="w-3.5 h-3.5" /> Repeat at today&apos;s rates <kbd className="ml-1 text-[10px] opacity-70">Alt+R</kbd>
                 </button>
               </div>
             )}
@@ -563,10 +759,29 @@ export default function CreateBillPage() {
             )}
             {customer && (!customer._id || editKyc || kycIncomplete) && (
               <div className="space-y-4 pt-2 border-t border-slate-100 text-sm">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <Field label="Full name *"><input value={customer.fullName || ''} onChange={(e) => setCust({ fullName: e.target.value })} className={inputCls} /></Field>
+                {/* The four fields a bill needs come first; Enter walks name → mobile → city → country → amount. */}
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <Field label="PAN *">
+                    <input id="kyc-pan" data-next="#kyc-name" maxLength={10} value={customer.panNumber || ''}
+                      disabled={Boolean(customer._id)}
+                      onChange={(e) => { const v = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); setCust({ panNumber: v }); if (PAN_RE.test(v)) checkPanExisting(v); }}
+                      className={`${inputCls} font-mono uppercase disabled:bg-slate-50 ${invalid('kyc-pan') || (customer.panNumber?.length === 10 && !PAN_RE.test(customer.panNumber)) ? errCls : ''}`} placeholder="ABCDE1234F" />
+                  </Field>
+                  <Field label="Full name *"><input id="kyc-name" data-next="#kyc-mobile" value={customer.fullName || ''} onChange={(e) => setCust({ fullName: e.target.value })} className={`${inputCls} ${invalid('kyc-name') ? errCls : ''}`} /></Field>
+                  <Field label="Mobile *">
+                    <input id="kyc-mobile" data-next="#kyc-city" inputMode="tel" value={customer.mobile || ''} onChange={(e) => setCust({ mobile: e.target.value })}
+                      className={`${inputCls} ${invalid('kyc-mobile') || (String(customer.mobile || '').replace(/\D/g, '').length >= 10 && !MOBILE_RE.test(String(customer.mobile).replace(/[\s-]/g, ''))) ? errCls : ''}`} />
+                  </Field>
+                  <Field label="City *"><input id="kyc-city" data-next="#bill-country" value={customer.city || ''} onChange={(e) => setCust({ city: e.target.value, residentialAddress: '' })} className={`${inputCls} ${invalid('kyc-city') ? errCls : ''}`} /></Field>
+                </div>
+                {!customer._id && !kycMore && (
+                  <button type="button" onClick={() => setKycMore(true)} className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline" data-testid="kyc-more">
+                    <ChevronDown className="w-3.5 h-3.5" /> More KYC: date of birth, full address, passport and other ID, payer, risk and TCS
+                  </button>
+                )}
+                {(customer._id || kycMore) && (<>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <Field label="Date of birth"><input type="date" value={dateVal(customer.dateOfBirth)} onChange={(e) => setCust({ dateOfBirth: e.target.value })} className={inputCls} /></Field>
-                  <Field label="Mobile *"><input value={customer.mobile || ''} onChange={(e) => setCust({ mobile: e.target.value })} className={inputCls} /></Field>
                   <Field label="Email"><input value={customer.email || ''} onChange={(e) => setCust({ email: e.target.value })} className={inputCls} /></Field>
                   <Field label="Occupation"><input value={customer.occupation || ''} onChange={(e) => setCust({ occupation: e.target.value })} className={inputCls} /></Field>
                   <Field label="Nationality"><input value={customer.nationality || ''} onChange={(e) => setCust({ nationality: e.target.value })} className={inputCls} /></Field>
@@ -577,9 +792,8 @@ export default function CreateBillPage() {
                   <Field label="Building / flat"><input value={customer.buildingFlat || ''} onChange={(e) => setCust({ buildingFlat: e.target.value, residentialAddress: '' })} className={inputCls} /></Field>
                   <Field label="Street"><input value={customer.streetName || ''} onChange={(e) => setCust({ streetName: e.target.value, residentialAddress: '' })} className={inputCls} /></Field>
                   <Field label="Locality"><input value={customer.location || ''} onChange={(e) => setCust({ location: e.target.value, residentialAddress: '' })} className={inputCls} /></Field>
-                  <Field label="City *"><input value={customer.city || ''} onChange={(e) => setCust({ city: e.target.value, residentialAddress: '' })} className={inputCls} /></Field>
                   <Field label="State"><input value={customer.state || ''} onChange={(e) => setCust({ state: e.target.value, residentialAddress: '' })} className={inputCls} /></Field>
-                  <Field label="PIN code"><input value={customer.pinCode || ''} onChange={(e) => setCust({ pinCode: e.target.value, residentialAddress: '' })} className={inputCls} /></Field>
+                  <Field label="PIN code"><input id="kyc-pin" inputMode="numeric" maxLength={6} value={customer.pinCode || ''} onChange={(e) => setCust({ pinCode: e.target.value, residentialAddress: '' })} className={`${inputCls} ${customer.pinCode?.length >= 6 && (customer.country || 'India') === 'India' && !PIN_RE.test(customer.pinCode) ? errCls : ''}`} /></Field>
                   <Field label="Country"><input value={customer.country || ''} onChange={(e) => setCust({ country: e.target.value, residentialAddress: '' })} className={inputCls} /></Field>
                   <Field label="GST state code"><input value={customer.stateCode || ''} onChange={(e) => setCust({ stateCode: e.target.value })} className={inputCls} placeholder="e.g. 19" /></Field>
                   <Field label="GSTIN / UIN"><input value={customer.gstinUin || ''} onChange={(e) => setCust({ gstinUin: e.target.value.toUpperCase() })} className={inputCls} /></Field>
@@ -627,7 +841,7 @@ export default function CreateBillPage() {
                   </label>
                   {customer.tcsExempt && (
                     <Field label="Exemption remarks *" className="sm:col-span-3">
-                      <input value={customer.tcsExemptionRemarks || ''} onChange={(e) => setCust({ tcsExemptionRemarks: e.target.value })} className={inputCls} />
+                      <input id="kyc-tcs-remarks" value={customer.tcsExemptionRemarks || ''} onChange={(e) => setCust({ tcsExemptionRemarks: e.target.value })} className={`${inputCls} ${invalid('kyc-tcs-remarks') ? errCls : ''}`} />
                     </Field>
                   )}
                 </div>
@@ -636,6 +850,7 @@ export default function CreateBillPage() {
                     PAN is not linked to Aadhaar. An inoperative PAN may attract a higher TCS rate; check before issuing.
                   </p>
                 )}
+                </>)}
               </div>
             )}
           </div>
@@ -656,7 +871,7 @@ export default function CreateBillPage() {
                 />
               </Field>
               <Field label="Purpose">
-                <select value={purposeCode} onChange={(e) => { setPurposeCode(e.target.value); setPurposeOfVisit(e.target.selectedOptions[0].dataset.label); }} className={inputCls}>
+                <select value={purposeCode} onChange={(e) => { setPurposeCode(e.target.value); setPurposeOfVisit(e.target.selectedOptions[0].dataset.label); }} className={inputCls} title="Remembered from your last bill">
                   <option value="S0301" data-label="Business Travel">S0301 Business travel</option>
                   <option value="S0303" data-label="Pilgrimage">S0303 Pilgrimage</option>
                   <option value="S0304" data-label="Medical Treatment">S0304 Medical treatment</option>
@@ -666,7 +881,15 @@ export default function CreateBillPage() {
                 </select>
               </Field>
               <Field label="Country to visit">
-                <input list="country-list" value={countryToVisit} onChange={(e) => setCountryToVisit(e.target.value)} className={inputCls} placeholder="Start typing…" />
+                <input id="bill-country" data-next="#fe-amount-0" list="country-list" value={countryToVisit} onChange={(e) => setCountryToVisit(e.target.value)}
+                  onKeyDown={(e) => {
+                    // Enter completes a partly typed country ("thai" → Thailand) before moving on.
+                    if (e.key !== 'Enter' || !countryToVisit.trim()) return;
+                    const q = countryToVisit.trim().toLowerCase();
+                    const hit = COUNTRIES.find((c) => c.toLowerCase() === q) || COUNTRIES.find((c) => c.toLowerCase().startsWith(q));
+                    if (hit) setCountryToVisit(hit);
+                  }}
+                  className={inputCls} placeholder="Type, then Enter" />
                 <datalist id="country-list">{COUNTRIES.map((c) => <option key={c} value={c} />)}</datalist>
               </Field>
               <Field label="Date of travel"><input type="date" value={formA2.dateOfTravel} onChange={(e) => setFormA2({ ...formA2, dateOfTravel: e.target.value })} className={inputCls} /></Field>
@@ -715,7 +938,7 @@ export default function CreateBillPage() {
                     return (
                       <tr key={idx} className="align-top">
                         <td className="py-1.5 pr-2 w-28">
-                          <select value={l.currency} onChange={(e) => changeLineCurrency(idx, e.target.value)} className={inputCls}>
+                          <select id={`line-currency-${idx}`} data-next={`#fe-amount-${idx}`} value={l.currency} onChange={(e) => changeLineCurrency(idx, e.target.value)} className={inputCls}>
                             <CurrencyOptions currencies={currencies} />
                           </select>
                           <div className={`text-[10px] mt-0.5 ${transactionType === 'Sale' && stock < Number(l.foreignAmount || 0) ? 'text-rose-600' : 'text-slate-400'}`}>
@@ -729,8 +952,8 @@ export default function CreateBillPage() {
                             ))}
                           </select>
                         </td>
-                        <td className="py-1.5 pr-2"><input ref={idx === 0 ? firstAmountRef : undefined} type="number" min="0" step="0.01" value={l.foreignAmount} onChange={(e) => updateLine(idx, { foreignAmount: e.target.value })} className={inputCls} data-testid={`fe-amount-${idx}`} /></td>
-                        <td className="py-1.5 pr-2"><input type="number" min="0" step="0.0001" value={l.rate} onChange={(e) => updateLine(idx, { rate: e.target.value })} className={inputCls} /></td>
+                        <td className="py-1.5 pr-2"><input id={`fe-amount-${idx}`} data-next={idx === lines.length - 1 ? '#issue-next' : `#fe-amount-${idx + 1}`} ref={idx === 0 ? firstAmountRef : undefined} type="number" min="0" step="0.01" value={l.foreignAmount} onFocus={(e) => e.target.select()} onChange={(e) => updateLine(idx, { foreignAmount: e.target.value })} className={`${inputCls} ${idx === 0 && invalid('fe-amount-0') ? errCls : ''}`} data-testid={`fe-amount-${idx}`} /></td>
+                        <td className="py-1.5 pr-2"><input type="number" min="0" step="0.0001" value={l.rate} onFocus={(e) => e.target.select()} onChange={(e) => updateLine(idx, { rate: e.target.value })} className={inputCls} /></td>
                         <td className="py-1.5 pr-2 w-20"><input type="number" min="1" value={l.per} onChange={(e) => updateLine(idx, { per: e.target.value })} className={inputCls} /></td>
                         <td className="py-1.5 pr-2 w-20"><input type="number" min="0" step="0.01" value={l.commissionPercent} onChange={(e) => updateLine(idx, { commissionPercent: e.target.value })} className={inputCls} /></td>
                         <td className="py-1.5 pr-2 w-32">
@@ -753,10 +976,10 @@ export default function CreateBillPage() {
             </div>
             <button
               type="button"
-              onClick={() => currencies.length && setLines([...lines, newLine(currencies[0])])}
+              onClick={addLine}
               className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 hover:underline"
             >
-              <Plus className="w-3.5 h-3.5" /> Add currency
+              <Plus className="w-3.5 h-3.5" /> Add currency <kbd className="text-[10px] text-slate-400">Alt+N</kbd>
             </button>
 
             <div className="pt-3 border-t border-slate-100 space-y-2">
@@ -765,8 +988,8 @@ export default function CreateBillPage() {
               </div>
               <div className="flex flex-wrap gap-2">
                 {[['cashInr', 'All cash'], ['cardInr', 'All card'], ['chequeInr', 'All cheque'], ['bankTransferInr', 'All bank transfer']].map(([k, label]) => (
-                  <button key={k} type="button" disabled={!preview} onClick={() => payAllBy(k)}
-                    className="px-2.5 py-1 text-xs rounded-full border border-slate-200 text-slate-700 hover:bg-slate-50 disabled:opacity-50">{label}</button>
+                  <button key={k} type="button" onClick={() => payAllBy(k)} aria-pressed={payMode === k}
+                    className={`px-2.5 py-1 text-xs rounded-full border ${payMode === k ? 'border-navy-800 bg-navy-800 text-white' : 'border-slate-200 text-slate-700 hover:bg-slate-50'}`}>{label}</button>
                 ))}
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
@@ -777,7 +1000,7 @@ export default function CreateBillPage() {
                   ['bankTransferInr', 'Bank transfer']
                 ].map(([k, label]) => (
                   <Field key={k} label={label}>
-                    <input type="number" min="0" value={payment[k]} onChange={(e) => setPayment({ ...payment, [k]: e.target.value })} className={inputCls} />
+                    <input type="number" min="0" value={payment[k]} onChange={(e) => { setPayMode(null); setPayment({ ...payment, [k]: e.target.value }); }} className={inputCls} />
                   </Field>
                 ))}
               </div>
@@ -944,31 +1167,55 @@ export default function CreateBillPage() {
             </div>
 
             <div className="space-y-2 pt-2">
+              {problems.length > 0 && (customer || preview) && (
+                <div className={`text-[11px] rounded-lg px-3 py-2 ${showErrors ? 'bg-rose-50 text-rose-700' : 'bg-slate-50 text-slate-600'}`} data-testid="still-needed">
+                  Still needed:{' '}
+                  {problems.map((x, i) => (
+                    <span key={x.id}>
+                      {i > 0 && ', '}
+                      <button type="button" onClick={() => goToProblem(x)} className="underline underline-offset-2 font-medium">{x.label}</button>
+                    </span>
+                  ))}
+                </div>
+              )}
               <button
+                id="issue-next"
                 type="button"
                 disabled={submitting || !canIssue}
-                title={canIssue ? '' : 'Fix the items in red, or save as a draft for a manager to issue'}
-                onClick={() => handleCreateAndGenerate(true)}
-                className="w-full h-11 bg-navy-800 hover:bg-navy-700 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2 disabled:opacity-60"
+                title={canIssue ? 'Issues the bill, prints it and clears the screen for the next customer' : 'Fix the items in red, or save as a draft for a manager to issue'}
+                onClick={() => handleCreateAndGenerate(true, 'next')}
+                className="w-full h-11 bg-navy-800 hover:bg-navy-700 focus:ring-4 focus:ring-teal-200 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2 disabled:opacity-60"
+                data-testid="issue-print-next"
               >
-                <Send className="w-4 h-4" />
-                {submitting ? 'Processing...' : 'Issue bill and print'}
+                <Printer className="w-4 h-4" />
+                {submitting ? 'Processing...' : 'Issue, print & next bill'}
               </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => handleCreateAndGenerate(false)}
-                className="w-full h-10 bg-white hover:bg-navy-50 text-navy-800 border border-[#dfe5f3] text-sm font-semibold rounded-xl flex items-center justify-center gap-2"
-              >
-                <Save className="w-4 h-4" />
-                Save as draft and preview
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={submitting || !canIssue}
+                  onClick={() => handleCreateAndGenerate(true, 'preview')}
+                  className="h-10 bg-white hover:bg-navy-50 text-navy-800 border border-[#dfe5f3] text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 disabled:opacity-60"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  Issue &amp; preview
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => handleCreateAndGenerate(false)}
+                  className="h-10 bg-white hover:bg-navy-50 text-navy-800 border border-[#dfe5f3] text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  Save draft
+                </button>
+              </div>
               <div className="flex items-start gap-1.5 text-[11px] text-slate-500 pt-1" data-testid="shortcut-hint">
                 <Keyboard className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-                <span>{MOD}+Enter issue · {MOD}+S draft · Alt+N add currency · F2 new PAN</span>
+                <span>Enter next field · {MOD}+Enter issue, print &amp; next · {MOD}+Shift+Enter issue &amp; preview · {MOD}+S draft · Alt+N add currency · Alt+R repeat last bill · F2 new customer</span>
               </div>
               {previewDoc && (
-                <button type="button" onClick={() => window.location.assign('/bills/new')}
+                <button type="button" onClick={() => onNext(null)}
                   className="w-full py-2 text-sm font-medium rounded-lg border border-teal-200 text-teal-800 bg-teal-50 hover:bg-teal-100">
                   Start the next bill
                 </button>
