@@ -24,6 +24,12 @@ const money = (n) => Number(n || 0).toLocaleString('en-IN', { minimumFractionDig
 const plain = (n) => Number(n || 0).toFixed(2);
 // The standard PDF fonts only carry WinAnsi characters.
 const safe = (s) => String(s ?? '').replace(/₹/g, 'Rs.').replace(/[^\x20-\x7E\xA0-\xFF]/g, '');
+// Filled-in values print in capitals on every form, as on the money changer's printed bill.
+// Email addresses keep their case.
+const upper = (s) => {
+  const str = String(s ?? '');
+  return str.includes('@') ? str : str.toUpperCase();
+};
 
 class Painter {
   constructor(page, fonts, warnings) {
@@ -52,10 +58,11 @@ class Painter {
     return w;
   }
   value(text, x, y, opts = {}) {
-    return this.text(text, x, y, { size: 8.5, color: VALUE_INK, ...opts });
+    return this.text(upper(text), x, y, { size: 8.5, color: VALUE_INK, ...opts });
   }
   // Wrap a value over several lines; returns the number of lines used.
   wrap(text, x, y, maxWidth, { size = 8, lineGap = 9.5, maxLines = 3, color = VALUE_INK, bold = false } = {}) {
+    text = upper(text);
     const words = safe(text).split(/\s+/).filter(Boolean);
     const lines = [];
     let cur = '';
@@ -247,7 +254,7 @@ const drawTaxInvoice = async (pdfDoc, page, fonts, { invoice, company, warnings,
   if (invoice.totalCommission) parts.push(`commission ${plain(invoice.totalCommission)}`);
   if (invoice.tcs?.amount) parts.push(`TCS @${invoice.tcs.rate}% ${plain(invoice.tcs.amount)}`);
   if (invoice.totalOtherCharges) parts.push(`other ${plain(invoice.totalOtherCharges)}`);
-  if (parts.length) p.text(`(${parts.join(', ')})`, 130, tb + 25.5, { size: 6.5, color: VALUE_INK });
+  if (parts.length) p.value(`(${parts.join(', ')})`, 130, tb + 25.5, { size: 6.5, color: VALUE_INK });
   p.text('TOTAL INVOICE VALUE IN WORDS', 16, tb + 74.5, { size: L, bold: true });
   p.value(invoice.totalInvoiceValueInWords, 160, tb + 74.5, { size: 8, maxWidth: 418 });
 
