@@ -148,7 +148,7 @@ export function PartyFormModal({ initial, onClose, onSaved }) {
 
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={onClose} className="px-4 py-2 border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50">Cancel</button>
-            <button type="submit" disabled={saving} className="px-4 py-2 bg-[#1d4ed8] hover:bg-[#1e40af] text-white font-medium rounded-lg disabled:opacity-60">
+            <button type="submit" disabled={saving} className="px-4 py-2 bg-navy-800 hover:bg-navy-700 text-white font-medium rounded-lg disabled:opacity-60">
               {saving ? 'Saving…' : editing ? 'Save changes' : 'Add party'}
             </button>
           </div>
@@ -184,13 +184,13 @@ export default function CorporatePartiesPage() {
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Corporate Parties</h1>
+          <h1 className="page-title">Corporate Parties</h1>
           <p className="text-xs text-slate-500">FFMCs, AD banks, RMCs and franchisees you buy currency from or sell it to.</p>
         </div>
         <button
           type="button"
           onClick={() => setEditing({})}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-sm font-medium rounded-lg"
+          className="inline-flex items-center gap-2 px-4 py-2 bg-navy-800 hover:bg-navy-700 text-white text-sm font-medium rounded-lg"
         >
           <Plus className="w-4 h-4" /> Add party
         </button>

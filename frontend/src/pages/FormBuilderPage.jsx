@@ -52,7 +52,7 @@ export default function FormBuilderPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">Dynamic Form Builder</h1>
+        <h1 className="page-title">Dynamic Form Builder</h1>
         <p className="text-xs text-slate-500">Create custom compliance &amp; operational forms without modifying backend code.</p>
       </div>
 
@@ -132,7 +132,7 @@ export default function FormBuilderPage() {
             ))}
           </div>
 
-          <button type="submit" className="inline-flex items-center gap-2 px-4 py-2 bg-[#1d4ed8] text-white text-sm font-medium rounded-lg">
+          <button type="submit" className="inline-flex items-center gap-2 px-4 py-2 bg-navy-800 text-white text-sm font-medium rounded-lg">
             <Save className="w-4 h-4" /> Save Form Template
           </button>
         </form>

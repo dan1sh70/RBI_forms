@@ -98,7 +98,7 @@ export default function TaxInvoiceFormPage() {
   return (
     <form onSubmit={handleGenerate} className="max-w-4xl space-y-5">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">Page 1 — Tax Invoice / Cash Memo</h1>
+        <h1 className="page-title">Page 1 — Tax Invoice / Cash Memo</h1>
         <p className="text-xs text-slate-500">Generate only Page 1 (Tax Invoice &amp; TCS Annexure) without extra form fields.</p>
       </div>
 

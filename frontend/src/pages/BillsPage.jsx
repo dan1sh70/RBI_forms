@@ -268,7 +268,7 @@ export default function BillsPage({ corporate = false }) {
       <>
         {inv.status === 'draft' && (
           <>
-            <button onClick={() => handleIssue(inv._id)} className={`${btn} bg-[#1d4ed8] border-[#1d4ed8] text-white hover:bg-[#1e40af]`}>
+            <button onClick={() => handleIssue(inv._id)} className={`${btn} bg-navy-800 border-navy-800 text-white hover:bg-navy-700`}>
               <CheckCircle2 className="w-3.5 h-3.5" /> Issue
             </button>
             <button onClick={() => handleCancelDraft(inv._id)} className={`${btn} border-slate-200 text-slate-600 hover:bg-slate-50`} title="Cancel this draft" aria-label="Cancel this draft">
@@ -309,14 +309,14 @@ export default function BillsPage({ corporate = false }) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">{corporate ? 'Corporate Bills' : 'All Bills'}</h1>
+          <h1 className="page-title">{corporate ? 'Corporate Bills' : 'All Bills'}</h1>
           <p className="text-sm text-slate-500">
             {corporate ? 'Bills of supply for currency sold to or bought from FFMCs, AD banks, RMCs and franchisees.' : 'Find any bill, issue drafts, print, send or reverse.'}
           </p>
         </div>
         <Link
           to={corporate ? '/corporate/bills/new' : '/bills/new'}
-          className="hidden sm:inline-flex items-center gap-2 h-10 px-4 bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-sm font-semibold rounded-xl shadow-sm shadow-blue-900/20"
+          className="hidden sm:inline-flex items-center gap-2 h-10 px-4 bg-navy-800 hover:bg-navy-700 text-white text-sm font-semibold rounded-xl shadow-sm shadow-blue-900/20"
         >
           <Plus className="w-4 h-4" strokeWidth={2.5} /> {corporate ? 'New corporate bill' : 'New bill'}
         </Link>
@@ -581,7 +581,7 @@ export default function BillsPage({ corporate = false }) {
             <p className="text-[11px] text-slate-500">The 4-page PDF is generated fresh and attached. Every send is logged on the bill.</p>
             <div className="flex justify-end gap-2">
               <button onClick={() => setSending(null)} className="px-3 py-1.5 text-sm border border-slate-200 rounded-lg">Close</button>
-              <button onClick={handleSend} disabled={sendBusy || !sendForm.to.trim()} className="px-3 py-1.5 text-sm bg-[#1d4ed8] text-white rounded-lg disabled:opacity-60">
+              <button onClick={handleSend} disabled={sendBusy || !sendForm.to.trim()} className="px-3 py-1.5 text-sm bg-navy-800 text-white rounded-lg disabled:opacity-60">
                 {sendBusy ? 'Sending…' : 'Send bill'}
               </button>
             </div>

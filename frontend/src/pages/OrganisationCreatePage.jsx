@@ -40,7 +40,7 @@ export default function OrganisationCreatePage() {
           <ArrowLeft className="w-4 h-4" />
         </Link>
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Create Organisation / Agency</h1>
+          <h1 className="page-title">Create Organisation / Agency</h1>
           <p className="text-xs text-slate-500">Register a new agency and its Agency Owner login account.</p>
         </div>
       </div>
@@ -134,7 +134,7 @@ export default function OrganisationCreatePage() {
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-[#1d4ed8] text-white rounded-lg font-medium disabled:opacity-60"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-navy-800 text-white rounded-lg font-medium disabled:opacity-60"
           >
             <Building2 className="w-4 h-4" />
             {submitting ? 'Creating...' : 'Create Organisation'}

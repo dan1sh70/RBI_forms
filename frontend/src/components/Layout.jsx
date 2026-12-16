@@ -108,7 +108,7 @@ const tabs = [
 
 function BrandMark({ size = 'md' }) {
   const box = size === 'sm' ? 'w-8 h-8 rounded-[10px]' : 'w-10 h-10 rounded-xl';
-  return <img src="/favicon.svg" alt="" className={`${box} shadow-sm shadow-black/30`} />;
+  return <img src="/favicon.svg" alt="" className={`${box} shadow-md shadow-navy-900/20 ring-1 ring-navy-900/5`} />;
 }
 
 export default function Layout() {
@@ -169,8 +169,10 @@ export default function Layout() {
   const initials = (user?.name || 'U').split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
 
   const branchSelect = myBranches.length > 0 && (
-    <label className="flex items-center gap-1.5 h-9 px-2.5 bg-teal-50 border border-teal-200/80 rounded-lg text-xs font-semibold text-teal-800" title="Switch branch / counter">
-      <Building2 className="w-3.5 h-3.5 shrink-0" />
+    <label className="flex items-center gap-2 h-9 pl-2 pr-2.5 bg-white border border-[#e1e6f2] rounded-full text-xs font-semibold text-navy-800 shadow-sm shadow-navy-900/5 hover:border-navy-200 transition-colors" title="Switch branch / counter">
+      <span className="w-5 h-5 rounded-full bg-navy-50 text-navy-600 flex items-center justify-center">
+        <Building2 className="w-3 h-3 shrink-0" />
+      </span>
       <select
         value={`${user?.branchCode}|${user?.counterCode}`}
         onChange={(e) => onSwitch(e.target.value)}
@@ -200,39 +202,41 @@ export default function Layout() {
         autoFocus={autoFocus}
         onChange={(e) => setSearch(e.target.value)}
         placeholder="Search invoice, customer, PAN or passport..."
-        className="w-full h-10 pl-10 pr-4 text-sm bg-slate-100/80 border border-transparent rounded-xl focus:bg-white"
+        className="w-full h-10 pl-10 pr-4 text-sm !bg-[#f1f4fa] !border-transparent !rounded-full focus:!bg-white focus:!border-[#2b4fd8]"
       />
     </form>
   );
 
   return (
-    <div className="min-h-dvh flex bg-[#f4f7f8]">
-      {/* Desktop sidebar */}
-      <aside className="hidden lg:flex fixed inset-y-0 left-0 z-40 w-64 flex-col bg-[#0a1430] text-slate-300 border-r border-white/5">
+    <div className="min-h-dvh flex bg-canvas">
+      {/* Desktop sidebar: light, like the sign-in page */}
+      <aside className="hidden lg:flex fixed inset-y-0 left-0 z-40 w-64 flex-col bg-white border-r border-[#e8ecf5]">
         <div className="flex items-center gap-3 px-5 h-16">
           <BrandMark />
           <div>
-            <div className="text-white font-semibold text-[15px] leading-tight tracking-tight">HoldOnn</div>
-            <div className="text-[11px] text-slate-400">Forex Billing &amp; Operations</div>
+            <div className="text-navy-800 font-bold text-[16px] leading-tight tracking-tight">HoldOnn</div>
+            <div className="text-[11px] text-slate-500">Forex billing &amp; RBI documents</div>
           </div>
         </div>
 
-        <div className="px-4 pt-2 pb-3">
+        <div className="px-4 pt-2 pb-4">
           <NavLink
             to="/bills/new"
             data-testid="sidebar-new-bill"
-            className="flex items-center justify-center gap-2 h-11 rounded-xl bg-saffron-500 hover:bg-saffron-400 text-slate-950 text-sm font-semibold shadow-lg shadow-saffron-900/30 transition-colors"
+            className="group flex items-center justify-center gap-2 h-11 rounded-xl bg-navy-800 hover:bg-navy-700 text-white text-sm font-semibold transition-colors"
           >
-            <Plus className="w-4 h-4" strokeWidth={2.5} />
+            <span className="w-5 h-5 rounded-md bg-saffron-500 text-navy-950 flex items-center justify-center transition-transform group-hover:rotate-90">
+              <Plus className="w-3.5 h-3.5" strokeWidth={3} />
+            </span>
             New bill
-            <kbd className="ml-1 text-[10px] font-medium text-saffron-900/80 bg-saffron-900/10 rounded px-1.5 py-0.5">F2</kbd>
+            <kbd className="ml-1 text-[10px] font-medium text-white/70 bg-white/10 rounded px-1.5 py-0.5">F2</kbd>
           </NavLink>
         </div>
 
         <nav className="flex-1 px-3 pb-4 overflow-y-auto space-y-5">
           {groups.map((g) => (
             <div key={g.title}>
-              <div className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">{g.title}</div>
+              <div className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">{g.title}</div>
               <div className="space-y-0.5">
                 {g.items.map((item) => {
                   const Icon = item.icon;
@@ -242,16 +246,18 @@ export default function Layout() {
                       to={item.to}
                       end={item.to === '/' || item.to === '/bills' || item.to === '/corporate/bills'}
                       className={({ isActive }) =>
-                        `group relative flex items-center gap-3 px-3 h-10 rounded-lg text-[13px] font-medium transition-colors ${
-                          isActive ? 'bg-white/[0.08] text-white' : 'text-slate-400 hover:bg-white/[0.04] hover:text-slate-100'
+                        `group relative flex items-center gap-3 px-3 h-9 rounded-lg text-[13px] transition-colors ${
+                          isActive
+                            ? 'bg-gradient-to-r from-[#eaf0ff] to-[#f3f6ff] text-navy-800 font-semibold'
+                            : 'text-slate-600 font-medium hover:bg-navy-50 hover:text-navy-800'
                         }`
                       }
                     >
                       {({ isActive }) => (
                         <>
-                          {isActive && <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-saffron-500" />}
-                          <Icon className={`w-[18px] h-[18px] shrink-0 ${isActive ? 'text-saffron-400' : ''}`} />
-                          <span>{item.label}</span>
+                          {isActive && <span className="absolute -left-3 top-1.5 bottom-1.5 w-[3px] rounded-r bg-saffron-500" />}
+                          <Icon className={`w-[17px] h-[17px] shrink-0 transition-colors ${isActive ? 'text-teal-700' : 'text-slate-400 group-hover:text-navy-600'}`} />
+                          <span className="truncate">{item.label}</span>
                         </>
                       )}
                     </NavLink>
@@ -262,18 +268,18 @@ export default function Layout() {
           ))}
         </nav>
 
-        <div className="p-3 border-t border-white/5">
-          <div className="flex items-center gap-3 p-2 rounded-xl">
-            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-teal-400 to-teal-700 text-white flex items-center justify-center text-xs font-bold">
+        <div className="p-3 border-t border-[#eef1f7]">
+          <div className="flex items-center gap-3 p-2 rounded-xl bg-[#f6f8fd]">
+            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-navy-500 to-navy-800 text-white flex items-center justify-center text-xs font-bold ring-2 ring-white shadow-sm">
               {initials}
             </div>
             <div className="flex-1 min-w-0">
-              <div className="text-[13px] font-semibold text-white truncate">{user?.name}</div>
-              <div className="text-[11px] text-slate-400 truncate">
+              <div className="text-[13px] font-semibold text-navy-800 truncate">{user?.name}</div>
+              <div className="text-[11px] text-slate-500 truncate">
                 {user?.roleLabel || user?.role} · {user?.branchCode}
               </div>
             </div>
-            <button onClick={logout} title="Sign out" className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/5">
+            <button onClick={logout} title="Sign out" className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white">
               <LogOut className="w-4 h-4" />
             </button>
           </div>
@@ -282,15 +288,20 @@ export default function Layout() {
 
       <div className="flex-1 flex flex-col min-w-0 lg:pl-64">
         {/* App bar */}
-        <header className="sticky top-0 z-30 bg-white/85 backdrop-blur-xl border-b border-slate-200/80 pt-[env(safe-area-inset-top)]">
+        <header className="sticky top-0 z-30 bg-white/80 backdrop-blur-xl border-b border-[#e8ecf5] pt-[env(safe-area-inset-top)]">
           <div className="h-14 lg:h-16 px-4 sm:px-6 lg:px-8 flex items-center gap-3">
             <div className="flex items-center gap-2.5 lg:hidden">
               <BrandMark size="sm" />
             </div>
-            <div data-testid="app-title" className="lg:hidden text-[17px] font-semibold tracking-tight text-slate-900 truncate">
+            <div data-testid="app-title" className="lg:hidden text-[17px] font-bold tracking-tight text-navy-800 truncate">
               {title}
             </div>
             <div className="hidden md:flex flex-1 max-w-xl">{searchForm(false)}</div>
+            <div className="hidden xl:block flex-1" />
+            <div className="hidden xl:flex flex-col items-end leading-tight mr-1">
+              <span className="text-[11px] text-slate-400">{new Date().toLocaleDateString('en-IN', { weekday: 'long' })}</span>
+              <span className="text-xs font-semibold text-navy-800">{new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+            </div>
             <div className="flex-1 md:hidden" />
             <div className="flex items-center gap-2">
               <button
@@ -301,12 +312,12 @@ export default function Layout() {
                 <Search className="w-5 h-5" />
               </button>
               <div className="hidden sm:block">
-                <InstallButton className="h-9 px-3 text-xs bg-slate-900 text-white hover:bg-slate-800" />
+                <InstallButton className="h-9 px-3 text-xs bg-navy-50 text-navy-800 hover:bg-navy-100 rounded-full" />
               </div>
               <div className="hidden sm:block">{branchSelect}</div>
               <button
                 onClick={() => setMoreOpen(true)}
-                className="lg:hidden w-9 h-9 rounded-full bg-gradient-to-br from-teal-400 to-teal-700 text-white flex items-center justify-center text-xs font-bold"
+                className="lg:hidden w-9 h-9 rounded-full bg-gradient-to-br from-navy-500 to-navy-800 text-white flex items-center justify-center text-xs font-bold ring-2 ring-white shadow-sm"
                 aria-label="Account"
               >
                 {initials}
@@ -331,7 +342,7 @@ export default function Layout() {
             <Suspense
               fallback={
                 <div className="flex items-center justify-center py-24">
-                  <div className="w-7 h-7 rounded-full border-[3px] border-teal-600/20 border-t-teal-600 animate-spin" />
+                  <div className="w-7 h-7 rounded-full border-[3px] border-navy-800/15 border-t-navy-800 animate-spin" />
                 </div>
               }
             >
@@ -345,7 +356,7 @@ export default function Layout() {
       {!onBillScreen && (
         <nav
           data-testid="tab-bar"
-          className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/90 backdrop-blur-xl border-t border-slate-200/80 pb-[env(safe-area-inset-bottom)]"
+          className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/85 backdrop-blur-xl border-t border-[#e8ecf5] shadow-[0_-8px_24px_-16px_rgba(27,37,89,0.25)] pb-[env(safe-area-inset-bottom)]"
         >
           <div className="grid grid-cols-5 h-16 max-w-xl mx-auto">
             {tabs.map((t) => {
@@ -353,10 +364,10 @@ export default function Layout() {
               if (t.primary) {
                 return (
                   <NavLink key={t.to} to={t.to} className="flex flex-col items-center justify-center" data-testid="tab-new-bill">
-                    <span className="w-12 h-12 -mt-5 rounded-2xl bg-saffron-500 text-slate-950 flex items-center justify-center shadow-lg shadow-saffron-700/30 ring-4 ring-[#f4f7f8]">
+                    <span className="w-12 h-12 -mt-5 rounded-2xl bg-gradient-to-b from-navy-700 to-navy-800 text-white flex items-center justify-center shadow-lg shadow-navy-900/30 ring-4 ring-white">
                       <Icon className="w-6 h-6" strokeWidth={2.5} />
                     </span>
-                    <span className="text-[10px] font-semibold text-saffron-700 mt-0.5">{t.label}</span>
+                    <span className="text-[10px] font-semibold text-navy-800 mt-0.5">{t.label}</span>
                   </NavLink>
                 );
               }
@@ -367,13 +378,13 @@ export default function Layout() {
                   end
                   className={({ isActive }) =>
                     `flex flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors ${
-                      isActive ? 'text-[#1d4ed8]' : 'text-slate-500'
+                      isActive ? 'text-navy-800' : 'text-slate-500'
                     }`
                   }
                 >
                   {({ isActive }) => (
                     <>
-                      <span className={`px-4 py-1 rounded-full transition-colors ${isActive ? 'bg-teal-50' : ''}`}>
+                      <span className={`px-4 py-1 rounded-full transition-colors ${isActive ? 'bg-navy-50 text-teal-700' : ''}`}>
                         <Icon className="w-5 h-5" />
                       </span>
                       {t.label}
@@ -385,7 +396,7 @@ export default function Layout() {
             <button
               onClick={() => setMoreOpen(true)}
               data-testid="tab-more"
-              className={`flex flex-col items-center justify-center gap-1 text-[10px] font-semibold ${moreOpen ? 'text-[#1d4ed8]' : 'text-slate-500'}`}
+              className={`flex flex-col items-center justify-center gap-1 text-[10px] font-semibold ${moreOpen ? 'text-navy-800' : 'text-slate-500'}`}
             >
               <span className="px-4 py-1 rounded-full">
                 <Menu className="w-5 h-5" />
@@ -399,16 +410,16 @@ export default function Layout() {
       {/* "More" sheet for phones and tablets */}
       {moreOpen && (
         <div className="lg:hidden fixed inset-0 z-50" data-testid="more-sheet">
-          <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px] sheet-fade" onClick={() => setMoreOpen(false)} />
-          <div className="absolute bottom-0 inset-x-0 bg-white rounded-t-3xl shadow-2xl max-h-[85dvh] overflow-y-auto pb-[calc(1rem+env(safe-area-inset-bottom))] sheet-up">
-            <div className="sticky top-0 bg-white pt-2.5 pb-3 px-5 rounded-t-3xl">
+          <div className="absolute inset-0 bg-navy-950/40 backdrop-blur-[3px] sheet-fade" onClick={() => setMoreOpen(false)} />
+          <div className="absolute bottom-0 inset-x-0 bg-canvas rounded-t-3xl shadow-2xl max-h-[85dvh] overflow-y-auto pb-[calc(1rem+env(safe-area-inset-bottom))] sheet-up">
+            <div className="sticky top-0 z-10 bg-canvas/95 backdrop-blur pt-2.5 pb-3 px-5 rounded-t-3xl">
               <div className="w-10 h-1 rounded-full bg-slate-300 mx-auto mb-3" />
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-full bg-gradient-to-br from-teal-400 to-teal-700 text-white flex items-center justify-center text-sm font-bold">
+                <div className="w-11 h-11 rounded-full bg-gradient-to-br from-navy-500 to-navy-800 text-white flex items-center justify-center text-sm font-bold ring-2 ring-white shadow">
                   {initials}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="font-semibold text-slate-900 truncate">{user?.name}</div>
+                  <div className="font-semibold text-navy-800 truncate">{user?.name}</div>
                   <div className="text-xs text-slate-500 truncate">{user?.roleLabel || user?.role} · {user?.email}</div>
                 </div>
                 <button onClick={() => setMoreOpen(false)} className="w-9 h-9 rounded-full bg-slate-100 flex items-center justify-center text-slate-500" aria-label="Close">
@@ -417,14 +428,14 @@ export default function Layout() {
               </div>
               <div className="flex flex-wrap items-center gap-2 mt-3 sm:hidden">
                 {branchSelect}
-                <InstallButton className="h-9 px-3 text-xs bg-slate-900 text-white" />
+                <InstallButton className="h-9 px-3 text-xs bg-navy-50 text-navy-800 rounded-full" />
               </div>
             </div>
             <div className="px-4 space-y-4">
               {groups.map((g) => (
                 <div key={g.title}>
                   <div className="px-2 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">{g.title}</div>
-                  <div className="bg-slate-50 rounded-2xl divide-y divide-slate-200/70 overflow-hidden">
+                  <div className="bg-white border border-[#e8ecf5] rounded-2xl divide-y divide-[#eef1f7] overflow-hidden shadow-sm shadow-navy-900/5">
                     {g.items.map((item) => {
                       const Icon = item.icon;
                       return (
@@ -433,10 +444,10 @@ export default function Layout() {
                           to={item.to}
                           end={item.to === '/' || item.to === '/bills' || item.to === '/corporate/bills'}
                           className={({ isActive }) =>
-                            `flex items-center gap-3 px-4 h-12 text-sm font-medium ${isActive ? 'text-[#1d4ed8] bg-teal-50' : 'text-slate-700 active:bg-slate-100'}`
+                            `flex items-center gap-3 px-4 h-12 text-sm font-medium ${isActive ? 'text-navy-800 font-semibold bg-[#f0f4ff]' : 'text-slate-700 active:bg-navy-50'}`
                           }
                         >
-                          <span className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center">
+                          <span className="w-8 h-8 rounded-lg bg-navy-50 text-navy-600 flex items-center justify-center">
                             <Icon className="w-4 h-4" />
                           </span>
                           <span className="flex-1">{item.label}</span>

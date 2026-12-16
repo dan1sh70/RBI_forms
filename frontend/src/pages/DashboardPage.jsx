@@ -53,7 +53,7 @@ export default function DashboardPage() {
       {/* Greeting Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="page-title">
             {greeting}, {user?.name?.split(' ')[0] || 'Team'}
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
@@ -63,7 +63,7 @@ export default function DashboardPage() {
         <div className="flex items-center gap-3">
           <Link
             to="/bills/new"
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-sm font-medium rounded-lg shadow-sm transition-colors"
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-navy-800 hover:bg-navy-700 text-white text-sm font-medium rounded-lg shadow-sm transition-colors"
           >
             <Plus className="w-4 h-4" />
             Create new bill

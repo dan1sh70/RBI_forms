@@ -117,7 +117,7 @@ export default function SettingsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">Settings &amp; Configuration</h1>
+        <h1 className="page-title">Settings &amp; Configuration</h1>
         <p className="text-xs text-slate-500">Company profile, foreign currency rates, tax rules, and audit logs.</p>
       </div>
 
@@ -127,7 +127,7 @@ export default function SettingsPage() {
             key={t}
             onClick={() => setTab(t)}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold capitalize ${
-              tab === t ? 'bg-[#1d4ed8] text-white' : 'bg-white text-slate-600 border border-slate-200'
+              tab === t ? 'bg-navy-800 text-white' : 'bg-white text-slate-600 border border-slate-200'
             }`}
           >
             {{ audit: 'Audit Logs', tcs: 'TCS Rules', currencies: 'Currencies & Rates', limits: 'Limits & E-invoice', years: 'Financial Years' }[t] || t}
@@ -198,7 +198,7 @@ export default function SettingsPage() {
           </div>
           {user?.role === 'admin' && (
             <div className="sm:col-span-2 flex justify-end">
-              <button type="submit" className="px-4 py-2 bg-[#1d4ed8] text-white rounded-lg font-medium">
+              <button type="submit" className="px-4 py-2 bg-navy-800 text-white rounded-lg font-medium">
                 Save Company Settings
               </button>
             </div>
@@ -244,7 +244,7 @@ export default function SettingsPage() {
               <input placeholder="Address" value={newBranch.address} onChange={(e) => setNewBranch({ ...newBranch, address: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg disabled:bg-slate-50 w-64" />
               <input placeholder="GST state" value={newBranch.stateCode} onChange={(e) => setNewBranch({ ...newBranch, stateCode: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg disabled:bg-slate-50 w-24" />
               <input placeholder="Counters" value={newBranch.counters} onChange={(e) => setNewBranch({ ...newBranch, counters: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg disabled:bg-slate-50 w-28" />
-              <button className="px-4 py-2 bg-[#1d4ed8] text-white rounded-lg">Add branch</button>
+              <button className="px-4 py-2 bg-navy-800 text-white rounded-lg">Add branch</button>
             </form>
           )}
         </div>

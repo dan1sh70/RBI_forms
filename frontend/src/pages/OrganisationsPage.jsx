@@ -122,7 +122,7 @@ export default function OrganisationsPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Organisations &amp; Agencies</h1>
+          <h1 className="page-title">Organisations &amp; Agencies</h1>
           <p className="text-xs text-slate-500">
             Create &amp; share agencies, manage agency employees, and track records created per agency.
           </p>
@@ -130,7 +130,7 @@ export default function OrganisationsPage() {
         {user?.role === 'admin' && (
           <Link
             to="/organisations/new"
-            className="inline-flex items-center gap-2 px-4 py-2 bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-sm font-medium rounded-lg"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-navy-800 hover:bg-navy-700 text-white text-sm font-medium rounded-lg"
           >
             <Plus className="w-4 h-4" />
             Create Organisation / Agency
@@ -257,7 +257,7 @@ export default function OrganisationsPage() {
             </select>
             <button
               type="submit"
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#1d4ed8] text-white rounded-lg font-medium"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-navy-800 text-white rounded-lg font-medium"
             >
               <UserPlus className="w-4 h-4" /> Add Employee
             </button>
@@ -350,7 +350,7 @@ export default function OrganisationsPage() {
                 <button type="button" onClick={() => setCreateOpen(false)} className="px-4 py-2 border border-slate-200 rounded-lg">
                   Cancel
                 </button>
-                <button type="submit" className="px-4 py-2 bg-[#1d4ed8] text-white rounded-lg font-medium">
+                <button type="submit" className="px-4 py-2 bg-navy-800 text-white rounded-lg font-medium">
                   Create &amp; Enable Agency
                 </button>
               </div>

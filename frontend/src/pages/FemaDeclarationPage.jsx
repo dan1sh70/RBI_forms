@@ -86,7 +86,7 @@ export default function FemaDeclarationPage() {
   return (
     <form onSubmit={handleGenerate} className="max-w-4xl space-y-5">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">Page 4 — FEMA Declaration u/s 10(5)</h1>
+        <h1 className="page-title">Page 4 — FEMA Declaration u/s 10(5)</h1>
         <p className="text-xs text-slate-500">Fill only FEMA payment details, FFMC certificate, and signatures.</p>
       </div>
 

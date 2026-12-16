@@ -104,7 +104,7 @@ export default function StockPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">Currency Stock</h1>
+        <h1 className="page-title">Currency Stock</h1>
         <p className="text-xs text-slate-500">
           Live balances from the stock ledger. Every issued bill, transfer and reversal posts here automatically.
         </p>
@@ -214,7 +214,7 @@ export default function StockPage() {
                 onChange={(e) => setOpening({ ...opening, rate: e.target.value })}
                 className="px-3 py-2 border border-slate-200 rounded-lg"
               />
-              <button className="px-4 py-2 bg-[#1d4ed8] text-white rounded-lg">Post entry</button>
+              <button className="px-4 py-2 bg-navy-800 text-white rounded-lg">Post entry</button>
             </div>
           </form>
         )}

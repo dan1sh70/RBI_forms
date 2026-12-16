@@ -492,7 +492,7 @@ export default function CreateBillPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">Create New Bill</h1>
+        <h1 className="page-title">Create New Bill</h1>
         <p className="text-xs text-slate-500">
           Buy or sell several currencies on one bill. Stock, GST and TCS are worked out as you type.
         </p>
@@ -542,7 +542,7 @@ export default function CreateBillPage() {
                   {lastBill.countryToVisit ? `, ${lastBill.countryToVisit}` : ''}
                 </span>
                 <button type="button" onClick={repeatLastBill} data-testid="repeat-last-bill"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1d4ed8] text-white font-medium">
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-navy-800 text-white font-medium">
                   <Repeat2 className="w-3.5 h-3.5" /> Repeat at today&apos;s rates
                 </button>
               </div>
@@ -911,14 +911,14 @@ export default function CreateBillPage() {
                       </span>
                     </div>
                     <div className="h-1.5 mt-1 rounded-full bg-slate-100 overflow-hidden">
-                      <div className="h-full bg-[#1d4ed8]" style={{ width: `${Math.min(100, ((preview.lrs.priorUsdThisYear + preview.usdEquivalent) / preview.lrs.limitUsd) * 100)}%` }} />
+                      <div className="h-full bg-navy-800" style={{ width: `${Math.min(100, ((preview.lrs.priorUsdThisYear + preview.usdEquivalent) / preview.lrs.limitUsd) * 100)}%` }} />
                     </div>
                   </div>
                 )}
                 <div className="flex justify-between text-xs text-slate-500"><span>Round off</span><span>{inr(preview.roundOff)}</span></div>
                 <div className="pt-3 border-t border-slate-200 flex justify-between items-center">
                   <span className="font-semibold text-slate-900">{transactionType === 'Sale' ? 'Customer pays' : 'We pay customer'}</span>
-                  <span className="text-xl font-bold text-[#1d4ed8]">{inr(preview.totalInvoiceValue)}</span>
+                  <span className="text-xl font-bold text-navy-800">{inr(preview.totalInvoiceValue)}</span>
                 </div>
               </div>
             ) : (
@@ -950,7 +950,7 @@ export default function CreateBillPage() {
                 disabled={submitting || !canIssue}
                 title={canIssue ? '' : 'Fix the items in red, or save as a draft for a manager to issue'}
                 onClick={() => handleCreateAndGenerate(true)}
-                className="w-full py-2.5 bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-sm font-medium rounded-lg flex items-center justify-center gap-2 disabled:opacity-60"
+                className="w-full py-2.5 bg-navy-800 hover:bg-navy-700 text-white text-sm font-medium rounded-lg flex items-center justify-center gap-2 disabled:opacity-60"
               >
                 <Send className="w-4 h-4" />
                 {submitting ? 'Processing...' : 'Issue bill and print'}
@@ -995,11 +995,11 @@ export default function CreateBillPage() {
         <div className="xl:hidden sticky bottom-0 z-20 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-white/90 backdrop-blur-xl border-t border-slate-200 shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.15)] flex items-center justify-between gap-3">
           <div className="text-sm">
             <span className="text-slate-500">{transactionType === 'Sale' ? 'Customer pays' : 'We pay customer'} </span>
-            <span className="font-bold text-[#1d4ed8] text-lg">{inr(preview.totalInvoiceValue)}</span>
+            <span className="font-bold text-navy-800 text-lg">{inr(preview.totalInvoiceValue)}</span>
             {preview.compliance?.blocks?.length > 0 && <span className="ml-2 text-xs font-medium text-rose-700">{preview.compliance.blocks.length} problem(s) to fix</span>}
           </div>
           <button type="button" onClick={() => document.getElementById('bill-summary')?.scrollIntoView({ behavior: 'smooth' })}
-            className="px-4 py-2 text-sm font-medium rounded-lg bg-[#1d4ed8] text-white">
+            className="px-4 py-2 text-sm font-medium rounded-lg bg-navy-800 text-white">
             Review and issue
           </button>
         </div>

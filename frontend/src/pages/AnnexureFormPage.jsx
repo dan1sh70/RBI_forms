@@ -79,7 +79,7 @@ export default function AnnexureFormPage() {
   return (
     <form onSubmit={handleGenerate} className="max-w-4xl space-y-5">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">Page 3 — Annexure (Purpose Codes)</h1>
+        <h1 className="page-title">Page 3 — Annexure (Purpose Codes)</h1>
         <p className="text-xs text-slate-500">Select purpose of travel checkboxes, currency notes, and travel card details.</p>
       </div>
 

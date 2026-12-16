@@ -70,7 +70,7 @@ export default function StaffPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">Users, Roles &amp; Branch Access</h1>
+        <h1 className="page-title">Users, Roles &amp; Branch Access</h1>
         <p className="text-xs text-slate-500">Each user works at one branch at a time and can switch to the other branches you allow.</p>
       </div>
 
@@ -89,7 +89,7 @@ export default function StaffPage() {
         </div>
         <div className="flex items-center justify-between gap-3">
           <p className="text-xs text-slate-500">{ROLES.find((r) => r.id === form.role)?.help}</p>
-          <button type="submit" className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#1d4ed8] text-white rounded-lg font-medium shrink-0">
+          <button type="submit" className="inline-flex items-center gap-1.5 px-4 py-2 bg-navy-800 text-white rounded-lg font-medium shrink-0">
             <UserPlus className="w-4 h-4" /> Add user
           </button>
         </div>

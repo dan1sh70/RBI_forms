@@ -103,7 +103,7 @@ export default function FormA2Page() {
   return (
     <form onSubmit={handleGenerate} className="max-w-4xl space-y-5">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">Page 2 — Form A2</h1>
+        <h1 className="page-title">Page 2 — Form A2</h1>
         <p className="text-xs text-slate-500">Application cum Declaration — fill only Form A2 applicant &amp; remittance details.</p>
       </div>
 

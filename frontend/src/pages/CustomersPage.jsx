@@ -83,12 +83,12 @@ export default function CustomersPage() {
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">Customers</h1>
+          <h1 className="page-title">Customers</h1>
           <p className="text-xs text-slate-500">Manage KYC, PAN, and passport records for forex transactions.</p>
         </div>
         <Link
           to="/customers/new"
-          className="inline-flex items-center gap-2 px-4 py-2 bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-sm font-medium rounded-lg"
+          className="inline-flex items-center gap-2 px-4 py-2 bg-navy-800 hover:bg-navy-700 text-white text-sm font-medium rounded-lg"
         >
           <UserPlus className="w-4 h-4" />
           Register Customer
@@ -279,7 +279,7 @@ export default function CustomersPage() {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-4 py-2 text-sm bg-[#1d4ed8] text-white rounded-lg font-medium disabled:opacity-60"
+                  className="px-4 py-2 text-sm bg-navy-800 text-white rounded-lg font-medium disabled:opacity-60"
                 >
                   {saving ? 'Saving...' : 'Save Customer'}
                 </button>

@@ -177,7 +177,7 @@ export default function PdfPreviewModal({ documentId, fileName, onClose }) {
           <a
             href={fileUrl}
             download={fileName || 'bill.pdf'}
-            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-[#1d4ed8] hover:bg-[#2563eb] text-white text-xs font-semibold"
+            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-saffron-500 hover:bg-saffron-400 !text-navy-950 text-white text-xs font-semibold"
           >
             <Download className="w-4 h-4" />
             <span className="hidden sm:inline">Download</span>

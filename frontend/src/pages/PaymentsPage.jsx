@@ -15,7 +15,7 @@ export default function PaymentsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">Payments</h1>
+        <h1 className="page-title">Payments</h1>
         <p className="text-xs text-slate-500">Track Cash, Cheque/DD, Bank Transfer, Card, and UPI receipts.</p>
       </div>
       <div className="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto">

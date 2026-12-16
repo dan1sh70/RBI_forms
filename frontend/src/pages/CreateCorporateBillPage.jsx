@@ -200,7 +200,7 @@ export default function CreateCorporateBillPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-slate-900">New Corporate Bill</h1>
+          <h1 className="page-title">New Corporate Bill</h1>
           <p className="text-xs text-slate-500">
             Bill of Supply for currency sold to or bought from another FFMC, AD bank, RMC or franchisee. No GST: inter se dealer trades are exempt.
           </p>
@@ -396,7 +396,7 @@ export default function CreateCorporateBillPage() {
                 <div className="flex justify-between text-xs text-slate-500"><span>Round off</span><span>{inr(preview.roundOff)}</span></div>
                 <div className="pt-3 border-t border-slate-200 flex justify-between items-center">
                   <span className="font-semibold text-slate-900">{isSale ? 'Party pays' : 'We pay party'}</span>
-                  <span className="text-xl font-bold text-[#1d4ed8] tabular-nums">{inr(preview.totalInvoiceValue)}</span>
+                  <span className="text-xl font-bold text-navy-800 tabular-nums">{inr(preview.totalInvoiceValue)}</span>
                 </div>
                 <p className="text-[11px] text-slate-500 italic">{preview.totalInvoiceValueInWords}</p>
               </div>
@@ -405,7 +405,7 @@ export default function CreateCorporateBillPage() {
 
             <div className="space-y-2 pt-2">
               <button type="button" disabled={submitting || !canIssue || !party} onClick={() => submit(true)} data-testid="corp-issue"
-                className="w-full py-2.5 bg-[#1d4ed8] hover:bg-[#1e40af] text-white text-sm font-medium rounded-lg flex items-center justify-center gap-2 disabled:opacity-60">
+                className="w-full py-2.5 bg-navy-800 hover:bg-navy-700 text-white text-sm font-medium rounded-lg flex items-center justify-center gap-2 disabled:opacity-60">
                 <Send className="w-4 h-4" /> {submitting ? 'Processing...' : 'Issue bill and print'}
               </button>
               <button type="button" disabled={submitting || !party} onClick={() => submit(false)}

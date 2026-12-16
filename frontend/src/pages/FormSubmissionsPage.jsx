@@ -15,7 +15,7 @@ export default function FormSubmissionsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">Form Submissions</h1>
+        <h1 className="page-title">Form Submissions</h1>
         <p className="text-xs text-slate-500">Submitted dynamic compliance forms linked to customers and invoices.</p>
       </div>
       <div className="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto">

@@ -30,7 +30,7 @@ const ProtectedRoute = ({ children }) => {
   const { user, loading } = useAuth();
   if (loading) {
     return (
-      <div className="min-h-dvh flex flex-col items-center justify-center gap-4 bg-[#f4f7f8]">
+      <div className="min-h-dvh flex flex-col items-center justify-center gap-4 bg-[#f5f7fc]">
         <img src="/favicon.svg" alt="" className="w-14 h-14 rounded-2xl shadow-lg shadow-teal-900/20" />
         <div className="w-6 h-6 rounded-full border-[3px] border-teal-600/20 border-t-teal-600 animate-spin" />
       </div>

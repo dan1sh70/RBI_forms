@@ -18,7 +18,7 @@ export default function PdfDocumentsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">PDF Documents</h1>
+        <h1 className="page-title">PDF Documents</h1>
         <p className="text-xs text-slate-500">Private storage archive of generated 4-page A4 RBI compliance PDFs.</p>
       </div>
 
