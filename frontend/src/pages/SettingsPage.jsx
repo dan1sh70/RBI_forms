@@ -121,14 +121,12 @@ export default function SettingsPage() {
         <p className="text-xs text-slate-500">Company profile, foreign currency rates, tax rules, and audit logs.</p>
       </div>
 
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+      <div className="segmented">
         {['company', 'branches', 'currencies', 'limits', 'taxes', 'tcs', 'years', ...(user?.role === 'admin' ? ['audit'] : [])].map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold capitalize ${
-              tab === t ? 'bg-navy-800 text-white' : 'bg-white text-slate-600 border border-slate-200'
-            }`}
+            className={`segmented-item capitalize ${tab === t ? 'is-active' : ''}`}
           >
             {{ audit: 'Audit Logs', tcs: 'TCS Rules', currencies: 'Currencies & Rates', limits: 'Limits & E-invoice', years: 'Financial Years' }[t] || t}
           </button>
@@ -211,7 +209,7 @@ export default function SettingsPage() {
           <p className="text-xs text-slate-500">Bills, stock and reports are kept per branch. Counters are the desks inside a branch, e.g. C1, C2.</p>
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-xs font-medium text-slate-500 border-b border-slate-100">
+              <tr className="text-left border-b border-[#eef1f7]">
                 <th className="pb-2">Code</th>
                 <th className="pb-2">Name</th>
                 <th className="pb-2">Address</th>
@@ -221,7 +219,7 @@ export default function SettingsPage() {
                 {isAdmin && <th className="pb-2" />}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#eef1f7]">
               {branches.map((b) => (
                 <tr key={b._id}>
                   <td className="py-2 font-semibold">{b.code}</td>
@@ -231,7 +229,7 @@ export default function SettingsPage() {
                   <td className="py-2"><input disabled={!isAdmin} value={b.countersText ?? (b.counters || []).join(', ')} onChange={(e) => editBranch(b._id, { countersText: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg disabled:bg-slate-50 w-28" /></td>
                   <td className="py-2"><input type="checkbox" disabled={!isAdmin} checked={b.isActive} onChange={(e) => editBranch(b._id, { isActive: e.target.checked })} /></td>
                   {isAdmin && (
-                    <td className="py-2 text-right"><button onClick={() => saveBranch(b)} className="px-3 py-1 text-xs bg-slate-900 text-white rounded-md">Save</button></td>
+                    <td className="py-2 text-right"><button onClick={() => saveBranch(b)} className="px-3 py-1 text-xs bg-navy-800 hover:bg-navy-700 text-white rounded-md">Save</button></td>
                   )}
                 </tr>
               ))}
@@ -270,7 +268,7 @@ export default function SettingsPage() {
             <span className="text-slate-700">GST e-invoice: generate an IRN and QR code for B2B bills (customer has a GSTIN)</span>
             <input type="checkbox" disabled={!isAdmin} checked={company.eInvoiceEnabled !== false} onChange={(e) => setCompany({ ...company, eInvoiceEnabled: e.target.checked })} className="w-4 h-4" />
           </label>
-          {isAdmin && <button className="px-4 py-2 bg-slate-900 text-white rounded-lg">Save limits</button>}
+          {isAdmin && <button className="px-4 py-2 bg-navy-800 hover:bg-navy-700 text-white rounded-lg">Save limits</button>}
         </form>
       )}
 
@@ -283,19 +281,19 @@ export default function SettingsPage() {
           {isAdmin && (
             <div className="flex gap-2">
               <input placeholder="Year to lock, e.g. 2025-26" value={fyToLock} onChange={(e) => setFyToLock(e.target.value)} className="px-3 py-2 border border-slate-200 rounded-lg disabled:bg-slate-50 w-56" />
-              <button onClick={lockYear} className="px-4 py-2 bg-slate-900 text-white rounded-lg">Lock year</button>
+              <button onClick={lockYear} className="px-4 py-2 bg-navy-800 hover:bg-navy-700 text-white rounded-lg">Lock year</button>
             </div>
           )}
           <table className="w-full">
             <thead>
-              <tr className="text-left text-xs font-medium text-slate-500 border-b border-slate-100">
+              <tr className="text-left border-b border-[#eef1f7]">
                 <th className="pb-2">Year</th>
                 <th className="pb-2">Locked by</th>
                 <th className="pb-2">Locked at</th>
                 {isAdmin && <th className="pb-2" />}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#eef1f7]">
               {fyLocks.items.map((l) => (
                 <tr key={l._id}>
                   <td className="py-2 font-semibold">{l.financialYear}</td>
@@ -307,7 +305,7 @@ export default function SettingsPage() {
                 </tr>
               ))}
               {fyLocks.items.length === 0 && (
-                <tr><td colSpan={4} className="py-4 text-center text-xs text-slate-400">No years locked.</td></tr>
+                <tr><td colSpan={4}><div className="empty-state auto">No years locked.</div></td></tr>
               )}
             </tbody>
           </table>
@@ -329,7 +327,7 @@ export default function SettingsPage() {
           </p>
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-xs font-medium text-slate-500 border-b border-slate-100">
+              <tr className="text-left border-b border-[#eef1f7]">
                 <th className="pb-2.5">Code</th>
                 <th className="pb-2.5">Name</th>
                 <th className="pb-2.5">Reference rate</th>
@@ -342,7 +340,7 @@ export default function SettingsPage() {
                 {isAdmin && <th className="pb-2.5" />}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#eef1f7]">
               {currencies.map((c) => (
                 <tr key={c._id}>
                   <td className="py-2 font-semibold text-slate-900">{c.code}</td>
@@ -359,7 +357,7 @@ export default function SettingsPage() {
                   <td className="py-2 text-xs text-slate-500">{c.rateDate ? new Date(c.rateDate).toLocaleString('en-IN') : ''}</td>
                   {isAdmin && (
                     <td className="py-2 text-right">
-                      <button onClick={() => saveCurrency(c)} className="px-3 py-1 text-xs bg-slate-900 text-white rounded-md">Save</button>
+                      <button onClick={() => saveCurrency(c)} className="px-3 py-1 text-xs bg-navy-800 hover:bg-navy-700 text-white rounded-md">Save</button>
                     </td>
                   )}
                 </tr>
@@ -377,7 +375,7 @@ export default function SettingsPage() {
           </p>
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-xs font-medium text-slate-500 border-b border-slate-100">
+              <tr className="text-left border-b border-[#eef1f7]">
                 <th className="pb-2.5">Purpose</th>
                 <th className="pb-2.5">Rate %</th>
                 <th className="pb-2.5">Threshold (INR per year)</th>
@@ -385,7 +383,7 @@ export default function SettingsPage() {
                 {isAdmin && <th className="pb-2.5" />}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#eef1f7]">
               {tcsRules.map((r) => (
                 <tr key={r._id}>
                   <td className="py-2 text-slate-800">{r.label}</td>
@@ -400,7 +398,7 @@ export default function SettingsPage() {
                   </td>
                   {isAdmin && (
                     <td className="py-2 text-right">
-                      <button onClick={() => saveTcs(r)} className="px-3 py-1 text-xs bg-slate-900 text-white rounded-md">Save</button>
+                      <button onClick={() => saveTcs(r)} className="px-3 py-1 text-xs bg-navy-800 hover:bg-navy-700 text-white rounded-md">Save</button>
                     </td>
                   )}
                 </tr>
@@ -418,7 +416,7 @@ export default function SettingsPage() {
           </p>
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-xs font-medium text-slate-500 border-b border-slate-100">
+              <tr className="text-left border-b border-[#eef1f7]">
                 <th className="pb-2.5">Name</th>
                 <th className="pb-2.5">Code</th>
                 <th className="pb-2.5">Percentage</th>
@@ -426,7 +424,7 @@ export default function SettingsPage() {
                 <th className="pb-2.5">Status</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#eef1f7]">
               {taxes.map((t) => (
                 <tr key={t._id}>
                   <td className="py-3 font-medium text-slate-900">{t.name}</td>
@@ -449,14 +447,14 @@ export default function SettingsPage() {
         <div className="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-xs font-medium text-slate-500 border-b border-slate-100">
+              <tr className="text-left border-b border-[#eef1f7]">
                 <th className="pb-2.5">Time</th>
                 <th className="pb-2.5">User</th>
                 <th className="pb-2.5">Action</th>
                 <th className="pb-2.5">Resource</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#eef1f7]">
               {logs.map((l) => (
                 <tr key={l._id}>
                   <td className="py-2.5 text-xs text-slate-500">{new Date(l.createdAt).toLocaleString('en-IN')}</td>

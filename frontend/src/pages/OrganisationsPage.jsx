@@ -142,7 +142,7 @@ export default function OrganisationsPage() {
       <div className="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-left text-xs font-medium text-slate-500 border-b border-slate-100">
+            <tr className="text-left border-b border-[#eef1f7]">
               <th className="pb-2.5">Organisation</th>
               <th className="pb-2.5">Agency Owner</th>
               <th className="pb-2.5">Employees</th>
@@ -151,9 +151,9 @@ export default function OrganisationsPage() {
               <th className="pb-2.5 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-[#eef1f7]">
             {orgs.map((org) => (
-              <tr key={org._id} className="hover:bg-slate-50/70">
+              <tr key={org._id} className="hover:bg-[#f6f8fe]">
                 <td className="py-3">
                   <div className="font-semibold text-slate-900 flex items-center gap-2">
                     {org.logoUrl ? (
@@ -199,9 +199,7 @@ export default function OrganisationsPage() {
             ))}
             {orgs.length === 0 && (
               <tr>
-                <td colSpan={6} className="py-8 text-center text-slate-400 text-xs">
-                  No organisations created yet.
-                </td>
+                <td colSpan={6}><div className="empty-state auto">No organisations created yet.</div></td>
               </tr>
             )}
           </tbody>
@@ -266,7 +264,7 @@ export default function OrganisationsPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-left text-xs font-medium text-slate-500 border-b border-slate-100">
+                <tr className="text-left border-b border-[#eef1f7]">
                   <th className="pb-2">Name</th>
                   <th className="pb-2">Email</th>
                   <th className="pb-2">Role</th>
@@ -274,7 +272,7 @@ export default function OrganisationsPage() {
                   <th className="pb-2">Volume (INR)</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[#eef1f7]">
                 {employees.map((emp) => (
                   <tr key={emp._id}>
                     <td className="py-2.5 font-medium text-slate-900">{emp.name}</td>

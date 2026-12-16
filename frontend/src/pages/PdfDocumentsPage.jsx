@@ -25,7 +25,7 @@ export default function PdfDocumentsPage() {
       <div className="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-left text-xs font-medium text-slate-500 border-b border-slate-100">
+            <tr className="text-left border-b border-[#eef1f7]">
               <th className="pb-2.5">File Name</th>
               <th className="pb-2.5">Invoice No</th>
               <th className="pb-2.5">Customer</th>
@@ -34,9 +34,9 @@ export default function PdfDocumentsPage() {
               <th className="pb-2.5 text-right">Action</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-[#eef1f7]">
             {docs.map((d) => (
-              <tr key={d._id} className="hover:bg-slate-50/70">
+              <tr key={d._id} className="hover:bg-[#f6f8fe]">
                 <td className="py-3 font-medium text-slate-900 flex items-center gap-2">
                   <FileCheck2 className="w-4 h-4 text-teal-700" />
                   {d.fileName}
@@ -65,9 +65,7 @@ export default function PdfDocumentsPage() {
             ))}
             {docs.length === 0 && (
               <tr>
-                <td colSpan={6} className="py-8 text-center text-slate-400 text-xs">
-                  No PDFs generated yet.
-                </td>
+                <td colSpan={6}><div className="empty-state auto">No PDFs generated yet.</div></td>
               </tr>
             )}
           </tbody>

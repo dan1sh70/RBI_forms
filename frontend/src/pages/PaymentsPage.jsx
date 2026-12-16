@@ -21,7 +21,7 @@ export default function PaymentsPage() {
       <div className="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-left text-xs font-medium text-slate-500 border-b border-slate-100">
+            <tr className="text-left border-b border-[#eef1f7]">
               <th className="pb-2.5">Invoice</th>
               <th className="pb-2.5">Customer</th>
               <th className="pb-2.5">Mode</th>
@@ -29,7 +29,7 @@ export default function PaymentsPage() {
               <th className="pb-2.5">Date</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-[#eef1f7]">
             {payments.map((p) => (
               <tr key={p._id}>
                 <td className="py-3 font-medium text-teal-700">{p.invoiceId?.invoiceNumber || '—'}</td>
@@ -41,9 +41,7 @@ export default function PaymentsPage() {
             ))}
             {payments.length === 0 && (
               <tr>
-                <td colSpan={5} className="py-8 text-center text-slate-400 text-xs">
-                  No payment records yet.
-                </td>
+                <td colSpan={5}><div className="empty-state auto">No payment records yet.</div></td>
               </tr>
             )}
           </tbody>

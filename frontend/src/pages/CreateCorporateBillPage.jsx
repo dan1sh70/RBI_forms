@@ -229,7 +229,7 @@ export default function CreateCorporateBillPage() {
                   className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg"
                   data-testid="party-search"
                 />
-                <div className="mt-2 border border-slate-100 rounded-lg divide-y divide-slate-100 max-h-72 overflow-y-auto">
+                <div className="mt-2 border border-slate-100 rounded-lg divide-y divide-[#eef1f7] max-h-72 overflow-y-auto">
                   {matches.length === 0 && (
                     <div className="px-3 py-4 text-xs text-slate-500">
                       No party found. <button type="button" className="text-teal-700 font-medium hover:underline" onClick={() => setPartyModal({ partyName: partyQuery.toUpperCase() })}>Add “{partyQuery || 'new party'}”</button>

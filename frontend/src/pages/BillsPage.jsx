@@ -431,7 +431,7 @@ export default function BillsPage({ corporate = false }) {
                 <th className="py-3 pl-3 pr-5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#eef1f7]">
               {loading && !invoices.length && [0, 1, 2].map((i) => (
                 <tr key={`sk${i}`}>
                   <td colSpan={7} className="py-4 px-5"><div className="skeleton h-9" /></td>

@@ -25,7 +25,7 @@ const inputCls = 'px-3 py-2 text-sm border border-slate-200 rounded-lg';
 
 // FLM 1 and FLM 8 share a layout: particulars down the side, one column per currency.
 function SummaryGrid({ report }) {
-  if (!report.currencies.length) return <p className="text-xs text-slate-400 py-6 text-center">No stock movement in this period.</p>;
+  if (!report.currencies.length) return <div className="empty-state auto">No stock movement in this period.</div>;
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
@@ -37,7 +37,7 @@ function SummaryGrid({ report }) {
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100">
+        <tbody className="divide-y divide-[#eef1f7]">
           {report.rows.map((r) => (
             <tr key={r.key} className={r.total ? 'font-semibold bg-slate-50' : ''}>
               <td className="py-1.5 pr-4 text-slate-700">{r.label}</td>
@@ -183,12 +183,12 @@ export default function ReportsPage() {
         </p>
       </div>
 
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
+      <div className="segmented">
         {TABS.map((t) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold ${tab === t.id ? 'bg-navy-800 text-white' : 'bg-white text-slate-600 border border-slate-200'}`}
+            className={`segmented-item ${tab === t.id ? 'is-active' : ''}`}
           >
             {t.label}
           </button>
@@ -217,11 +217,11 @@ export default function ReportsPage() {
           {tab === 'dayclose' && labelled('Day to close', <input type="date" value={closeDate} max={istToday()} onChange={(e) => setCloseDate(e.target.value)} className={inputCls} />)}
 
           {tab === 'dayclose' ? (
-            <button onClick={doClose} className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 text-white text-sm rounded-lg">
+            <button onClick={doClose} className="inline-flex items-center gap-1.5 px-4 py-2 bg-navy-800 hover:bg-navy-700 text-white text-sm rounded-lg">
               <Lock className="w-4 h-4" /> Close day
             </button>
           ) : (
-            <button onClick={load} className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 text-white text-sm rounded-lg">
+            <button onClick={load} className="inline-flex items-center gap-1.5 px-4 py-2 bg-navy-800 hover:bg-navy-700 text-white text-sm rounded-lg">
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Show
             </button>
           )}
@@ -241,7 +241,7 @@ export default function ReportsPage() {
           <>
             <div className="text-xs text-slate-500">
               Daily Summary and Balance Book (Annex IV) · {report.branchCode === 'ALL' ? 'All branches' : report.branchCode} · {report.from}
-              {report.dayClosed && <span className="ml-2 px-2 py-0.5 rounded-full bg-slate-900 text-white">Day closed</span>}
+              {report.dayClosed && <span className="ml-2 px-2 py-0.5 rounded-full bg-navy-800 hover:bg-navy-700 text-white">Day closed</span>}
             </div>
             <SummaryGrid report={report} />
           </>
@@ -266,7 +266,7 @@ export default function ReportsPage() {
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-[#eef1f7]">
                   {report.rows.map((r, i) => (
                     <tr key={i} className={r.status === 'reversed' ? 'text-slate-400 line-through' : ''}>
                       <td className="py-1.5 pr-3">{r.date}</td>
@@ -296,7 +296,7 @@ export default function ReportsPage() {
                     <th className="pb-2 text-right">INR</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-[#eef1f7]">
                   {(report.summary || report.purposeWise).map((g) => (
                     <tr key={g.key}>
                       <td className="py-1.5">{g.key}</td>
@@ -349,7 +349,7 @@ export default function ReportsPage() {
                   {isAdmin && <th className="pb-2" />}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[#eef1f7]">
                 {closes.map((c) => (
                   <tr key={c._id}>
                     <td className="py-2 font-medium">{c.businessDate}</td>
@@ -370,7 +370,7 @@ export default function ReportsPage() {
                 ))}
                 {closes.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="py-6 text-center text-xs text-slate-400">No days closed yet.</td>
+                    <td colSpan={6}><div className="empty-state auto">No days closed yet.</div></td>
                   </tr>
                 )}
               </tbody>

@@ -115,7 +115,7 @@ export default function CustomersPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-xs font-medium text-slate-500 border-b border-slate-100">
+              <tr className="text-left border-b border-[#eef1f7]">
                 <th className="pb-2.5">Full Name</th>
                 <th className="pb-2.5">PAN</th>
                 <th className="pb-2.5">Passport</th>
@@ -124,16 +124,14 @@ export default function CustomersPage() {
                 <th className="pb-2.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#eef1f7]">
               {customers.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-slate-400 text-xs">
-                    No customers found.
-                  </td>
+                  <td colSpan={6}><div className="empty-state auto">No customers found.</div></td>
                 </tr>
               ) : (
                 customers.map((c) => (
-                  <tr key={c._id} className="hover:bg-slate-50/70">
+                  <tr key={c._id} className="hover:bg-[#f6f8fe]">
                     <td className="py-3 font-medium text-slate-900">{c.fullName}</td>
                     <td className="py-3 font-mono text-xs text-slate-700">{c.panNumber}</td>
                     <td className="py-3 font-mono text-xs text-slate-600">{c.passportNumber || '—'}</td>

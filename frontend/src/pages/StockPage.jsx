@@ -114,7 +114,7 @@ export default function StockPage() {
         <h2 className="text-sm font-semibold text-slate-900 mb-3">Balances by branch</h2>
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-left text-xs font-medium text-slate-500 border-b border-slate-100">
+            <tr className="text-left border-b border-[#eef1f7]">
               <th className="pb-2">Branch</th>
               <th className="pb-2">Currency</th>
               <th className="pb-2">Instrument</th>
@@ -123,7 +123,7 @@ export default function StockPage() {
               <th className="pb-2 text-right">Balance</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-[#eef1f7]">
             {balances.map((b) => {
               const low = b.instrument === 'CN' && b.balance < reorderLevel(b.currencyCode);
               return (
@@ -142,7 +142,7 @@ export default function StockPage() {
             })}
             {balances.length === 0 && (
               <tr>
-                <td colSpan={6} className="py-6 text-center text-xs text-slate-400">No stock yet. Post opening stock to begin.</td>
+                <td colSpan={6}><div className="empty-state auto">No stock yet. Post opening stock to begin.</div></td>
               </tr>
             )}
           </tbody>
@@ -179,7 +179,7 @@ export default function StockPage() {
               onChange={(e) => setTransfer({ ...transfer, quantity: e.target.value })}
               className="px-3 py-2 border border-slate-200 rounded-lg"
             />
-            <button className="px-4 py-2 bg-slate-900 text-white rounded-lg">Post transfer</button>
+            <button className="px-4 py-2 bg-navy-800 hover:bg-navy-700 text-white rounded-lg">Post transfer</button>
           </div>
         </form>
 
@@ -233,7 +233,7 @@ export default function StockPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-xs font-medium text-slate-500 border-b border-slate-100">
+              <tr className="text-left border-b border-[#eef1f7]">
                 <th className="pb-2">Date</th>
                 <th className="pb-2">Branch</th>
                 <th className="pb-2">Currency</th>
@@ -244,7 +244,7 @@ export default function StockPage() {
                 <th className="pb-2 text-right">Rate</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#eef1f7]">
               {ledger.map((e) => (
                 <tr key={e._id}>
                   <td className="py-2 text-slate-600">{new Date(e.entryDate).toLocaleDateString('en-IN')}</td>

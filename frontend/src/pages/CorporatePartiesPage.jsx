@@ -209,7 +209,7 @@ export default function CorporatePartiesPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-xs font-medium text-slate-500 border-b border-slate-100">
+              <tr className="text-left border-b border-[#eef1f7]">
                 <th className="pb-2.5">Party</th>
                 <th className="pb-2.5">Type</th>
                 <th className="pb-2.5">GSTIN / PAN</th>
@@ -218,18 +218,20 @@ export default function CorporatePartiesPage() {
                 <th className="pb-2.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#eef1f7]">
               {!loading && parties.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center">
-                    <Building2 className="w-8 h-8 mx-auto text-slate-300" />
-                    <div className="mt-2 text-sm font-medium text-slate-700">No corporate parties yet</div>
-                    <div className="text-xs text-slate-400">Add the FFMCs and banks you deal with to bill them.</div>
+                  <td colSpan={6}>
+                    <div className="empty-state">
+                      <div className="empty-icon"><Building2 className="w-5 h-5" /></div>
+                      <div className="empty-title">No corporate parties yet</div>
+                      <div>Add the FFMCs and banks you deal with to bill them.</div>
+                    </div>
                   </td>
                 </tr>
               )}
               {parties.map((p) => (
-                <tr key={p._id} className={`hover:bg-slate-50/70 ${p.isActive ? '' : 'opacity-60'}`}>
+                <tr key={p._id} className={`hover:bg-[#f6f8fe] ${p.isActive ? '' : 'opacity-60'}`}>
                   <td className="py-3 pr-3">
                     <div className="font-medium text-slate-900">{p.partyName}</div>
                     <div className="text-[11px] font-mono text-slate-500">{p.partyCode}{p.isActive ? '' : ' · inactive'}</div>

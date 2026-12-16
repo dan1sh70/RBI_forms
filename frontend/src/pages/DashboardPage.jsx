@@ -133,7 +133,7 @@ export default function DashboardPage() {
                   <th className="pb-2.5">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[#eef1f7]">
                 {data.recentInvoices.length === 0 ? (
                   <tr>
                     <td colSpan={5}>
@@ -245,7 +245,7 @@ export default function DashboardPage() {
                   <th className="pb-2 pl-3 text-right">Buy / Sell</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[#eef1f7]">
                 {data.stock.map((c) => (
                   <tr key={c.code} className={c.low ? 'bg-amber-50/60' : 'hover:bg-[#f6f8fe]'}>
                     <td className="py-2.5 font-semibold text-navy-800">

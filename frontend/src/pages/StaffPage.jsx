@@ -98,7 +98,7 @@ export default function StaffPage() {
       <div className="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-left text-xs font-medium text-slate-500 border-b border-slate-100">
+            <tr className="text-left border-b border-[#eef1f7]">
               <th className="pb-2.5">Name</th>
               <th className="pb-2.5">Email</th>
               <th className="pb-2.5">Role</th>
@@ -108,7 +108,7 @@ export default function StaffPage() {
               <th className="pb-2.5" />
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-[#eef1f7]">
             {staff.map((u) =>
               editing?._id === u._id ? (
                 <tr key={u._id} className="bg-slate-50">
@@ -127,7 +127,7 @@ export default function StaffPage() {
                   </td>
                   <td />
                   <td className="py-2 text-right space-x-2 whitespace-nowrap">
-                    <button onClick={saveEdit} className="px-3 py-1 text-xs bg-slate-900 text-white rounded-md">Save</button>
+                    <button onClick={saveEdit} className="px-3 py-1 text-xs bg-navy-800 hover:bg-navy-700 text-white rounded-md">Save</button>
                     <button onClick={() => setEditing(null)} className="px-3 py-1 text-xs border border-slate-200 rounded-md">Cancel</button>
                   </td>
                 </tr>

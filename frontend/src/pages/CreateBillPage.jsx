@@ -517,7 +517,7 @@ export default function CreateBillPage() {
               <button
                 type="button"
                 onClick={handlePanLookup}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-slate-900 text-white text-sm font-medium rounded-lg hover:bg-slate-800"
+                className="inline-flex items-center gap-2 px-4 py-2 bg-navy-800 text-white text-sm font-medium rounded-lg hover:bg-navy-700"
               >
                 <Search className="w-4 h-4" />
                 Look up PAN
