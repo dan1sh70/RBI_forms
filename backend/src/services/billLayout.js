@@ -630,6 +630,36 @@ const drawFema = async (pdfDoc, page, fonts, { invoice, company, lrsHistory = []
   await p.image(pdfDoc, invoice.signatures?.ffmcOfficialSignature || invoice.signatures?.authorisedSignatory, 470, 720, 100, 20);
 };
 
+// A large, faint company logo with the company name under it, drawn first so it sits behind the bill.
+// Falls back to the name alone when no logo is uploaded (Settings > Company).
+const WATERMARK_OPACITY = 0.08;
+const drawWatermark = async (pdfDoc, page, fonts, company, warnings) => {
+  const name = safe(String(company.companyName || '').toUpperCase()).trim();
+  const cx = PAGE_W / 2;
+  let nameY = PAGE_H / 2; // pdf-lib y, from the bottom
+  if (company.logo && String(company.logo).startsWith('data:image')) {
+    try {
+      const raw = Buffer.from(company.logo.split(',')[1], 'base64');
+      // Flatten onto white so a transparent logo washes out evenly; colours are kept, like a printed watermark.
+      const png = await sharp(raw).resize(900, 900, { fit: 'inside' }).flatten({ background: '#ffffff' }).trim().png().toBuffer();
+      const img = await pdfDoc.embedPng(png);
+      const s = Math.min(330 / img.width, 300 / img.height);
+      const w = img.width * s;
+      const h = img.height * s;
+      const top = PAGE_H / 2 + h / 2 + 40;
+      page.drawImage(img, { x: cx - w / 2, y: top - h, width: w, height: h, opacity: WATERMARK_OPACITY, blendMode: 'Multiply' });
+      nameY = top - h - 40;
+    } catch (err) {
+      warnings.push(`Logo watermark could not be added: ${err.message}`);
+    }
+  }
+  if (!name) return;
+  let size = 56;
+  while (size > 18 && fonts.bold.widthOfTextAtSize(name, size) > PAGE_W - 70) size -= 2;
+  const w = fonts.bold.widthOfTextAtSize(name, size);
+  page.drawText(name, { x: cx - w / 2, y: nameY, size, font: fonts.bold, color: rgb(0.1, 0.25, 0.55), opacity: WATERMARK_OPACITY });
+};
+
 // ---------------- Bill of Supply: corporate bill to another FFMC / AD / RMC ----------------
 // One A4 page per copy, laid out like the "BILL OF SUPPLY - SALE" printed by other FFMC software.
 // No GST: inter se sale/purchase of foreign currency amongst authorised dealers is exempt.
@@ -638,6 +668,8 @@ const drawBillOfSupply = async (pdfDoc, page, fonts, { invoice, company, warning
   const party = invoice.partySnapshot || {};
   const isSale = invoice.transactionType !== 'Purchase';
   const L = 7.5;
+
+  await drawWatermark(pdfDoc, page, fonts, company, warnings);
 
   if (company.logo) await p.image(pdfDoc, company.logo, 16, 30, 140, 64, { resize: false });
   p.text(`BILL OF SUPPLY - ${isSale ? 'SALE' : 'PURCHASE'}`, 297.6, 62, { size: 13, bold: true, align: 'center' });
