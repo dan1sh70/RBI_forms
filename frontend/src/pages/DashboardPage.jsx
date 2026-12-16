@@ -69,17 +69,17 @@ export default function DashboardPage() {
             <p className="mt-1.5 text-sm text-slate-500">Here is today&apos;s business at a glance.</p>
             <div className="mt-2 h-1 w-10 rounded-full bg-saffron-500" />
           </div>
-          <div className="relative flex flex-wrap items-center gap-2.5">
+          <div className="relative grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5">
             <Link
               to="/bills/new"
-              className="inline-flex items-center gap-2 h-11 px-5 bg-navy-800 hover:bg-navy-700 text-white text-sm font-semibold rounded-xl transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 sm:gap-2 h-11 px-3 sm:px-5 whitespace-nowrap bg-navy-800 hover:bg-navy-700 text-white text-[13px] sm:text-sm font-semibold rounded-xl transition-colors"
             >
               <Plus className="w-4 h-4" strokeWidth={2.5} />
               Create new bill
             </Link>
             <Link
               to="/customers"
-              className="inline-flex items-center gap-2 h-11 px-5 bg-white/90 hover:bg-white text-navy-800 border border-[#dfe5f3] text-sm font-semibold rounded-xl shadow-sm shadow-navy-900/5 transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 sm:gap-2 h-11 px-3 sm:px-5 whitespace-nowrap bg-white/90 hover:bg-white text-navy-800 border border-[#dfe5f3] text-[13px] sm:text-sm font-semibold rounded-xl shadow-sm shadow-navy-900/5 transition-colors"
             >
               <Search className="w-4 h-4" />
               Find customer
@@ -98,7 +98,7 @@ export default function DashboardPage() {
           value={data.stats.needsApproval} sub={data.stats.einvoiceFailed ? `${data.stats.einvoiceFailed} e-invoice to retry` : 'All e-invoices fine'} />
         <Link to="/reports" className="relative overflow-hidden bg-white rounded-2xl border p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4">
           <span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-navy-500 to-transparent" />
-          <div className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-xl bg-gradient-to-br from-navy-100 to-navy-50 text-navy-700 flex items-center justify-center">
+          <div className="w-9 h-9 sm:w-11 sm:h-11 shrink-0 rounded-xl bg-gradient-to-br from-navy-100 to-navy-50 text-navy-700 flex items-center justify-center">
             <CalendarCheck className="w-5 h-5" />
           </div>
           <div>
@@ -306,8 +306,8 @@ function Kpi({ icon: Icon, tone, accent = 'from-navy-500', label, value, sub, lo
   return (
     <div className="relative overflow-hidden bg-white rounded-2xl border p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4 min-w-0">
       <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r ${accent} to-transparent`} />
-      <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center shrink-0 ${tone}`}>
-        <Icon className="w-5 h-5" />
+      <div className={`w-9 h-9 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center shrink-0 ${tone}`}>
+        <Icon className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
       </div>
       <div className="min-w-0">
         <div className="eyebrow leading-snug">{label}</div>

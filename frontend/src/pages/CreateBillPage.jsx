@@ -512,12 +512,12 @@ export default function CreateBillPage() {
                 onChange={(e) => setPanInput(e.target.value.toUpperCase())}
                 onKeyDown={(e) => e.key === 'Enter' && handlePanLookup()}
                 placeholder="Enter 10-character PAN (e.g. ABCDE1234F)"
-                className="flex-1 min-w-[14rem] px-3 py-2 text-sm border border-slate-200 rounded-lg font-mono uppercase"
+                className="flex-1 min-w-[14rem] basis-full sm:basis-auto px-3 h-10 text-sm border border-slate-200 rounded-xl font-mono uppercase"
               />
               <button
                 type="button"
                 onClick={handlePanLookup}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-navy-800 text-white text-sm font-medium rounded-lg hover:bg-navy-700"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 h-10 whitespace-nowrap bg-navy-800 text-white text-sm font-semibold rounded-xl hover:bg-navy-700"
               >
                 <Search className="w-4 h-4" />
                 Look up PAN
@@ -527,7 +527,7 @@ export default function CreateBillPage() {
                 onClick={() => scanInput.current?.click()}
                 disabled={scanning}
                 title="Take or upload a photo of a PAN card or the passport photo page"
-                className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-slate-300 text-slate-800 text-sm font-medium rounded-lg hover:bg-slate-50 disabled:opacity-60"
+                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 h-10 whitespace-nowrap bg-white border border-[#dfe5f3] text-navy-800 text-sm font-semibold rounded-xl hover:bg-navy-50 disabled:opacity-60"
               >
                 {scanning ? <Loader2 className="w-4 h-4 animate-spin" /> : <ScanLine className="w-4 h-4" />}
                 {scanning ? 'Reading…' : 'Scan PAN / passport'}
