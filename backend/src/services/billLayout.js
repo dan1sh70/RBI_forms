@@ -137,7 +137,6 @@ const drawTaxInvoice = async (pdfDoc, page, fonts, { invoice, company, warnings,
   // The money changer's own logo, top-left (uploaded in Settings > Company)
   if (company.logo) await p.image(pdfDoc, company.logo, 16, 36, 150, 70, { resize: false });
   p.text('TAX INVOICE - CASH MEMO', 236, 82, { size: 12, bold: true, align: 'center' });
-  p.text(invoice.copyLabel || 'Duplicate Copy', 409, 73, { size: 8 });
   p.line(14, 120, 579);
 
   // Left block: the money changer
@@ -298,7 +297,6 @@ const drawTaxInvoice = async (pdfDoc, page, fonts, { invoice, company, warnings,
 
   p.line(14, eb + 13.5, 579);
   p.text(`Whether tax is payable under RCM: ${invoice.reverseCharge ? 'Yes' : 'No'}`, 16, eb + 24, { size: 7.5, bold: true });
-  p.text('Original for Customer and Duplicate for Supplier', 16, eb + 34, { size: 7.5, bold: true });
 
   // GST e-invoice QR and IRN (B2B bills): in the free space beside the RCM lines
   const ei = invoice.einvoice || {};
