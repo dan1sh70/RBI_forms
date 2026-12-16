@@ -6,6 +6,9 @@ import Payment from '../models/Payment.js';
 import AuditLog from '../models/AuditLog.js';
 import { AppError } from '../utils/AppError.js';
 import { logAudit } from '../services/auditService.js';
+import { assertWithinLimit } from '../services/tenantService.js';
+
+const COMPANY_ROLES = ['admin', 'manager', 'staff', 'vendor', 'agency_admin'];
 
 // --- Taxes ---
 export const listTaxes = async (req, res, next) => {
@@ -168,6 +171,8 @@ export const listStaff = async (req, res, next) => {
 export const createStaff = async (req, res, next) => {
   try {
     const { name, email, password, role, branchCode, allowedBranches, counterCode } = req.body;
+    if (role && !COMPANY_ROLES.includes(role)) return next(new AppError('Unknown role', 400));
+    await assertWithinLimit('users');
     const user = await User.create({ name, email, password, role, branchCode, allowedBranches: normaliseBranches(allowedBranches), counterCode });
     await logAudit({ user: req.user, action: 'CREATE_STAFF', resourceType: 'User', resourceId: user._id, details: { email: user.email, role: user.role }, req });
     res.status(201).json({
@@ -184,6 +189,11 @@ export const updateStaffStatus = async (req, res, next) => {
     const updates = {};
     for (const k of ['isActive', 'role', 'branchCode', 'counterCode']) if (req.body[k] !== undefined) updates[k] = req.body[k];
     if (req.body.allowedBranches !== undefined) updates.allowedBranches = normaliseBranches(req.body.allowedBranches);
+    if (updates.role && !COMPANY_ROLES.includes(updates.role)) return next(new AppError('Unknown role', 400));
+    if (updates.isActive === true || updates.isActive === 'true') {
+      const current = await User.findById(req.params.id);
+      if (current && !current.isActive) await assertWithinLimit('users');
+    }
     if (String(req.params.id) === String(req.user._id) && (updates.role && updates.role !== 'admin' || updates.isActive === false)) {
       return next(new AppError('You cannot remove your own admin access', 400));
     }

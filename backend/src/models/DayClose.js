@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import tenantPlugin from '../tenancy/tenantPlugin.js';
 
 // A branch's business day that has been closed. Nothing dated that day can be issued,
 // reversed or posted to stock until an admin reopens it.
@@ -14,6 +15,8 @@ const dayCloseSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-dayCloseSchema.index({ branchCode: 1, businessDate: 1 }, { unique: true });
+dayCloseSchema.index({ tenantId: 1, branchCode: 1, businessDate: 1 }, { unique: true });
+
+dayCloseSchema.plugin(tenantPlugin);
 
 export default mongoose.model('DayClose', dayCloseSchema);

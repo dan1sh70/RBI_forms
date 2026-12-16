@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import tenantPlugin from '../tenancy/tenantPlugin.js';
 
 const pdfDocumentSchema = new mongoose.Schema(
   {
@@ -24,5 +25,7 @@ const pdfDocumentSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+pdfDocumentSchema.plugin(tenantPlugin);
 
 export default mongoose.model('PdfDocument', pdfDocumentSchema);

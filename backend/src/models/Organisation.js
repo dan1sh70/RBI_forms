@@ -1,10 +1,11 @@
 import mongoose from 'mongoose';
+import tenantPlugin from '../tenancy/tenantPlugin.js';
 import crypto from 'crypto';
 
 const organisationSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
-    code: { type: String, required: true, unique: true, uppercase: true, trim: true, index: true },
+    code: { type: String, required: true, uppercase: true, trim: true, index: true },
     ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', index: true },
     ownerName: { type: String, required: true, trim: true },
     ownerEmail: { type: String, required: true, lowercase: true, trim: true },
@@ -23,5 +24,8 @@ const organisationSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+organisationSchema.index({ tenantId: 1, code: 1 }, { unique: true });
+organisationSchema.plugin(tenantPlugin);
 
 export default mongoose.model('Organisation', organisationSchema);

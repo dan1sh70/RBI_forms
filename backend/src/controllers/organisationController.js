@@ -3,6 +3,7 @@ import User from '../models/User.js';
 import Invoice from '../models/Invoice.js';
 import { AppError } from '../utils/AppError.js';
 import { logAudit } from '../services/auditService.js';
+import { assertWithinLimit } from '../services/tenantService.js';
 
 export const listOrganisations = async (req, res, next) => {
   try {
@@ -53,6 +54,7 @@ export const createOrganisation = async (req, res, next) => {
       return next(new AppError('Name, code, owner name, owner email, and owner password are required', 400));
     }
 
+    await assertWithinLimit('users');
     const existingUser = await User.findOne({ email: ownerEmail.toLowerCase() });
     if (existingUser) {
       return next(new AppError('A user with this owner email already exists', 409));
@@ -149,6 +151,7 @@ export const createOrganisationEmployee = async (req, res, next) => {
     if (!org) return next(new AppError('Organisation not found', 404));
 
     const { name, email, password, role = 'staff' } = req.body;
+    await assertWithinLimit('users');
     const employee = await User.create({
       name,
       email: email.toLowerCase(),

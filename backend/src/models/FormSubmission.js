@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import tenantPlugin from '../tenancy/tenantPlugin.js';
 
 const formSubmissionSchema = new mongoose.Schema(
   {
@@ -12,5 +13,7 @@ const formSubmissionSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+formSubmissionSchema.plugin(tenantPlugin);
 
 export default mongoose.model('FormSubmission', formSubmissionSchema);

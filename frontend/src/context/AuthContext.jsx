@@ -20,6 +20,11 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     fetchMe();
+    // A call came back "subscription expired / company suspended": reload who we are,
+    // so the app shows the access-paused screen straight away.
+    const onBlocked = () => fetchMe();
+    window.addEventListener('holdonn:blocked', onBlocked);
+    return () => window.removeEventListener('holdonn:blocked', onBlocked);
   }, []);
 
   const login = async (email, password) => {
@@ -48,7 +53,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout, switchBranch, can }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, switchBranch, can, refresh: fetchMe }}>
       {children}
     </AuthContext.Provider>
   );

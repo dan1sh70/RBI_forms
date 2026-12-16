@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import tenantPlugin from '../tenancy/tenantPlugin.js';
 
 // Every movement of foreign currency stock. Balances are always derived from this ledger.
 export const STOCK_CATEGORIES = [
@@ -38,5 +39,7 @@ const stockLedgerSchema = new mongoose.Schema(
 );
 
 stockLedgerSchema.index({ branchCode: 1, currencyCode: 1, instrument: 1, entryDate: 1 });
+
+stockLedgerSchema.plugin(tenantPlugin);
 
 export default mongoose.model('StockLedger', stockLedgerSchema);

@@ -5,6 +5,10 @@ export const errorHandler = (err, req, res, next) => {
     message: err.message || 'Internal Server Error'
   };
 
+  if (err.errorCode) {
+    response.code = err.errorCode;
+  }
+
   if (err.details) {
     response.details = err.details;
   }

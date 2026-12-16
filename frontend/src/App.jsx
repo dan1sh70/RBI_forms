@@ -1,9 +1,18 @@
-import { lazy } from 'react';
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Layout from './components/Layout';
 import LoginPage from './pages/LoginPage';
+import AccessPaused from './components/AccessPaused';
+const PlatformLayout = lazy(() => import('./pages/platform/PlatformLayout'));
+const PlatformOverviewPage = lazy(() => import('./pages/platform/PlatformOverviewPage'));
+const PlatformCompaniesPage = lazy(() => import('./pages/platform/PlatformCompaniesPage'));
+const PlatformCompanyPage = lazy(() => import('./pages/platform/PlatformCompanyPage'));
+const PlatformNewCompanyPage = lazy(() => import('./pages/platform/PlatformNewCompanyPage'));
+const PlatformPlansPage = lazy(() => import('./pages/platform/PlatformPlansPage'));
+const PlatformAuditPage = lazy(() => import('./pages/platform/PlatformAuditPage'));
+const PlatformAdminsPage = lazy(() => import('./pages/platform/PlatformAdminsPage'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const CustomersPage = lazy(() => import('./pages/CustomersPage'));
 const CreateBillPage = lazy(() => import('./pages/CreateBillPage'));
@@ -26,8 +35,26 @@ const FemaDeclarationPage = lazy(() => import('./pages/FemaDeclarationPage'));
 const CorporatePartiesPage = lazy(() => import('./pages/CorporatePartiesPage'));
 const CreateCorporateBillPage = lazy(() => import('./pages/CreateCorporateBillPage'));
 
+const Splash = () => (
+  <div className="min-h-dvh flex flex-col items-center justify-center gap-4 bg-[#f5f7fc]">
+    <img src="/favicon.svg" alt="" className="w-14 h-14 rounded-2xl shadow-lg shadow-teal-900/20" />
+    <div className="w-6 h-6 rounded-full border-[3px] border-teal-600/20 border-t-teal-600 animate-spin" />
+  </div>
+);
+
+// The superadmin portal: only for superadmins.
+const PlatformRoute = ({ children }) => {
+  const { user, loading } = useAuth();
+  if (loading) return <Splash />;
+  if (!user) return <Navigate to="/login" replace />;
+  if (!user.isSuperadmin) return <Navigate to="/" replace />;
+  return <Suspense fallback={<Splash />}>{children}</Suspense>;
+};
+
 const ProtectedRoute = ({ children }) => {
   const { user, loading } = useAuth();
+  if (!loading && user?.isSuperadmin) return <Navigate to="/platform" replace />;
+  if (!loading && user?.tenant?.blocked) return <AccessPaused />;
   if (loading) {
     return (
       <div className="min-h-dvh flex flex-col items-center justify-center gap-4 bg-[#f5f7fc]">
@@ -46,6 +73,22 @@ export default function App() {
         <Toaster position="top-center" toastOptions={{ style: { borderRadius: 12, fontSize: 14 } }} />
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route
+            path="/platform"
+            element={
+              <PlatformRoute>
+                <PlatformLayout />
+              </PlatformRoute>
+            }
+          >
+            <Route index element={<PlatformOverviewPage />} />
+            <Route path="companies" element={<PlatformCompaniesPage />} />
+            <Route path="companies/new" element={<PlatformNewCompanyPage />} />
+            <Route path="companies/:id" element={<PlatformCompanyPage />} />
+            <Route path="plans" element={<PlatformPlansPage />} />
+            <Route path="audit" element={<PlatformAuditPage />} />
+            <Route path="admins" element={<PlatformAdminsPage />} />
+          </Route>
           <Route
             path="/"
             element={

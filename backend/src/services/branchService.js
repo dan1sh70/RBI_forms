@@ -5,7 +5,7 @@ import { AppError } from '../utils/AppError.js';
 export const assertBranchExists = async (code) => {
   const c = String(code || '').toUpperCase();
   if (!c) throw new AppError('Branch is required', 400);
-  if ((await Branch.estimatedDocumentCount()) === 0) return;
+  if ((await Branch.countDocuments()) === 0) return;
   const b = await Branch.findOne({ code: c });
   if (!b) throw new AppError(`Unknown branch ${c}. Add it under Settings > Branches first.`, 400);
   if (!b.isActive) throw new AppError(`Branch ${c} is inactive`, 400);

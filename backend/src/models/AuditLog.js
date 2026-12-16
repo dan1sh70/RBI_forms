@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import tenantPlugin from '../tenancy/tenantPlugin.js';
 
 const auditLogSchema = new mongoose.Schema(
   {
@@ -12,5 +13,7 @@ const auditLogSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+auditLogSchema.plugin(tenantPlugin);
 
 export default mongoose.model('AuditLog', auditLogSchema);

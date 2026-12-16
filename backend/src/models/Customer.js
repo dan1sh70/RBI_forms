@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import tenantPlugin from '../tenancy/tenantPlugin.js';
 
 const customerSchema = new mongoose.Schema(
   {
@@ -6,7 +7,6 @@ const customerSchema = new mongoose.Schema(
     panNumber: {
       type: String,
       required: true,
-      unique: true,
       uppercase: true,
       trim: true,
       index: true,
@@ -49,5 +49,8 @@ const customerSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+customerSchema.index({ tenantId: 1, panNumber: 1 }, { unique: true });
+customerSchema.plugin(tenantPlugin);
 
 export default mongoose.model('Customer', customerSchema);

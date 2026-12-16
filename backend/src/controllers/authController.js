@@ -4,8 +4,10 @@ import { AppError } from '../utils/AppError.js';
 import { logAudit } from '../services/auditService.js';
 import Branch from '../models/Branch.js';
 import { permissionsFor, can, ROLE_LABELS } from '../services/permissions.js';
+import Tenant, { accessOf } from '../models/Tenant.js';
+import { blockedMessage, tenantSummary } from '../services/tenantService.js';
 
-const publicUser = (user) => ({
+const publicUser = (user, tenant = null) => ({
   id: user._id,
   name: user.name,
   email: user.email,
@@ -14,7 +16,9 @@ const publicUser = (user) => ({
   branchCode: user.branchCode,
   counterCode: user.counterCode,
   allowedBranches: user.allowedBranches || [],
-  permissions: permissionsFor(user)
+  permissions: permissionsFor(user),
+  isSuperadmin: user.role === 'superadmin',
+  tenant: tenantSummary(tenant)
 });
 
 const signToken = (id) =>
@@ -48,15 +52,25 @@ export const login = async (req, res, next) => {
       return next(new AppError('Account is deactivated. Contact administrator.', 403));
     }
 
+    // Company users can only sign in while their company is active and paid up (or on trial).
+    let tenant = null;
+    if (user.role !== 'superadmin') {
+      tenant = user.tenantId ? await Tenant.findById(user.tenantId) : null;
+      if (accessOf(tenant).blocked) {
+        const { code, message } = blockedMessage(tenant);
+        return next(new AppError(message, 403, null, code));
+      }
+    }
+
     user.lastLoginAt = new Date();
     await user.save({ validateBeforeSave: false });
 
     const token = signToken(user._id);
     sendTokenCookie(req, res, token);
 
-    await logAudit({ user, action: 'LOGIN', resourceType: 'User', resourceId: user._id, req });
+    await logAudit({ user, action: 'LOGIN', resourceType: 'User', resourceId: user._id, req, tenantId: user.tenantId || null });
 
-    res.json({ success: true, user: publicUser(user) });
+    res.json({ success: true, user: publicUser(user, tenant) });
   } catch (err) {
     next(err);
   }
@@ -71,7 +85,7 @@ export const logout = async (req, res) => {
 };
 
 export const getMe = async (req, res) => {
-  res.json({ success: true, user: publicUser(req.user) });
+  res.json({ success: true, user: publicUser(req.user, req.tenant) });
 };
 
 // Switch the branch and counter the user is working at (the old software's "Switch Branch/Counter").
@@ -93,7 +107,7 @@ export const switchBranch = async (req, res, next) => {
     req.user.counterCode = counterCode;
     await req.user.save({ validateBeforeSave: false });
     await logAudit({ user: req.user, action: 'SWITCH_BRANCH', resourceType: 'User', resourceId: req.user._id, details: { from, to: `${branchCode}/${counterCode}` }, req });
-    res.json({ success: true, user: publicUser(req.user) });
+    res.json({ success: true, user: publicUser(req.user, req.tenant) });
   } catch (err) {
     next(err);
   }

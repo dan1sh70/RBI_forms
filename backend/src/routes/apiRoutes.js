@@ -6,7 +6,7 @@ import {
   listOrganisationEmployees,
   createOrganisationEmployee
 } from '../controllers/organisationController.js';
-import { protect, authorize } from '../middleware/auth.js';
+import { protect, authorize, companyUsersOnly } from '../middleware/auth.js';
 import { requirePermission } from '../services/permissions.js';
 import { lookupByPan, scanKyc, lastBillForCustomer, listCustomers, getCustomer, createCustomer, updateCustomer } from '../controllers/customerController.js';
 import {
@@ -57,7 +57,7 @@ import { generateForInvoice, sendInvoice, integrationStatus, listPdfDocuments, s
 
 const router = Router();
 
-router.use(protect);
+router.use(protect, companyUsersOnly);
 
 // Dashboard
 router.get('/dashboard/stats', getDashboardStats);

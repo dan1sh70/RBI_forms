@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import tenantPlugin from '../tenancy/tenantPlugin.js';
 
 const companySettingsSchema = new mongoose.Schema(
   {
@@ -32,5 +33,7 @@ const companySettingsSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+companySettingsSchema.plugin(tenantPlugin);
 
 export default mongoose.model('CompanySettings', companySettingsSchema);

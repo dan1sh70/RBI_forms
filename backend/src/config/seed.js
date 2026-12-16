@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import User from '../models/User.js';
 import CurrencyConfig from '../models/CurrencyConfig.js';
 import TaxConfig from '../models/TaxConfig.js';
@@ -6,31 +7,90 @@ import TcsRule from '../models/TcsRule.js';
 import Branch from '../models/Branch.js';
 import Invoice from '../models/Invoice.js';
 import StockLedger from '../models/StockLedger.js';
+import Tenant from '../models/Tenant.js';
+import Plan from '../models/Plan.js';
 import { DEFAULT_TCS_RULES } from '../services/forexCalc.js';
+import { ensureDefaultPlans } from '../services/tenantService.js';
+import { currentTenantId, runWithTenant } from '../tenancy/context.js';
 import { ISO_4217_CURRENCIES } from './iso4217.js';
 
+export const SUPERADMIN_EMAIL = process.env.SUPERADMIN_EMAIL || 'superadmin@holdonn.in';
+const SUPERADMIN_PASSWORD = process.env.SUPERADMIN_PASSWORD || 'SuperAdmin@123';
+
+/** Every model whose rows belong to one company. */
+export const tenantModels = () =>
+  Object.values(mongoose.models).filter((m) => m.schema.path('tenantId') && m.modelName !== 'Tenant');
+
 export const seedDefaults = async () => {
-  // Demo users only on a brand-new install (no admin yet)
-  const adminExists = await User.exists({ role: 'admin' });
-  if (!adminExists) {
-    await User.create({
-      name: 'Madhusudan Sharma',
-      email: 'admin@holdonn.in',
-      password: 'Password123!',
-      role: 'admin',
-      branchCode: 'MUM-01'
-    });
-    await User.create({
-      name: 'Ananya Desk',
-      email: 'staff@holdonn.in',
-      password: 'Password123!',
-      role: 'staff',
-      branchCode: 'MUM-01'
-    });
+  await ensureDefaultPlans();
+  const defaultTenant = await migrateToTenants();
+  await ensureSuperadmin();
+  for (const tenant of await Tenant.find()) {
+    await runWithTenant(tenant._id, () => seedTenantDefaults({ demo: String(tenant._id) === String(defaultTenant?._id) && defaultTenant.wasCreated }));
+  }
+  await syncTenantIndexes();
+};
+
+/**
+ * One-time move to multiple companies: if no company exists yet, everything already in the
+ * database becomes the first company, so nothing is lost and nobody's login changes.
+ */
+export const migrateToTenants = async () => {
+  if (await Tenant.exists({})) return Tenant.findOne({ isDefault: true });
+  const settings = await CompanySettings.collection.findOne({});
+  const enterprise = await Plan.findOne({ name: 'Enterprise' });
+  const tenant = await Tenant.create({
+    name: settings?.companyName || 'HoldOnn Demo',
+    code: 'DEFAULT',
+    contactEmail: settings?.emailId || '',
+    contactPhone: settings?.contactNo || '',
+    gstinNo: settings?.gstinNo || '',
+    planId: enterprise?._id || null,
+    planName: enterprise?.name || 'Enterprise',
+    subscription: { type: 'paid', startDate: new Date(), endDate: null },
+    limits: { maxUsers: enterprise?.maxUsers || 100, maxBranches: enterprise?.maxBranches || 50 },
+    notes: 'Created automatically from the data that existed before multi-company support.',
+    isDefault: true
+  });
+  for (const model of tenantModels()) {
+    const filter = { $or: [{ tenantId: { $exists: false } }, { tenantId: null }] };
+    if (model.modelName === 'User') filter.role = { $ne: 'superadmin' };
+    // The raw collection, so nothing filters or stamps it on the way.
+    await model.collection.updateMany(filter, { $set: { tenantId: tenant._id } });
+  }
+  // A brand-new install has no data yet: the first company then gets the demo logins.
+  tenant.wasCreated = !(await User.collection.findOne({ role: 'admin' }));
+  return tenant;
+};
+
+export const ensureSuperadmin = async () => {
+  if (await User.exists({ role: 'superadmin' })) return;
+  await User.create({ name: 'HoldOnn Superadmin', email: SUPERADMIN_EMAIL, password: SUPERADMIN_PASSWORD, role: 'superadmin', tenantId: null, branchCode: 'HQ' });
+  console.log(`Superadmin created: ${SUPERADMIN_EMAIL}`);
+};
+
+/**
+ * Replace the old single-company unique keys (branch code, PAN, invoice number…) with
+ * per-company ones, so two companies can each have a branch HO-01 or bill INV/2026-27/0001.
+ */
+export const syncTenantIndexes = async () => {
+  for (const model of [...tenantModels(), Tenant, Plan]) {
+    try {
+      await model.syncIndexes();
+    } catch (err) {
+      console.error(`Index sync failed for ${model.modelName}: ${err.message}`);
+    }
+  }
+};
+
+/** Defaults for the company in the current context. `demo` adds demo logins, rates and stock. */
+export const seedTenantDefaults = async ({ demo = false } = {}) => {
+  if (demo && !(await User.exists({ role: 'admin' }))) {
+    await User.create({ name: 'Madhusudan Sharma', email: 'admin@holdonn.in', password: 'Password123!', role: 'admin', branchCode: 'MUM-01' });
+    await User.create({ name: 'Ananya Desk', email: 'staff@holdonn.in', password: 'Password123!', role: 'staff', branchCode: 'MUM-01' });
   }
 
-  const currencyCount = await CurrencyConfig.countDocuments();
-  if (currencyCount === 0) {
+  if (demo && (await CurrencyConfig.countDocuments()) === 0) {
     await CurrencyConfig.insertMany([
       { code: 'USD', name: 'US Dollar', symbol: '$', exchangeRate: 86.45, buyRate: 85.6, sellRate: 87.4, stockBalance: 12450, reorderLevel: 3000 },
       { code: 'EUR', name: 'Euro', symbol: '€', exchangeRate: 90.2, buyRate: 89.2, sellRate: 91.3, stockBalance: 1800, reorderLevel: 2000 },
@@ -52,7 +112,7 @@ export const seedDefaults = async () => {
   }
 
   // Branch master: on first run, create a branch for every code already in use.
-  if ((await Branch.countDocuments()) === 0) {
+  if (demo && (await Branch.countDocuments()) === 0) {
     const codes = new Set([
       ...(await User.distinct('branchCode')),
       ...(await StockLedger.distinct('branchCode')),
@@ -67,8 +127,7 @@ export const seedDefaults = async () => {
     await TcsRule.updateOne({ purposeGroup: rule.purposeGroup }, { $setOnInsert: rule }, { upsert: true });
   }
 
-  const taxCount = await TaxConfig.countDocuments();
-  if (taxCount === 0) {
+  if ((await TaxConfig.countDocuments()) === 0) {
     await TaxConfig.insertMany([
       { name: 'IGST 5%', code: 'IGST5', percentage: 5, applicability: 'manual' },
       { name: 'SGST 5%', code: 'SGST5', percentage: 5, applicability: 'manual' },
@@ -76,22 +135,24 @@ export const seedDefaults = async () => {
     ]);
   }
 
-  const settingsCount = await CompanySettings.countDocuments();
-  if (settingsCount === 0) {
+  if ((await CompanySettings.countDocuments()) === 0) {
     await CompanySettings.create({});
   }
 };
 
 /**
- * Make every ISO 4217 currency available. Only missing codes are inserted, with no rates
- * and no stock, so currencies already set up (their rates, stock and active flag) are kept.
- * Existing rows only get the ISO minor units filled in if they have none yet.
+ * Make every ISO 4217 currency available to the current company. Only missing codes are
+ * inserted, with no rates and no stock, so currencies already set up (their rates, stock and
+ * active flag) are kept. Existing rows only get the ISO minor units filled in if they have none yet.
  */
 export const seedIsoCurrencies = async () => {
+  // bulkWrite skips the per-company hooks, so the company goes into each filter by hand.
+  const tenantId = currentTenantId() ? new mongoose.Types.ObjectId(currentTenantId()) : null;
+  const scope = tenantId ? { tenantId } : {};
   const ops = ISO_4217_CURRENCIES.flatMap((c) => [
     {
       updateOne: {
-        filter: { code: c.code },
+        filter: { ...scope, code: c.code },
         update: {
           $setOnInsert: {
             code: c.code, name: c.name, symbol: c.symbol, decimals: c.decimals, per: c.per,
@@ -101,7 +162,7 @@ export const seedIsoCurrencies = async () => {
         upsert: true
       }
     },
-    { updateOne: { filter: { code: c.code, decimals: { $exists: false } }, update: { $set: { decimals: c.decimals } } } }
+    { updateOne: { filter: { ...scope, code: c.code, decimals: { $exists: false } }, update: { $set: { decimals: c.decimals } } } }
   ]);
   const res = await CurrencyConfig.bulkWrite(ops, { ordered: false });
   return res.upsertedCount || 0;

@@ -1,8 +1,9 @@
 import mongoose from 'mongoose';
+import tenantPlugin from '../tenancy/tenantPlugin.js';
 
 const currencyConfigSchema = new mongoose.Schema(
   {
-    code: { type: String, required: true, unique: true, uppercase: true, trim: true, match: [/^[A-Z]{3}$/, 'Currency code must be 3 letters'] },
+    code: { type: String, required: true, uppercase: true, trim: true, match: [/^[A-Z]{3}$/, 'Currency code must be 3 letters'] },
     name: { type: String, required: true, trim: true },
     symbol: { type: String, default: '' },
     decimals: { type: Number, default: 2, min: 0, max: 4 }, // ISO 4217 minor units
@@ -18,5 +19,8 @@ const currencyConfigSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+currencyConfigSchema.index({ tenantId: 1, code: 1 }, { unique: true });
+currencyConfigSchema.plugin(tenantPlugin);
 
 export default mongoose.model('CurrencyConfig', currencyConfigSchema);

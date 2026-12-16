@@ -15,16 +15,20 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [blocked, setBlocked] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitting(true);
+    setBlocked('');
     try {
-      await login(email, password);
+      const u = await login(email, password);
       toast.success('Welcome back to HoldOnn');
-      navigate('/');
+      navigate(u?.isSuperadmin ? '/platform' : '/');
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Login failed');
+      const data = err.response?.data || {};
+      if (['SUBSCRIPTION_EXPIRED', 'COMPANY_SUSPENDED', 'COMPANY_NOT_FOUND'].includes(data.code)) setBlocked(data.message);
+      else toast.error(data.message || 'Login failed');
     } finally {
       setSubmitting(false);
     }
@@ -81,6 +85,13 @@ export default function LoginPage() {
             </div>
             <ShieldCheck className="w-6 h-6 text-teal-600" />
           </div>
+
+          {blocked && (
+            <div role="alert" data-testid="login-blocked" className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] leading-relaxed text-amber-900">
+              <div className="font-semibold mb-0.5">Access paused</div>
+              {blocked}
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>

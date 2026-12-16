@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { InstallButton, OfflineBanner, UpdatePrompt } from '../pwa/PwaUi';
+import { SubscriptionBanner } from './AccessPaused';
 
 const navGroups = [
   {
@@ -408,6 +409,7 @@ export default function Layout() {
             </div>
           )}
         </header>
+        <SubscriptionBanner />
         <OfflineBanner />
 
         <main

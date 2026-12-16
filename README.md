@@ -65,3 +65,23 @@ The 4-page bill (Tax Invoice - Cash Memo, Form A2, Annexure, FEMA declaration) i
 - **Printed bill**: one A4 "BANKNOTES SELL / PURCHASE MEMO" (a Bill of Supply) laid out like the memo used by AD Cat-II dealers, with the company logo watermark. Licence category, RBI location and CIN for the header and footer are set in Settings > Company.
 - **Corporate Bills** (`/corporate/bills`): the All Bills list filtered to corporate bills, with issue, PDF, send and reverse.
 - API: `/api/corporate-parties`; `POST /api/invoices` with `partyId` instead of `customerId`; `GET /api/invoices?billKind=bill_of_supply`.
+
+## Selling HoldOnn to several companies (superadmin portal)
+
+Each forex company is a separate *company* (tenant). Its bills, customers, stock, branches,
+users and settings are only ever visible to its own users. The superadmin portal at
+`/platform` controls who has access:
+
+- create companies (with their own Head Office branch, all currencies and an admin login),
+- put them on a plan (user and branch limits), start a free trial or a paid subscription,
+- renew or extend by hand (amount and payment reference are recorded), set an end date,
+- suspend and re-activate a company, add users, reset passwords, change roles,
+- see every superadmin action and each company's activity in the audit log.
+
+When a subscription ends or a company is suspended, its users see an "Access paused"
+message at sign-in and inside the app. Nothing is deleted. Trials and subscriptions close
+to their end show a banner in the company's app.
+
+On first start the data that already existed becomes the first company (code `DEFAULT`,
+no end date) and a superadmin is created from `SUPERADMIN_EMAIL` / `SUPERADMIN_PASSWORD`
+(default `superadmin@holdonn.in` / `SuperAdmin@123`; change it after signing in).

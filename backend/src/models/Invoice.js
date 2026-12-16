@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import tenantPlugin from '../tenancy/tenantPlugin.js';
 
 const invoiceItemSchema = new mongoose.Schema(
   {
@@ -30,7 +31,7 @@ const taxLineSchema = new mongoose.Schema(
 
 const invoiceSchema = new mongoose.Schema(
   {
-    invoiceNumber: { type: String, unique: true, sparse: true, index: true },
+    invoiceNumber: { type: String, index: true },
     financialYear: { type: String, required: true, index: true },
     manualBillRef: { type: String, default: '' },
     invoiceDate: { type: Date, default: Date.now, index: true },
@@ -275,5 +276,8 @@ const invoiceSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+invoiceSchema.index({ tenantId: 1, invoiceNumber: 1 }, { unique: true, partialFilterExpression: { invoiceNumber: { $type: 'string' } } });
+invoiceSchema.plugin(tenantPlugin);
 
 export default mongoose.model('Invoice', invoiceSchema);

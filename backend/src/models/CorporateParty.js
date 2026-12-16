@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import tenantPlugin from '../tenancy/tenantPlugin.js';
 
 /**
  * Corporate party master: other licensed dealers we buy foreign currency from or sell it to
@@ -27,7 +28,7 @@ export const COUNTERPARTY_FOR_PARTY = {
 
 const corporatePartySchema = new mongoose.Schema(
   {
-    partyCode: { type: String, required: true, unique: true, uppercase: true, trim: true, index: true },
+    partyCode: { type: String, required: true, uppercase: true, trim: true, index: true },
     partyName: { type: String, required: true, trim: true, index: true },
     partyType: { type: String, enum: PARTY_TYPES, default: 'FFMC' },
     panNumber: {
@@ -57,5 +58,8 @@ const corporatePartySchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+corporatePartySchema.index({ tenantId: 1, partyCode: 1 }, { unique: true });
+corporatePartySchema.plugin(tenantPlugin);
 
 export default mongoose.model('CorporateParty', corporatePartySchema);

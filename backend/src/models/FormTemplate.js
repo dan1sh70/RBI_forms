@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import tenantPlugin from '../tenancy/tenantPlugin.js';
 
 const formFieldSchema = new mongoose.Schema(
   {
@@ -31,7 +32,7 @@ const formFieldSchema = new mongoose.Schema(
 const formTemplateSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
-    slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    slug: { type: String, required: true, lowercase: true, trim: true },
     description: { type: String, default: '' },
     fields: [formFieldSchema],
     version: { type: Number, default: 1 },
@@ -48,5 +49,8 @@ const formTemplateSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+formTemplateSchema.index({ tenantId: 1, slug: 1 }, { unique: true });
+formTemplateSchema.plugin(tenantPlugin);
 
 export default mongoose.model('FormTemplate', formTemplateSchema);
