@@ -52,7 +52,7 @@ export default function DashboardPage() {
   return (
     <div className="space-y-6 stagger">
       {/* Greeting hero: the soft blue arch and skyline from the sign-in page */}
-      <section className="relative overflow-hidden rounded-3xl border border-[#e3e9f7] bg-gradient-to-br from-[#eef3ff] via-[#f5f8ff] to-white px-5 py-6 sm:px-8 sm:py-8 shadow-[0_1px_2px_rgba(27,37,89,0.04),0_18px_40px_-28px_rgba(27,37,89,0.35)]">
+      <section className="relative overflow-hidden rounded-2xl border border-[#e1e6f0] bg-gradient-to-br from-[#eef3ff] via-[#f5f8ff] to-white px-5 py-6 sm:px-8 sm:py-8 shadow-[0_1px_2px_rgba(27,37,89,0.04),0_18px_40px_-28px_rgba(27,37,89,0.35)]">
         <div aria-hidden="true" className="absolute -right-24 -top-40 w-[520px] h-[520px] rounded-full bg-gradient-to-b from-white/80 to-transparent" />
         <SkylineIllustration className="absolute right-0 bottom-0 h-[150px] lg:h-[170px] w-[620px] max-w-[55%] opacity-70 pointer-events-none hidden md:block" />
         <div className="relative flex flex-col gap-5 md:max-w-[52%]">

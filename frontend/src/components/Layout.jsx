@@ -22,7 +22,9 @@ import {
   X,
   ChevronRight,
   Briefcase,
-  FilePlus2
+  FilePlus2,
+  PanelLeftClose,
+  PanelLeftOpen
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { InstallButton, OfflineBanner, UpdatePrompt } from '../pwa/PwaUi';
@@ -119,6 +121,27 @@ export default function Layout() {
   const [search, setSearch] = useState('');
   const [moreOpen, setMoreOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  // Desktop sidebar can fold to an icon rail; the choice is kept on this device.
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return localStorage.getItem('holdonn.sidebar') === 'collapsed'; } catch { return false; }
+  });
+  const toggleSidebar = () =>
+    setCollapsed((c) => {
+      try { localStorage.setItem('holdonn.sidebar', c ? 'expanded' : 'collapsed'); } catch { /* private mode */ }
+      return !c;
+    });
+
+  // Ctrl/Cmd + \ folds or unfolds the sidebar.
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === '\\') {
+        e.preventDefault();
+        toggleSidebar();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   useEffect(() => {
     if (user) api.get('/branches').then((r) => setBranches((r.data.items || []).filter((b) => b.isActive))).catch(() => {});
@@ -169,7 +192,7 @@ export default function Layout() {
   const initials = (user?.name || 'U').split(' ').map((p) => p[0]).join('').slice(0, 2).toUpperCase();
 
   const branchSelect = myBranches.length > 0 && (
-    <label className="flex items-center gap-2 h-9 pl-2 pr-2.5 bg-white border border-[#e1e6f2] rounded-full text-xs font-semibold text-navy-800 shadow-sm shadow-navy-900/5 hover:border-navy-200 transition-colors" title="Switch branch / counter">
+    <label className="flex items-center gap-2 h-9 pl-2 pr-2.5 bg-white border border-[#e1e6f2] rounded-lg text-xs font-semibold text-navy-800 shadow-sm shadow-navy-900/5 hover:border-navy-200 transition-colors" title="Switch branch / counter">
       <span className="w-5 h-5 rounded-full bg-navy-50 text-navy-600 flex items-center justify-center">
         <Building2 className="w-3 h-3 shrink-0" />
       </span>
@@ -202,54 +225,85 @@ export default function Layout() {
         autoFocus={autoFocus}
         onChange={(e) => setSearch(e.target.value)}
         placeholder="Search invoice, customer, PAN or passport..."
-        className="w-full h-10 pl-10 pr-4 text-sm !bg-[#f1f4fa] !border-transparent !rounded-full focus:!bg-white focus:!border-[#2b4fd8]"
+        className="w-full h-9 pl-10 pr-4 text-[13px] !bg-[#f3f5fa] !border-[#e6eaf3] !rounded-lg focus:!bg-white focus:!border-[#2b4fd8]"
       />
     </form>
   );
 
   return (
     <div className="min-h-dvh flex bg-canvas">
-      {/* Desktop sidebar: light, like the sign-in page */}
-      <aside className="hidden lg:flex fixed inset-y-0 left-0 z-40 w-64 flex-col bg-white border-r border-[#e8ecf5]">
-        <div className="flex items-center gap-3 px-5 h-16">
-          <BrandMark />
-          <div>
-            <div className="text-navy-800 font-bold text-[16px] leading-tight tracking-tight">HoldOnn</div>
-            <div className="text-[11px] text-slate-500">Forex billing &amp; RBI documents</div>
-          </div>
+      {/* Desktop sidebar: solid white, folds to an icon rail */}
+      <aside
+        data-testid="sidebar"
+        data-collapsed={collapsed ? 'true' : 'false'}
+        className={`hidden lg:flex fixed inset-y-0 left-0 z-40 flex-col bg-white border-r border-[#e3e8f2] transition-[width] duration-200 ease-out ${collapsed ? 'w-[72px]' : 'w-64'}`}
+      >
+        <div className={`flex items-center h-14 border-b border-[#eef1f7] ${collapsed ? 'justify-center px-0' : 'gap-3 px-4'}`}>
+          <BrandMark size="sm" />
+          {!collapsed && (
+            <div className="flex-1 min-w-0">
+              <div className="text-navy-800 font-bold text-[15px] leading-tight tracking-tight">HoldOnn</div>
+              <div className="text-[10.5px] text-slate-500 truncate">Forex billing &amp; RBI documents</div>
+            </div>
+          )}
+          {!collapsed && (
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              data-testid="sidebar-toggle"
+              title="Collapse sidebar (Ctrl+\)"
+              aria-label="Collapse sidebar"
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-navy-800 hover:bg-navy-50"
+            >
+              <PanelLeftClose className="w-[18px] h-[18px]" />
+            </button>
+          )}
         </div>
 
-        <div className="px-4 pt-2 pb-4">
+        <div className={collapsed ? 'px-3 pt-3 pb-2' : 'px-3 pt-3 pb-3'}>
           <NavLink
             to="/bills/new"
             data-testid="sidebar-new-bill"
-            className="group flex items-center justify-center gap-2 h-11 rounded-xl bg-navy-800 hover:bg-navy-700 text-white text-sm font-semibold transition-colors"
+            title={collapsed ? 'New bill (F2)' : undefined}
+            className={`group flex items-center justify-center gap-2 h-10 rounded-lg bg-navy-800 hover:bg-navy-700 text-white text-sm font-semibold transition-colors ${collapsed ? 'w-12 mx-auto' : ''}`}
           >
             <span className="w-5 h-5 rounded-md bg-saffron-500 text-navy-950 flex items-center justify-center transition-transform group-hover:rotate-90">
               <Plus className="w-3.5 h-3.5" strokeWidth={3} />
             </span>
-            New bill
-            <kbd className="ml-1 text-[10px] font-medium text-white/70 bg-white/10 rounded px-1.5 py-0.5">F2</kbd>
+            {!collapsed && (
+              <>
+                New bill
+                <kbd className="ml-1 text-[10px] font-medium text-white/70 bg-white/10 rounded px-1.5 py-0.5">F2</kbd>
+              </>
+            )}
           </NavLink>
         </div>
 
-        <nav className="flex-1 px-3 pb-4 overflow-y-auto space-y-5">
-          {groups.map((g) => (
+        <nav className={`flex-1 pb-3 overflow-y-auto overflow-x-hidden ${collapsed ? 'px-3 space-y-2' : 'px-3 space-y-4'}`}>
+          {groups.map((g, gi) => (
             <div key={g.title}>
-              <div className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">{g.title}</div>
-              <div className="space-y-0.5">
+              {collapsed ? (
+                gi > 0 && <div className="mx-2 mb-2 border-t border-[#eef1f7]" />
+              ) : (
+                <div className="px-2.5 mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">{g.title}</div>
+              )}
+              <div className="space-y-px">
                 {g.items.map((item) => {
                   const Icon = item.icon;
                   return (
                     <NavLink
                       key={item.to}
                       to={item.to}
+                      title={collapsed ? item.label : undefined}
+                      aria-label={collapsed ? item.label : undefined}
                       end={item.to === '/' || item.to === '/bills' || item.to === '/corporate/bills'}
                       className={({ isActive }) =>
-                        `group relative flex items-center gap-3 px-3 h-9 rounded-lg text-[13px] transition-colors ${
+                        `group relative flex items-center h-9 rounded-lg text-[13px] transition-colors ${
+                          collapsed ? 'justify-center w-12 mx-auto' : 'gap-3 px-2.5'
+                        } ${
                           isActive
-                            ? 'bg-gradient-to-r from-[#eaf0ff] to-[#f3f6ff] text-navy-800 font-semibold'
-                            : 'text-slate-600 font-medium hover:bg-navy-50 hover:text-navy-800'
+                            ? 'bg-[#e9efff] text-navy-800 font-semibold'
+                            : 'text-slate-600 font-medium hover:bg-[#f2f5fb] hover:text-navy-800'
                         }`
                       }
                     >
@@ -257,7 +311,7 @@ export default function Layout() {
                         <>
                           {isActive && <span className="absolute -left-3 top-1.5 bottom-1.5 w-[3px] rounded-r bg-saffron-500" />}
                           <Icon className={`w-[17px] h-[17px] shrink-0 transition-colors ${isActive ? 'text-teal-700' : 'text-slate-400 group-hover:text-navy-600'}`} />
-                          <span className="truncate">{item.label}</span>
+                          {!collapsed && <span className="truncate">{item.label}</span>}
                         </>
                       )}
                     </NavLink>
@@ -268,35 +322,58 @@ export default function Layout() {
           ))}
         </nav>
 
-        <div className="p-3 border-t border-[#eef1f7]">
-          <div className="flex items-center gap-3 p-2 rounded-xl bg-[#f6f8fd]">
-            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-navy-500 to-navy-800 text-white flex items-center justify-center text-xs font-bold ring-2 ring-white shadow-sm">
+        <div className="p-2.5 border-t border-[#eef1f7] space-y-1.5">
+          {collapsed && (
+            <button
+              type="button"
+              onClick={toggleSidebar}
+              data-testid="sidebar-toggle"
+              title="Expand sidebar (Ctrl+\)"
+              aria-label="Expand sidebar"
+              className="w-12 h-9 mx-auto rounded-lg flex items-center justify-center text-slate-400 hover:text-navy-800 hover:bg-navy-50"
+            >
+              <PanelLeftOpen className="w-[18px] h-[18px]" />
+            </button>
+          )}
+          <div className={`flex items-center rounded-lg ${collapsed ? 'flex-col gap-1.5 py-1' : 'gap-3 p-1.5 bg-[#f5f7fc] border border-[#eaeef6]'}`}>
+            <div
+              title={collapsed ? `${user?.name} · ${user?.roleLabel || user?.role}` : undefined}
+              className="w-8 h-8 shrink-0 rounded-full bg-gradient-to-br from-navy-500 to-navy-800 text-white flex items-center justify-center text-[11px] font-bold"
+            >
               {initials}
             </div>
-            <div className="flex-1 min-w-0">
-              <div className="text-[13px] font-semibold text-navy-800 truncate">{user?.name}</div>
-              <div className="text-[11px] text-slate-500 truncate">
-                {user?.roleLabel || user?.role} · {user?.branchCode}
+            {!collapsed && (
+              <div className="flex-1 min-w-0">
+                <div className="text-[13px] font-semibold text-navy-800 truncate">{user?.name}</div>
+                <div className="text-[11px] text-slate-500 truncate">
+                  {user?.roleLabel || user?.role} · {user?.branchCode}
+                </div>
               </div>
-            </div>
-            <button onClick={logout} title="Sign out" className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white">
+            )}
+            <button onClick={logout} title="Sign out" aria-label="Sign out" className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white">
               <LogOut className="w-4 h-4" />
             </button>
           </div>
         </div>
       </aside>
 
-      <div className="flex-1 flex flex-col min-w-0 lg:pl-64">
+      <div className={`flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ease-out ${collapsed ? 'lg:pl-[72px]' : 'lg:pl-64'}`}>
         {/* App bar */}
-        <header className="sticky top-0 z-30 bg-white/80 backdrop-blur-xl border-b border-[#e8ecf5] pt-[env(safe-area-inset-top)]">
-          <div className="h-14 lg:h-16 px-4 sm:px-6 lg:px-8 flex items-center gap-3">
+        <header className="sticky top-0 z-30 bg-white border-b border-[#e3e8f2] pt-[env(safe-area-inset-top)]">
+          <div className="h-14 px-4 sm:px-6 lg:px-6 flex items-center gap-3">
             <div className="flex items-center gap-2.5 lg:hidden">
               <BrandMark size="sm" />
             </div>
             <div data-testid="app-title" className="lg:hidden text-[17px] font-bold tracking-tight text-navy-800 truncate">
               {title}
             </div>
-            <div className="hidden md:flex flex-1 max-w-xl">{searchForm(false)}</div>
+            <div className="hidden lg:flex items-center gap-2 min-w-0 shrink-0 text-[13px]">
+              <span className="text-slate-400">HoldOnn</span>
+              <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
+              <span className="font-semibold text-navy-800 truncate">{title}</span>
+            </div>
+            <div className="hidden lg:block w-px h-6 bg-[#e3e8f2] mx-1" />
+            <div className="hidden md:flex flex-1 max-w-md">{searchForm(false)}</div>
             <div className="hidden xl:block flex-1" />
             <div className="hidden xl:flex flex-col items-end leading-tight mr-1">
               <span className="text-[11px] text-slate-400">{new Date().toLocaleDateString('en-IN', { weekday: 'long' })}</span>
@@ -312,7 +389,7 @@ export default function Layout() {
                 <Search className="w-5 h-5" />
               </button>
               <div className="hidden sm:block">
-                <InstallButton className="h-9 px-3 text-xs bg-navy-50 text-navy-800 hover:bg-navy-100 rounded-full" />
+                <InstallButton className="h-9 px-3 text-xs bg-navy-50 text-navy-800 hover:bg-navy-100 rounded-lg" />
               </div>
               <div className="hidden sm:block">{branchSelect}</div>
               <button
@@ -334,7 +411,7 @@ export default function Layout() {
         <OfflineBanner />
 
         <main
-          className={`flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 lg:pt-8 ${
+          className={`flex-1 w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-6 pt-4 lg:pt-6 ${
             onBillScreen ? 'pb-[calc(1rem+env(safe-area-inset-bottom))] lg:pb-8' : 'pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-8'
           }`}
         >
@@ -356,7 +433,7 @@ export default function Layout() {
       {!onBillScreen && (
         <nav
           data-testid="tab-bar"
-          className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/85 backdrop-blur-xl border-t border-[#e8ecf5] shadow-[0_-8px_24px_-16px_rgba(27,37,89,0.25)] pb-[env(safe-area-inset-bottom)]"
+          className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-[#e3e8f2] pb-[env(safe-area-inset-bottom)]"
         >
           <div className="grid grid-cols-5 h-16 max-w-xl mx-auto">
             {tabs.map((t) => {
