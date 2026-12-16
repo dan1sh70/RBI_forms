@@ -16,6 +16,9 @@ const companySettingsSchema = new mongoose.Schema(
     emailId: { type: String, default: 'compliance@example.com' },
     panNo: { type: String, default: 'AABCU9603R' },
     rbiLicenseNo: { type: String, default: 'FE.MUM.FFMC/2026/001' },
+    licenceCategory: { type: String, default: 'Authorised Full Fledged Money Changer' }, // printed under the name on the corporate memo
+    rbiLocation: { type: String, default: 'RBI Mumbai' }, // RBI regional office that issued the licence
+    cinNo: { type: String, default: '' }, // Company Identification Number, printed in the memo footer
     gstRefNo: { type: String, default: 'GST/2026/FFMC-01' },
     defaultPlaceOfSupply: { type: String, default: 'Maharashtra (27)' },
     ffmcOfficialName: { type: String, default: 'Madhusudan Sharma (Authorised Official)' },

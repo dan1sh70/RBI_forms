@@ -646,7 +646,7 @@ const drawWatermark = async (pdfDoc, page, fonts, company, warnings) => {
       const s = Math.min(330 / img.width, 300 / img.height);
       const w = img.width * s;
       const h = img.height * s;
-      const top = PAGE_H / 2 + h / 2 + 40;
+      const top = PAGE_H / 2 + h / 2 + 100;
       page.drawImage(img, { x: cx - w / 2, y: top - h, width: w, height: h, opacity: WATERMARK_OPACITY, blendMode: 'Multiply' });
       nameY = top - h - 40;
     } catch (err) {
@@ -660,157 +660,178 @@ const drawWatermark = async (pdfDoc, page, fonts, company, warnings) => {
   page.drawText(name, { x: cx - w / 2, y: nameY, size, font: fonts.bold, color: rgb(0.1, 0.25, 0.55), opacity: WATERMARK_OPACITY });
 };
 
-// ---------------- Bill of Supply: corporate bill to another FFMC / AD / RMC ----------------
-// One A4 page per copy, laid out like the "BILL OF SUPPLY - SALE" printed by other FFMC software.
-// No GST: inter se sale/purchase of foreign currency amongst authorised dealers is exempt.
+// ---------------- Corporate bill: Banknotes Sell / Purchase Memo ----------------
+// Bill to another FFMC / AD / RMC, laid out like the "BANKNOTES SELL MEMO" printed by AD Cat-II dealers.
+// It is a Bill of Supply: inter se sale/purchase of foreign currency amongst authorised dealers is GST-exempt.
 const drawBillOfSupply = async (pdfDoc, page, fonts, { invoice, company, warnings, anchors = {}, issuedByName = '' }) => {
   const p = new Painter(page, fonts, warnings);
   const party = invoice.partySnapshot || {};
   const isSale = invoice.transactionType !== 'Purchase';
-  const L = 7.5;
+  const L = 7.8; // label size
+  const V = 7.8; // value size
 
   await drawWatermark(pdfDoc, page, fonts, company, warnings);
 
-  if (company.logo) await p.image(pdfDoc, company.logo, 16, 30, 140, 64, { resize: false });
-  p.text(`BILL OF SUPPLY - ${isSale ? 'SALE' : 'PURCHASE'}`, 297.6, 62, { size: 13, bold: true, align: 'center' });
-  if (invoice.status === 'draft') p.text('DRAFT - NOT ISSUED', 297.6, 78, { size: 8, bold: true, align: 'center', color: rgb(0.75, 0.1, 0.1) });
-  if (invoice.status === 'reversed') p.text('REVERSED', 297.6, 78, { size: 9, bold: true, align: 'center', color: rgb(0.75, 0.1, 0.1) });
-  p.line(14, 100, 579, 100, 1);
+  // Serial number, top right (the pre-printed number on the paper memo)
+  p.text(invoice.invoiceNumber || 'DRAFT', 575, 30, { size: 12, bold: true, align: 'right' });
+  if (company.logo) await p.image(pdfDoc, company.logo, 24, 36, 80, 52, { resize: false });
 
-  // Left: our company (the supplier on a sale)
-  const lx = 16;
-  const lv = 124;
-  let y = 112;
-  const row = (label, value, { bold = false, wrapLines = 1 } = {}) => {
-    p.text(label, lx, y, { size: L, bold: true });
-    let used = 1;
-    if (value) used = wrapLines > 1 ? p.wrap(value, lv, y, 170, { size: 7.8, lineGap: 9, maxLines: wrapLines, bold }) : (p.value(value, lv, y, { size: 8, maxWidth: 170, bold }), 1);
-    y += 12.5 + (used - 1) * 9;
+  // Centred company header
+  p.text(upper(company.companyName), 297.6, 50, { size: 13.5, bold: true, align: 'center', maxWidth: 380 });
+  let hy = 66;
+  if (company.licenceCategory) {
+    p.text(upper(company.licenceCategory), 297.6, hy, { size: 10.5, bold: true, align: 'center', maxWidth: 380 });
+    hy += 14;
+  }
+  const words = safe(upper(company.address)).split(/\s+/).filter(Boolean);
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    const next = cur ? `${cur} ${w}` : w;
+    if (p.width(next, 10, true) > 380 && cur) { lines.push(cur); cur = w; } else cur = next;
+  }
+  if (cur) lines.push(cur);
+  lines.slice(0, 3).forEach((l) => { p.text(l, 297.6, hy, { size: 10, bold: true, align: 'center' }); hy += 12; });
+  if (invoice.status === 'draft') p.text('DRAFT - NOT ISSUED', 575, 46, { size: 8, bold: true, align: 'right', color: rgb(0.75, 0.1, 0.1) });
+  if (invoice.status === 'reversed') p.text('REVERSED', 575, 46, { size: 9, bold: true, align: 'right', color: rgb(0.75, 0.1, 0.1) });
+
+  hy += 8;
+  const title = `BANKNOTES ${isSale ? 'SELL' : 'PURCHASE'} MEMO`;
+  p.text(title, 297.6, hy, { size: 11, bold: true, align: 'center', underline: true });
+  p.text('(BILL OF SUPPLY)', 297.6, hy + 12, { size: 6.8, align: 'center' });
+
+  // Two-column details
+  const top = hy + 30;
+  const lx = 30, lv = 112, rx = 318, rv = 420;
+  let ly = top;
+  const lrow = (label, value, wrapLines = 1) => {
+    p.text(`${label} :`, lx, ly, { size: L });
+    const used = value ? p.wrap(value, lv, ly, 196, { size: V, lineGap: 9.5, maxLines: wrapLines }) : 1;
+    ly += 11 + (used - 1) * 9.5;
   };
-  row('GSTIN NO.', company.gstinNo);
-  row('SAC CODE', company.sacCode || '997157');
-  row('STATE CODE', [company.stateCode, (company.defaultPlaceOfSupply || '').replace(/\s*\(\d+\)\s*$/, '')].filter(Boolean).join('-').toUpperCase());
-  row('COMPANY', String(company.companyName || '').toUpperCase(), { bold: true });
-  row('ADDRESS', String(company.address || '').toUpperCase(), { wrapLines: 3 });
-  row('CONTACT NO.', company.contactNo);
-  row('EMAIL ID', company.emailId);
-  row('INVOICE NO.', invoice.invoiceNumber || 'DRAFT', { bold: true });
-  row('DATE OF INVOICE', fmtDate(invoice.invoiceDate));
-  row('RBI LICENSE NO.', company.rbiLicenseNo);
-  row('GST REF. NO.', company.gstRefNo);
-  row('PAN NO', company.panNo);
-  row('DESCRIPTION OF SERVICE', String(invoice.descriptionOfService || 'Foreign Exchange Services').toUpperCase());
-  const leftBottom = y;
+  lrow('Trans.Ref.', invoice.invoiceNumber || 'DRAFT');
+  lrow('Party Name', party.partyName || invoice.customerSnapshot?.fullName, 2);
+  lrow('ID Number', party.rbiLicenseNo || party.panNumber);
+  lrow('Nationality', 'Indian');
+  lrow('Passport No.', '');
+  lrow('PAX Name', party.contactPerson);
+  lrow('Address', party.address, 3);
+  lrow('State', party.state);
+  lrow('State Code', party.stateCode);
+  lrow('GSTIN/UIN', party.gstinUin);
 
-  // Right: the party
-  const rx = 308;
-  const rv = 405;
-  y = 112;
-  p.text(isSale ? 'DETAILS OF PERSON WHOM THE INVOICE IS BILLED' : 'DETAILS OF PARTY FROM WHOM PURCHASED', rx, y, { size: L, bold: true });
-  y += 14;
-  const rrow = (label, value, { bold = false, wrapLines = 1 } = {}) => {
-    p.text(label, rx, y, { size: L, bold: true });
-    let used = 1;
-    if (value) used = wrapLines > 1 ? p.wrap(value, rv, y, 172, { size: 7.8, lineGap: 9, maxLines: wrapLines, bold }) : (p.value(value, rv, y, { size: 8, maxWidth: 172, bold }), 1);
-    y += 12.5 + (used - 1) * 9;
+  let ry = top;
+  const rrow = (label, value, wrapLines = 1) => {
+    p.text(`${label} :`, rx, ry, { size: L });
+    const used = value ? p.wrap(value, rv, ry, 158, { size: V, lineGap: 9.5, maxLines: wrapLines }) : 1;
+    ry += 11 + (used - 1) * 9.5;
   };
-  rrow('PARTY NAME', String(party.partyName || invoice.customerSnapshot?.fullName || '').toUpperCase(), { bold: true, wrapLines: 2 });
-  rrow('PARTY CODE', party.partyCode);
-  rrow('PAN NO.', party.panNumber);
-  rrow('ADDRESS', String(party.address || '').toUpperCase(), { wrapLines: 3 });
-  rrow('CONTACT NO.', party.contactNo);
-  rrow('GSTIN/UIN', party.gstinUin);
-  rrow('STATE CODE', party.stateCode);
-  rrow('RBI LICENSE NO.', party.rbiLicenseNo);
-  rrow('MANUAL BILL REF', invoice.manualBillRef);
-  rrow('PLACE OF SUPPLY', String(invoice.placeOfSupply || [party.stateCode, party.state].filter(Boolean).join('') || '').toUpperCase());
-  const headBottom = Math.max(leftBottom, y) + 4;
-  p.line(14, headBottom, 579, headBottom, 0.8);
-  p.line(300, 100, 300, headBottom, 0.8);
+  const when = invoice.issuedAt || invoice.invoiceDate;
+  const time = when ? new Date(when).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }) : '';
+  rrow('RBI Licence No', company.rbiLicenseNo);
+  rrow('Trans Date', `${fmtDate(invoice.invoiceDate)} ${time}`);
+  rrow('RBI Location', company.rbiLocation || company.ffmcPlace);
+  rrow('GSTIN', company.gstinNo);
+  rrow('Serial No.of Invoice', invoice.invoiceNumber || 'DRAFT');
+  rrow('Place of Supply', invoice.placeOfSupply || [party.stateCode, party.state].filter(Boolean).join(' '), 2);
+  rrow('SACCODE', company.sacCode || '997157');
+  rrow('Manual Bill Ref', invoice.manualBillRef);
 
-  // Currency lines
+  // Travel / passport block (kept like the paper memo; mostly blank for a dealer)
+  let y = Math.max(ly, ry) + 8;
+  p.text(`${isSale ? 'Received' : 'Paid'} Rupees Equivalent as per details given below :`, lx, y, { size: L });
+  const tTop = y + 12;
+  const tl = [['Travel Card Number', ''], ['Under the scheme of', isSale ? 'BULK SALE' : 'BULK PURCHASE'], ['Proceeding to', ''], ['Sponsor Company', ''], ['Date of Travel', ''], ['Mode of Travel', '']];
+  const tr = [['ID Bill Ref', ''], ['Remark', invoice.remark], ['Passport Number', ''], ['Passport Issue Date', ''], ['Passport Issued At', ''], ['Passport Expiry Date', ''], ['Airline Details', '']];
+  tl.forEach(([label, v], i) => {
+    const yy = tTop + i * 10.5;
+    p.text(label === 'Under the scheme of' ? 'Under the scheme of' : `${label} :`, lx, yy, { size: L });
+    if (v) p.value(v, label === 'Under the scheme of' ? lx + p.width('Under the scheme of ', L) : lv, yy, { size: V });
+  });
+  tr.forEach(([label, v], i) => {
+    const yy = tTop + i * 10.5;
+    p.text(`${label} :`, rx, yy, { size: L });
+    if (v) p.value(v, rv, yy, { size: V, maxWidth: 158 });
+  });
+  y = tTop + tr.length * 10.5 + 8;
+
+  // Currency table: CUR | Amount | Rate | Buy | Sell
   const items = invoice.items || [];
-  const maxRows = 12;
-  if (items.length > maxRows) warnings.push(`Only the first ${maxRows} currency lines fit on the bill of supply`);
-  const cols = [14, 52, 140, 190, 290, 375, 420, 580];
-  const top = headBottom + 14;
-  const headH = 16;
-  const rowH = 15;
+  const maxRows = 10;
+  if (items.length > maxRows) warnings.push(`Only the first ${maxRows} currency lines fit on the memo`);
+  const cols = [30, 112, 250, 345, 460, 575];
+  const headH = 13;
+  const rowH = 12;
   const n = Math.max(1, Math.min(items.length, maxRows));
-  const rowsY = [top, top + headH];
-  for (let i = 0; i < n; i++) rowsY.push(rowsY[rowsY.length - 1] + rowH);
-  const totalBottom = rowsY[rowsY.length - 1] + rowH;
-  p.grid(cols, rowsY);
-  p.line(cols[0], totalBottom, cols[7], totalBottom, 0.8);
-  [cols[0], cols[6], cols[7]].forEach((x) => p.line(x, rowsY[rowsY.length - 1], x, totalBottom, 0.8));
-  ['SR.NO', 'CURRENCY', 'EX', 'FE AMOUNT', 'RATE', 'PER', 'AMOUNT'].forEach((h, i) => p.text(h, cols[i] + 4, top + headH / 2, { size: 7.5, bold: true }));
+  p.rect(cols[0], y, cols[5], y + headH, 0.9);
+  p.line(cols[0], y + headH + n * rowH, cols[5], y + headH + n * rowH, 0.9);
+  [['CUR', 'left'], ['Amount', 'right'], ['Rate', 'right'], ['Buy', 'right'], ['Sell', 'right']].forEach(([h, al], i) => {
+    p.text(h, al === 'left' ? cols[i] + 4 : cols[i + 1] - 4, y + headH / 2, { size: 8.5, bold: true, align: al });
+  });
   items.slice(0, maxRows).forEach((it, i) => {
-    const cy = rowsY[i + 1] + rowH / 2;
-    p.value(it.srNo || i + 1, cols[0] + 4, cy, { size: 8 });
-    p.value(it.currency, cols[1] + 4, cy, { size: 8 });
-    p.value(it.instrument || 'CN', cols[2] + 4, cy, { size: 8 });
-    p.value(plain(it.peAmount), cols[4] - 4, cy, { size: 8, align: 'right' });
-    p.value(Number(it.rate).toFixed(6), cols[5] - 4, cy, { size: 8, align: 'right' });
-    p.value(it.per || 1, cols[6] - 4, cy, { size: 8, align: 'right' });
-    p.value(plain(it.amount), cols[7] - 4, cy, { size: 8, align: 'right' });
+    const cy = y + headH + i * rowH + rowH / 2;
+    p.value(`${it.currency}${it.instrument && it.instrument !== 'CN' ? ` (${it.instrument})` : ''}`, cols[0] + 4, cy, { size: 8.5 });
+    p.value(money(it.peAmount), cols[2] - 4, cy, { size: 8.5, align: 'right' });
+    p.value(Number(it.rate).toFixed(5), cols[3] - 4, cy, { size: 8.5, align: 'right' });
+    p.value(isSale ? '0' : money(it.amount), cols[4] - 4, cy, { size: 8.5, align: 'right' });
+    p.value(isSale ? money(it.amount) : '0', cols[5] - 4, cy, { size: 8.5, align: 'right' });
   });
-  const totY = rowsY[rowsY.length - 1] + rowH / 2;
-  p.text('Total', cols[6] - 4, totY, { size: 8, bold: true, align: 'right' });
-  p.value(plain(invoice.grossInr ?? invoice.baseAmount), cols[7] - 4, totY, { size: 8.5, align: 'right', bold: true });
+  y += headH + n * rowH + 12;
 
-  // Totals
-  y = totalBottom + 20;
-  const extras = [];
-  if (Number(invoice.totalCommission)) extras.push(['COMMISSION', plain(invoice.totalCommission)]);
-  if (Number(invoice.totalOtherCharges)) extras.push(['OTHER CHARGES', plain(invoice.totalOtherCharges)]);
-  if (Number(invoice.roundOff)) extras.push(['R OFF', plain(invoice.roundOff)]);
-  extras.forEach(([label, v]) => {
-    p.text(label, 16, y, { size: L, bold: true });
-    p.value(v, 577, y, { size: 8, align: 'right' });
-    y += 13;
+  // Totals, right side
+  const tx = 460;
+  const totals = [
+    ['Sub Total', money(invoice.grossInr ?? invoice.baseAmount)],
+    ['Taxable Value', money(0)],
+    ['Service Charge', money(invoice.totalCommission)],
+    ['Other Fees', money(Number(invoice.totalOtherCharges || 0) + Number(invoice.roundOff || 0))]
+  ];
+  totals.forEach(([label, v]) => {
+    p.text(`${label} :`, tx - 6, y, { size: L, align: 'right' });
+    p.value(v, 575, y, { size: 8.5, align: 'right' });
+    y += 10.5;
   });
-  p.text('TOTAL INVOICE VALUE IN FIGURE', 16, y, { size: L, bold: true });
-  p.value(plain(invoice.totalInvoiceValue), 577, y, { size: 9.5, align: 'right', bold: true });
-  y += 16;
-  p.text('TOTAL INVOICE VALUE IN WORDS', 16, y, { size: L, bold: true });
-  p.wrap(invoice.totalInvoiceValueInWords, 175, y, 402, { size: 8.5, lineGap: 10, maxLines: 2, bold: true });
-  y += 26;
+  y += 6;
+  p.text(`${isSale ? 'Receive for Sell' : 'Pay for Purchase'} :`, tx - 6, y, { size: L, align: 'right' });
+  p.value(money(invoice.totalInvoiceValue), 575, y, { size: 9, align: 'right', bold: true, underline: true });
+  y += 18;
 
-  // Electronic reference: bank / UTR given on the bill, else how the INR side was settled
+  p.text('Total Amount in Words:', lx, y, { size: 8, bold: true });
+  p.wrap(invoice.totalInvoiceValueInWords, 140, y, 435, { size: 8.5, lineGap: 10, maxLines: 2, bold: true });
+  y += 22;
+
+  // Receipt details: how the INR side was settled
   const er = invoice.electronicReference || {};
   const pay = invoice.payment || {};
-  const modes = [['cashInr', 'Cash'], ['cardInr', 'Card'], ['chequeInr', 'Cheque/DD'], ['bankTransferInr', 'NEFT/RTGS']]
-    .filter(([k]) => Number(pay[k]) > 0)
-    .map(([k, label]) => `${label} ${money(pay[k])}`);
-  const ref = [er.receiptNo, er.bank, er.chqNo && `Chq ${er.chqNo}${er.chqDt ? ` dt ${er.chqDt}` : ''}`].filter(Boolean).join(' / ');
-  p.text('ELECTRONIC REFERENCE NO', 16, y, { size: L });
-  p.value(ref || modes.join(', '), 175, y, { size: 8, maxWidth: 402 });
-  if (ref && modes.length) p.text(`(${modes.join(', ')})`, 175, y + 10, { size: 6.5, color: VALUE_INK });
-  y += 18;
-  p.line(14, y, 579, y, 0.8);
-  y += 13;
-  p.text(`Whether tax is payable under RCM: ${invoice.reverseCharge ? 'Yes' : 'No'}`, 16, y, { size: L, bold: true });
-  y += 11;
-  p.text('Exempt supply: inter se sale / purchase of foreign currency amongst authorised dealers (Notification 12/2017-CT(Rate), Sl. No. 27). No GST is charged.', 16, y, { size: 6.5 });
-  if (invoice.remark) {
-    y += 10;
-    p.text(`Remark: ${invoice.remark}`, 16, y, { size: 6.8, maxWidth: 560 });
-  }
+  const byAccount = Number(pay.bankTransferInr) > 0 || Number(pay.chequeInr) > 0;
+  const mode = byAccount ? 'ACCOUNT' : Number(pay.cardInr) > 0 ? 'CARD' : 'CASH';
+  const account = [er.receiptNo, er.chqNo && `CHQ ${er.chqNo}${er.chqDt ? ` DT ${er.chqDt}` : ''}`].filter(Boolean).join(' ');
+  p.text('Receipt Details:', lx, y, { size: 8, bold: true });
+  y += 10;
+  p.value(`Settlement Mode: ${mode}${account ? `  |ACCOUNT: ${account}` : ''}${er.bank ? `  |Reason: ${er.bank}` : ''}`, lx, y, { size: 8, maxWidth: 545, color: INK });
+  y += 16;
+  p.text('* Please count the amount received before leaving the counter. The company will not accept any liability for shortage thereafter.', lx, y, { size: 7.3 });
+  y += 9;
+  p.text(`Whether tax is payable under RCM: ${invoice.reverseCharge ? 'Yes' : 'No'}.  Exempt supply: inter se sale / purchase of foreign currency amongst authorised dealers (Notification 12/2017-CT(Rate), Sl. No. 27).`, lx, y, { size: 6.2 });
 
-  // Signatures
-  const sl = Math.max(y + 62, 640);
+  // Signatures: customer, stamp, official
+  const sl = y + 62;
   anchors.signatoryTop = sl;
-  p.text(`For ${String(company.companyName || '').toUpperCase()}`, 579, sl - 44, { size: 8, bold: true, align: 'right', maxWidth: 300 });
-  await p.image(pdfDoc, invoice.signatures?.customerSignature, 40, sl - 22, 110, 20);
-  await p.image(pdfDoc, invoice.signatures?.authorisedSignatory, 450, sl - 22, 110, 20);
-  p.line(14, sl, 180);
-  p.line(429, sl, 580);
-  p.text(isSale ? 'Signature of customer' : 'Signature of supplier', 97, sl + 10, { size: 7.5, bold: true, align: 'center' });
-  p.text('Authorised Signatory', 504, sl + 10, { size: 7.5, bold: true, align: 'center' });
-  if (issuedByName) p.text(issuedByName, 504, sl + 21, { size: 7, align: 'center' });
-  anchors.contentBottom = sl + 25;
-};
+  await p.image(pdfDoc, invoice.signatures?.customerSignature, 40, sl - 26, 120, 24);
+  await p.image(pdfDoc, invoice.signatures?.authorisedSignatory, 440, sl - 26, 120, 24);
+  p.line(30, sl, 170);
+  p.line(420, sl, 575);
+  p.text(isSale ? 'Signature of the Customer' : 'Signature of the Supplier', 100, sl + 9, { size: 7.8, align: 'center' });
+  p.text('Stamp', 297.6, sl + 9, { size: 7.8, align: 'center' });
+  p.text('Signature of the Official', 497, sl + 9, { size: 7.8, align: 'center' });
+  p.text('Name and Designation', 497, sl + 21, { size: 7.8, align: 'center' });
+  if (issuedByName) p.value(issuedByName, 497, sl + 32, { size: 7.5, align: 'center' });
 
+  // Footer: CIN and PAN
+  const footer = [company.cinNo && `CIN : ${upper(company.cinNo)}`, company.panNo && `PAN : ${upper(company.panNo)}`].filter(Boolean).join(' || ');
+  if (footer) p.text(footer, 297.6, sl + 58, { size: 8, bold: true, align: 'center' });
+  anchors.contentBottom = sl + 40;
+};
 
 const STAMP_SIZES = { small: 64, medium: 84, large: 108 };
 
