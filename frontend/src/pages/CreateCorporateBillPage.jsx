@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Building2, Plus, Trash2, Send, Save, FileCheck2, Search, Edit3, Info } from 'lucide-react';
+import { Building2, Plus, Trash2, Send, Save, FileCheck2, Search, Edit3, Info, Calculator } from 'lucide-react';
 import api from '../api/client';
 import SignaturePad from '../components/SignaturePad';
 import PdfPreviewModal from '../components/PdfPreviewModal';
@@ -213,7 +213,7 @@ export default function CreateCorporateBillPage() {
           {/* 1. Party */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">1. {isSale ? 'Party whom the invoice is billed' : 'Party we buy from'}</h2>
+              <h2 className="step-title"><span className="step-num">1</span>{isSale ? 'Party whom the invoice is billed' : 'Party we buy from'}</h2>
               <button type="button" onClick={() => setPartyModal({})} className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 hover:underline">
                 <Plus className="w-3.5 h-3.5" /> New party
               </button>
@@ -268,7 +268,7 @@ export default function CreateCorporateBillPage() {
 
           {/* 2. Bill and currencies */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-slate-900">2. Bill and currencies</h2>
+            <h2 className="step-title"><span className="step-num">2</span>Bill and currencies</h2>
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-sm">
               <Field label="Transaction">
                 <select value={transactionType} onChange={(e) => changeType(e.target.value)} className={inputCls} data-testid="corp-type">
@@ -369,16 +369,16 @@ export default function CreateCorporateBillPage() {
 
         {/* Summary */}
         <div className="space-y-4">
-          <div id="bill-summary" className="bg-white rounded-xl border border-slate-200 p-5 space-y-4 xl:sticky xl:top-24">
+          <div id="bill-summary" className="relative overflow-hidden bg-white rounded-2xl border p-5 space-y-4 xl:sticky xl:top-24"><span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-navy-700 via-teal-500 to-saffron-500" />
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">Bill of Supply – {isSale ? 'Sale' : 'Purchase'}</h2>
+              <h2 className="step-title">Bill of Supply – {isSale ? 'Sale' : 'Purchase'}</h2>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-indigo-50 text-indigo-700">Corporate</span>
             </div>
             {previewError && <p className="text-xs text-rose-600">{previewError}</p>}
             {preview?.compliance?.blocks?.map((b) => <p key={b} className="text-xs text-rose-700 bg-rose-50 rounded-lg px-3 py-2">{b}</p>)}
             {preview?.compliance?.warnings?.map((w) => <p key={w} className="text-xs text-amber-800 bg-amber-50 rounded-lg px-3 py-2">{w}</p>)}
             {stockShort.length > 0 && <p className="text-xs text-rose-700 bg-rose-50 rounded-lg px-3 py-2">Not enough stock: {stockShort.join('; ')}</p>}
-            {!party && <p className="text-xs text-slate-400">Choose a party to start.</p>}
+            {!party && <div className="empty-state !py-6"><div className="empty-icon"><Building2 className="w-5 h-5" /></div><div>Choose a party to start.</div></div>}
             {party && preview && (
               <div className="space-y-1.5 text-sm" data-testid="corp-summary">
                 {preview.items.map((i) => (
@@ -394,22 +394,22 @@ export default function CreateCorporateBillPage() {
                   <span className="text-emerald-700 font-medium">Exempt</span>
                 </div>
                 <div className="flex justify-between text-xs text-slate-500"><span>Round off</span><span>{inr(preview.roundOff)}</span></div>
-                <div className="pt-3 border-t border-slate-200 flex justify-between items-center">
-                  <span className="font-semibold text-slate-900">{isSale ? 'Party pays' : 'We pay party'}</span>
-                  <span className="text-xl font-bold text-navy-800 tabular-nums">{inr(preview.totalInvoiceValue)}</span>
+                <div className="mt-2 px-4 py-3.5 rounded-xl bg-gradient-to-br from-[#eef3ff] to-[#f7f9ff] ring-1 ring-[#e1e8f8] flex justify-between items-center">
+                  <span className="font-semibold text-navy-800 text-[13px]">{isSale ? 'Party pays' : 'We pay party'}</span>
+                  <span className="text-[22px] font-bold text-navy-800 tabular-nums tracking-tight">{inr(preview.totalInvoiceValue)}</span>
                 </div>
                 <p className="text-[11px] text-slate-500 italic">{preview.totalInvoiceValueInWords}</p>
               </div>
             )}
-            {party && !preview && !previewError && <p className="text-xs text-slate-400">Enter a currency amount to see totals.</p>}
+            {party && !preview && !previewError && <div className="empty-state !py-6"><div className="empty-icon"><Calculator className="w-5 h-5" /></div><div>Enter a currency amount to see totals.</div></div>}
 
             <div className="space-y-2 pt-2">
               <button type="button" disabled={submitting || !canIssue || !party} onClick={() => submit(true)} data-testid="corp-issue"
-                className="w-full py-2.5 bg-navy-800 hover:bg-navy-700 text-white text-sm font-medium rounded-lg flex items-center justify-center gap-2 disabled:opacity-60">
+                className="w-full h-11 bg-navy-800 hover:bg-navy-700 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2 disabled:opacity-60">
                 <Send className="w-4 h-4" /> {submitting ? 'Processing...' : 'Issue bill and print'}
               </button>
               <button type="button" disabled={submitting || !party} onClick={() => submit(false)}
-                className="w-full py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-sm font-medium rounded-lg flex items-center justify-center gap-2 disabled:opacity-60">
+                className="w-full h-10 bg-white hover:bg-navy-50 text-navy-800 border border-[#dfe5f3] text-sm font-semibold rounded-xl flex items-center justify-center gap-2 disabled:opacity-60">
                 <Save className="w-4 h-4" /> Save as draft and preview
               </button>
               {issued && (

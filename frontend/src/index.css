@@ -166,6 +166,31 @@
   }
   button.bg-navy-800:disabled { box-shadow: none; }
 
+  /* Numbered steps on the bill screens. */
+  .step-title {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--color-navy-800);
+    letter-spacing: -0.01em;
+  }
+  .step-num {
+    width: 1.625rem;
+    height: 1.625rem;
+    flex-shrink: 0;
+    border-radius: 0.5rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #fff;
+    background: linear-gradient(180deg, var(--color-navy-700), var(--color-navy-800));
+    box-shadow: 0 4px 10px -4px rgb(27 37 89 / 0.5);
+  }
+
   /* Small chips for counts and labels. */
   .eyebrow {
     font-size: 11px;

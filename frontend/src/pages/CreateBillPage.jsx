@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Search, FileCheck2, Save, Send, Plus, Trash2, ScanLine, Loader2, Repeat2, Keyboard, ChevronDown } from 'lucide-react';
+import { Search, FileCheck2, Save, Send, Plus, Trash2, ScanLine, Loader2, Repeat2, Keyboard, ChevronDown, Calculator } from 'lucide-react';
 import api from '../api/client';
 import SignaturePad from '../components/SignaturePad';
 import PdfPreviewModal from '../components/PdfPreviewModal';
@@ -502,7 +502,7 @@ export default function CreateBillPage() {
         <div className="xl:col-span-2 space-y-5">
           {/* Step 1: Customer KYC */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-slate-900">1. Customer (pax) KYC</h2>
+            <h2 className="step-title"><span className="step-num">1</span>Customer (pax) KYC</h2>
             <div className="flex flex-wrap gap-2">
               <input
                 ref={panRef}
@@ -641,7 +641,7 @@ export default function CreateBillPage() {
 
           {/* Step 2: Bill and currency lines */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-            <h2 className="text-sm font-semibold text-slate-900">2. Bill and currencies</h2>
+            <h2 className="step-title"><span className="step-num">2</span>Bill and currencies</h2>
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-sm">
               <Field label="We are">{sel(transactionType, changeType, [{ id: 'Sale', label: 'Selling (customer buys)' }, { id: 'Purchase', label: 'Buying (customer sells)' }])}</Field>
               <Field label="Dealing with">{sel(counterpartyType, setCounterpartyType, COUNTERPARTIES)}</Field>
@@ -789,7 +789,7 @@ export default function CreateBillPage() {
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
             <details className="group">
             <summary className="cursor-pointer list-none flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-900">3. Form A2, Annexure &amp; FEMA details <span className="font-normal text-slate-500">(optional: filled in automatically)</span></h2>
+              <h2 className="step-title"><span className="step-num">3</span>Form A2, Annexure &amp; FEMA details <span className="font-normal text-slate-500">(optional: filled in automatically)</span></h2>
               <ChevronDown className="w-4 h-4 text-slate-400 group-open:rotate-180 transition-transform" />
             </summary>
             <p className="text-xs text-slate-500 mt-2">
@@ -854,8 +854,8 @@ export default function CreateBillPage() {
 
         {/* Live Summary */}
         <div className="space-y-4">
-          <div id="bill-summary" className="bg-white rounded-xl border border-slate-200 p-5 space-y-4 xl:sticky xl:top-24">
-            <h2 className="text-sm font-semibold text-slate-900">Live bill summary</h2>
+          <div id="bill-summary" className="relative overflow-hidden bg-white rounded-2xl border p-5 space-y-4 xl:sticky xl:top-24"><span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-navy-700 via-teal-500 to-saffron-500" />
+            <h2 className="step-title"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />Live bill summary</h2>
             {previewError && <p className="text-xs text-rose-600">{previewError}</p>}
             {preview?.compliance?.blocks?.map((b) => (
               <p key={b} className="text-xs text-rose-700 bg-rose-50 rounded-lg px-3 py-2">{b}</p>
@@ -916,13 +916,13 @@ export default function CreateBillPage() {
                   </div>
                 )}
                 <div className="flex justify-between text-xs text-slate-500"><span>Round off</span><span>{inr(preview.roundOff)}</span></div>
-                <div className="pt-3 border-t border-slate-200 flex justify-between items-center">
-                  <span className="font-semibold text-slate-900">{transactionType === 'Sale' ? 'Customer pays' : 'We pay customer'}</span>
-                  <span className="text-xl font-bold text-navy-800">{inr(preview.totalInvoiceValue)}</span>
+                <div className="mt-2 px-4 py-3.5 rounded-xl bg-gradient-to-br from-[#eef3ff] to-[#f7f9ff] ring-1 ring-[#e1e8f8] flex justify-between items-center">
+                  <span className="font-semibold text-navy-800 text-[13px]">{transactionType === 'Sale' ? 'Customer pays' : 'We pay customer'}</span>
+                  <span className="text-[22px] font-bold text-navy-800 tabular-nums tracking-tight">{inr(preview.totalInvoiceValue)}</span>
                 </div>
               </div>
             ) : (
-              <p className="text-xs text-slate-400">Enter a currency amount to see totals.</p>
+              <div className="empty-state !py-6"><div className="empty-icon"><Calculator className="w-5 h-5" /></div><div>Enter a currency amount to see totals.</div></div>
             )}
 
             <div className="pt-3 border-t border-slate-100 space-y-1.5">
@@ -950,7 +950,7 @@ export default function CreateBillPage() {
                 disabled={submitting || !canIssue}
                 title={canIssue ? '' : 'Fix the items in red, or save as a draft for a manager to issue'}
                 onClick={() => handleCreateAndGenerate(true)}
-                className="w-full py-2.5 bg-navy-800 hover:bg-navy-700 text-white text-sm font-medium rounded-lg flex items-center justify-center gap-2 disabled:opacity-60"
+                className="w-full h-11 bg-navy-800 hover:bg-navy-700 text-white text-sm font-semibold rounded-xl flex items-center justify-center gap-2 disabled:opacity-60"
               >
                 <Send className="w-4 h-4" />
                 {submitting ? 'Processing...' : 'Issue bill and print'}
@@ -959,7 +959,7 @@ export default function CreateBillPage() {
                 type="button"
                 disabled={submitting}
                 onClick={() => handleCreateAndGenerate(false)}
-                className="w-full py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-sm font-medium rounded-lg flex items-center justify-center gap-2"
+                className="w-full h-10 bg-white hover:bg-navy-50 text-navy-800 border border-[#dfe5f3] text-sm font-semibold rounded-xl flex items-center justify-center gap-2"
               >
                 <Save className="w-4 h-4" />
                 Save as draft and preview
@@ -992,14 +992,14 @@ export default function CreateBillPage() {
 
       {/* Tablets and small laptops: the summary sits below the form, so keep the total in view. */}
       {preview && (
-        <div className="xl:hidden sticky bottom-0 z-20 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-white/90 backdrop-blur-xl border-t border-slate-200 shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.15)] flex items-center justify-between gap-3">
+        <div className="xl:hidden sticky bottom-0 z-20 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] bg-white/85 backdrop-blur-xl border-t border-[#e8ecf5] shadow-[0_-8px_24px_-12px_rgba(27,37,89,0.2)] flex items-center justify-between gap-3">
           <div className="text-sm">
             <span className="text-slate-500">{transactionType === 'Sale' ? 'Customer pays' : 'We pay customer'} </span>
             <span className="font-bold text-navy-800 text-lg">{inr(preview.totalInvoiceValue)}</span>
             {preview.compliance?.blocks?.length > 0 && <span className="ml-2 text-xs font-medium text-rose-700">{preview.compliance.blocks.length} problem(s) to fix</span>}
           </div>
           <button type="button" onClick={() => document.getElementById('bill-summary')?.scrollIntoView({ behavior: 'smooth' })}
-            className="px-4 py-2 text-sm font-medium rounded-lg bg-navy-800 text-white">
+            className="h-10 px-4 text-sm font-semibold rounded-xl bg-navy-800 hover:bg-navy-700 text-white">
             Review and issue
           </button>
         </div>

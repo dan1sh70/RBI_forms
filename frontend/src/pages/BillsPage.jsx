@@ -24,13 +24,13 @@ const lineSummary = (inv) => (inv.items?.length ? inv.items : [{ currency: inv.c
 
 function SummaryTile({ label, value, sub, tone, icon: Icon }) {
   return (
-    <div className="bg-white rounded-xl border border-slate-200 p-3.5 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center gap-2.5 sm:gap-3 min-w-0">
+    <div className="relative overflow-hidden bg-white rounded-2xl border p-3.5 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center gap-2.5 sm:gap-3.5 min-w-0">
       <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${tone}`}>
         <Icon className="w-5 h-5" />
       </div>
       <div className="min-w-0">
-        <div className="text-xs font-medium text-slate-500">{label}</div>
-        <div className="text-lg font-bold text-slate-900 tabular-nums truncate">{value}</div>
+        <div className="eyebrow truncate">{label}</div>
+        <div className="text-lg sm:text-xl font-bold text-navy-800 tabular-nums tracking-tight truncate mt-0.5">{value}</div>
         <div className="text-[11px] text-slate-400 truncate">{sub}</div>
       </div>
     </div>
@@ -59,7 +59,7 @@ function CorporateChip({ inv }) {
 function Initials({ name }) {
   const text = String(name || '?').split(' ').filter(Boolean).map((p) => p[0]).join('').slice(0, 2).toUpperCase();
   return (
-    <div className="w-9 h-9 shrink-0 rounded-full bg-teal-50 text-teal-700 flex items-center justify-center text-xs font-bold">{text}</div>
+    <div className="w-9 h-9 shrink-0 rounded-full bg-gradient-to-br from-[#eaf0ff] to-[#dfe6fb] text-navy-700 ring-1 ring-navy-200/60 flex items-center justify-center text-[11px] font-bold">{text}</div>
   );
 }
 
@@ -322,16 +322,16 @@ export default function BillsPage({ corporate = false }) {
         </Link>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <SummaryTile label="Bills" value={allCount} sub={filtersActive ? 'matching your filters' : 'in total'} tone="bg-slate-100 text-slate-700" icon={FileText} />
-        <SummaryTile label="Sold (issued)" value={inrShort(summary?.sold?.value)} sub={billCount(summary?.sold?.count)} tone="bg-teal-50 text-teal-700" icon={TrendingUp} />
-        <SummaryTile label="Bought (issued)" value={inrShort(summary?.bought?.value)} sub={billCount(summary?.bought?.count)} tone="bg-saffron-50 text-saffron-700" icon={TrendingDown} />
-        <SummaryTile label="Drafts to finish" value={counts.draft || 0} sub={counts.draft ? 'waiting to be issued' : 'nothing pending'} tone="bg-amber-50 text-amber-700" icon={Clock} />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 stagger">
+        <SummaryTile label="Bills" value={allCount} sub={filtersActive ? 'matching your filters' : 'in total'} tone="bg-gradient-to-br from-navy-100 to-navy-50 text-navy-700" icon={FileText} />
+        <SummaryTile label="Sold (issued)" value={inrShort(summary?.sold?.value)} sub={billCount(summary?.sold?.count)} tone="bg-gradient-to-br from-[#e8efff] to-[#f3f6ff] text-teal-700" icon={TrendingUp} />
+        <SummaryTile label="Bought (issued)" value={inrShort(summary?.bought?.value)} sub={billCount(summary?.bought?.count)} tone="bg-gradient-to-br from-saffron-100 to-saffron-50 text-saffron-700" icon={TrendingDown} />
+        <SummaryTile label="Drafts to finish" value={counts.draft || 0} sub={counts.draft ? 'waiting to be issued' : 'nothing pending'} tone="bg-gradient-to-br from-amber-100 to-amber-50 text-amber-700" icon={Clock} />
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+      <div className="bg-white rounded-2xl border overflow-hidden rise">
         {/* Status tabs */}
-        <div className="flex gap-1 px-3 pt-3 overflow-x-auto border-b border-slate-100" role="tablist">
+        <div className="flex gap-1 px-3 sm:px-4 pt-3 overflow-x-auto border-b border-[#eef1f7]" role="tablist">
           {tabs.map((t) => {
             const active = status === t.id;
             return (
@@ -341,10 +341,10 @@ export default function BillsPage({ corporate = false }) {
                 aria-selected={active}
                 data-testid={`status-tab-${t.id || 'all'}`}
                 onClick={() => setStatus(t.id)}
-                className={`relative shrink-0 inline-flex items-center gap-2 px-3.5 h-10 text-sm font-semibold rounded-t-lg transition-colors ${active ? 'text-teal-700' : 'text-slate-500 hover:text-slate-800'}`}
+                className={`relative shrink-0 inline-flex items-center gap-2 px-3.5 h-10 text-sm font-semibold rounded-t-lg transition-colors ${active ? 'text-navy-800' : 'text-slate-500 hover:text-navy-800'}`}
               >
                 {t.label}
-                <span className={`min-w-6 px-1.5 h-5 inline-flex items-center justify-center rounded-full text-[11px] ${active ? 'bg-teal-100 text-teal-800' : 'bg-slate-100 text-slate-500'}`}>
+                <span className={`min-w-6 px-1.5 h-5 inline-flex items-center justify-center rounded-full text-[11px] ${active ? 'bg-navy-800 text-white' : 'bg-slate-100 text-slate-500'}`}>
                   {t.count}
                 </span>
                 {active && <span className="absolute left-2 right-2 -bottom-px h-[3px] rounded-t bg-saffron-500" />}
@@ -354,7 +354,7 @@ export default function BillsPage({ corporate = false }) {
         </div>
 
         {/* Filters */}
-        <div className="flex flex-wrap items-center gap-2.5 p-3 sm:p-4 bg-slate-50/60 border-b border-slate-100">
+        <div className="flex flex-wrap items-center gap-2.5 p-3 sm:p-4 bg-[#f8f9fd] border-b border-[#eef1f7]">
           <div className="relative flex-1 min-w-[220px]">
             <Search className={filterIcon} />
             <input
@@ -421,7 +421,7 @@ export default function BillsPage({ corporate = false }) {
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-sm" data-testid="bills-table">
             <thead>
-              <tr className="text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500 bg-slate-50/60">
+              <tr className="text-left border-b border-[#eef1f7]">
                 <th className="py-3 pl-5 pr-3">Bill</th>
                 <th className="py-3 px-3">Customer</th>
                 <th className="py-3 px-3">Currency</th>
@@ -434,11 +434,11 @@ export default function BillsPage({ corporate = false }) {
             <tbody className="divide-y divide-slate-100">
               {loading && !invoices.length && [0, 1, 2].map((i) => (
                 <tr key={`sk${i}`}>
-                  <td colSpan={7} className="py-4 px-5"><div className="h-9 rounded-lg bg-slate-100 animate-pulse" /></td>
+                  <td colSpan={7} className="py-4 px-5"><div className="skeleton h-9" /></td>
                 </tr>
               ))}
               {invoices.map((inv) => (
-                <tr key={inv._id} className="group hover:bg-teal-50/40 transition-colors">
+                <tr key={inv._id} className="group hover:bg-[#f6f8fe] transition-colors">
                   <td className="py-3.5 pl-5 pr-3 align-top">
                     <div className="font-semibold text-teal-700 font-mono text-[13px]">{inv.invoiceNumber || 'Draft'}</div>
                     <div className="flex items-center gap-1.5 mt-1 text-xs text-slate-500">
@@ -463,14 +463,14 @@ export default function BillsPage({ corporate = false }) {
                   <td className="py-3.5 px-3 align-top">
                     <div className="flex flex-wrap gap-1">
                       {lineSummary(inv).map((it, i) => (
-                        <span key={i} className="inline-flex items-baseline gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-xs text-slate-700 tabular-nums">
+                        <span key={i} className="inline-flex items-baseline gap-1 px-2 py-0.5 rounded-md bg-navy-50 text-xs text-navy-700 tabular-nums ring-1 ring-navy-100">
                           <b className="font-semibold">{it.currency}</b> {Number(it.peAmount || 0).toLocaleString('en-IN')}
                           {it.instrument && it.instrument !== 'CN' && <span className="text-[10px] text-slate-400">{it.instrument}</span>}
                         </span>
                       ))}
                     </div>
                   </td>
-                  <td className="py-3.5 px-3 align-top text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">{inrFull(inv.totalInvoiceValue)}</td>
+                  <td className="py-3.5 px-3 align-top text-right font-bold text-navy-800 tabular-nums whitespace-nowrap">{inrFull(inv.totalInvoiceValue)}</td>
                   <td className="py-3.5 px-3 align-top"><StatusBadge inv={inv} /></td>
                   <td className="py-3.5 px-3 align-top hidden xl:table-cell text-xs text-slate-600">
                     <div className="font-medium text-slate-700">{inv.createdBy?.name || '—'}</div>
@@ -486,7 +486,7 @@ export default function BillsPage({ corporate = false }) {
         </div>
 
         {/* Cards for phones */}
-        <div className="md:hidden divide-y divide-slate-100" data-testid="bills-cards">
+        <div className="md:hidden divide-y divide-[#eef1f7]" data-testid="bills-cards">
           {invoices.map((inv) => (
             <div key={inv._id} className="p-4 space-y-3">
               <div className="flex items-start justify-between gap-3">
@@ -498,7 +498,7 @@ export default function BillsPage({ corporate = false }) {
                   </div>
                 </div>
                 <div className="text-right shrink-0">
-                  <div className="font-bold text-slate-900 tabular-nums">{inrFull(inv.totalInvoiceValue)}</div>
+                  <div className="font-bold text-navy-800 tabular-nums">{inrFull(inv.totalInvoiceValue)}</div>
                   <div className="text-[11px] text-slate-500">{dateStr(inv.invoiceDate)}</div>
                 </div>
               </div>
@@ -506,7 +506,7 @@ export default function BillsPage({ corporate = false }) {
                 <TypeChip type={inv.transactionType} />
                 <CorporateChip inv={inv} />
                 {lineSummary(inv).map((it, i) => (
-                  <span key={i} className="px-2 py-0.5 rounded-md bg-slate-100 text-xs text-slate-700 tabular-nums">
+                  <span key={i} className="px-2 py-0.5 rounded-md bg-navy-50 text-xs text-navy-700 tabular-nums ring-1 ring-navy-100">
                     <b className="font-semibold">{it.currency}</b> {Number(it.peAmount || 0).toLocaleString('en-IN')}
                   </span>
                 ))}
@@ -519,10 +519,10 @@ export default function BillsPage({ corporate = false }) {
 
         {!loading && invoices.length === 0 && (
           <div className="py-14 px-6 text-center">
-            <div className="w-12 h-12 mx-auto rounded-2xl bg-teal-50 text-teal-600 flex items-center justify-center mb-3">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-b from-[#eef2ff] to-[#f6f8fe] ring-1 ring-[#e1e7f8] text-navy-500 flex items-center justify-center mb-3">
               <FileText className="w-6 h-6" />
             </div>
-            <div className="font-semibold text-slate-800">No bills found</div>
+            <div className="font-semibold text-navy-800">No bills found</div>
             <div className="text-sm text-slate-500 mt-1">
               {filtersActive || status ? 'Try another search or clear the filters.' : 'Bills you create will show up here.'}
             </div>
@@ -538,7 +538,7 @@ export default function BillsPage({ corporate = false }) {
         )}
 
         {invoices.length > 0 && (
-          <div className="flex items-center justify-between gap-3 px-5 py-3 border-t border-slate-100 text-xs text-slate-500">
+          <div className="flex items-center justify-between gap-3 px-5 py-3 border-t border-[#eef1f7] bg-[#fafbfe] text-xs text-slate-500">
             <span>Showing {invoices.length} of {total}</span>
             {invoices.length < total && (
               <button
