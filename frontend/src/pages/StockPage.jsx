@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { ArrowRightLeft, PackagePlus } from 'lucide-react';
 import api from '../api/client';
+import CurrencyOptions from '../components/CurrencyOptions';
 import { useAuth } from '../context/AuthContext';
 
 const INSTRUMENTS = [
@@ -88,9 +89,7 @@ export default function StockPage() {
 
   const currencySelect = (value, onChange) => (
     <select value={value} onChange={(e) => onChange(e.target.value)} className="px-3 py-2 border border-slate-200 rounded-lg">
-      {currencies.map((c) => (
-        <option key={c._id} value={c.code}>{c.code}</option>
-      ))}
+      <CurrencyOptions currencies={currencies.filter((c) => c.isActive !== false)} />
     </select>
   );
   const instrumentSelect = (value, onChange) => (
@@ -225,9 +224,7 @@ export default function StockPage() {
           <h2 className="text-sm font-semibold text-slate-900">Stock ledger</h2>
           <select value={filterCurrency} onChange={(e) => setFilterCurrency(e.target.value)} className="px-3 py-1.5 text-sm border border-slate-200 rounded-lg">
             <option value="">All currencies</option>
-            {currencies.map((c) => (
-              <option key={c._id} value={c.code}>{c.code}</option>
-            ))}
+            <CurrencyOptions currencies={currencies} />
           </select>
         </div>
         <div className="overflow-x-auto">

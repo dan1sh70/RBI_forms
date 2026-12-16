@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Search, Send } from 'lucide-react';
 import api from '../api/client';
+import CurrencyOptions from '../components/CurrencyOptions';
 import SignaturePad from '../components/SignaturePad';
 import PdfPreviewModal from '../components/PdfPreviewModal';
 
@@ -42,11 +43,12 @@ export default function FormA2Page() {
 
   useEffect(() => {
     api.get('/currencies').then((r) => {
-      const items = r.data.items || [];
+      const items = (r.data.items || []).filter((c) => c.isActive !== false);
       setCurrencies(items);
-      if (items.length > 0) {
-        setCurrencyCode(items[0].code);
-        setExchangeRate(items[0].exchangeRate);
+      const start = items.find((c) => c.code === 'USD') || items[0];
+      if (start) {
+        setCurrencyCode(start.code);
+        setExchangeRate(start.exchangeRate);
       }
     });
   }, []);
@@ -126,7 +128,7 @@ export default function FormA2Page() {
 
       <div className="bg-white rounded-xl border border-slate-200 p-5 grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
         <select value={currencyCode} onChange={(e) => { setCurrencyCode(e.target.value); const c = currencies.find((x) => x.code === e.target.value); if (c) setExchangeRate(c.exchangeRate); }} className="px-3 py-2 border border-slate-200 rounded-lg">
-          {currencies.map((c) => <option key={c._id} value={c.code}>{c.code}</option>)}
+          <CurrencyOptions currencies={currencies} />
         </select>
         <input type="number" step="0.01" placeholder="Foreign Amount" value={foreignAmount} onChange={(e) => setForeignAmount(e.target.value)} className="px-3 py-2 border border-slate-200 rounded-lg" />
         <input placeholder="Country of Visit" value={countryToVisit} onChange={(e) => setCountryToVisit(e.target.value.toUpperCase())} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />

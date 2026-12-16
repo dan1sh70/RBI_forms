@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Building2, Plus, Trash2, Send, Save, FileCheck2, Search, Edit3, Info, Calculator } from 'lucide-react';
 import api from '../api/client';
+import CurrencyOptions from '../components/CurrencyOptions';
 import SignaturePad from '../components/SignaturePad';
 import PdfPreviewModal from '../components/PdfPreviewModal';
 import { useAuth } from '../context/AuthContext';
@@ -311,7 +312,7 @@ export default function CreateCorporateBillPage() {
                       <tr key={idx} className="align-top">
                         <td className="py-1.5 pr-2 w-28">
                           <select value={l.currency} onChange={(e) => changeLineCurrency(idx, e.target.value)} className={inputCls}>
-                            {currencies.map((c) => <option key={c._id} value={c.code}>{c.code}</option>)}
+                            <CurrencyOptions currencies={currencies} />
                           </select>
                           <div className={`text-[10px] mt-0.5 ${isSale && stock < Number(l.foreignAmount || 0) ? 'text-rose-600' : 'text-slate-400'}`}>Stock {stock.toLocaleString('en-IN')}</div>
                         </td>

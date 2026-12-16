@@ -624,8 +624,11 @@ export const getDashboardStats = async (req, res, next) => {
         byBranch[r.branchCode] = Math.round(((byBranch[r.branchCode] || 0) + r.balance) * 100) / 100;
       });
       const balance = Math.round(rows.reduce((s, r) => s + r.balance, 0) * 100) / 100;
-      return { code: c.code, name: c.name, symbol: c.symbol, balance, byBranch, reorderLevel: c.reorderLevel, buyRate: c.buyRate, sellRate: c.sellRate, exchangeRate: c.exchangeRate, low: balance <= c.reorderLevel };
-    });
+      return { code: c.code, name: c.name, symbol: c.symbol, balance, byBranch, reorderLevel: c.reorderLevel, buyRate: c.buyRate, sellRate: c.sellRate, exchangeRate: c.exchangeRate, low: c.reorderLevel > 0 && balance <= c.reorderLevel };
+    })
+      // With every ISO currency in the master, show only the ones the desk actually deals in:
+      // stock on hand, a rate set, or a reorder level to watch.
+      .filter((s) => s.balance !== 0 || s.exchangeRate > 0 || s.buyRate > 0 || s.sellRate > 0 || s.reorderLevel > 0);
 
     const trend = Array.from({ length: DAYS }, (_, i) => {
       const day = toIstYmd(new Date(trendStart.getTime() + i * 86400000 + 6 * 3600000));

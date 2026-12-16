@@ -44,24 +44,53 @@ export const listCurrencies = async (req, res, next) => {
   }
 };
 
+const CURRENCY_FIELDS = ['name', 'symbol', 'decimals', 'exchangeRate', 'buyRate', 'sellRate', 'per', 'reorderLevel', 'isActive'];
+const NUMBER_FIELDS = ['decimals', 'exchangeRate', 'buyRate', 'sellRate', 'per', 'reorderLevel'];
+
+// Only the editable fields; stock is changed through the stock ledger, never by editing the currency.
+const currencyBody = (body) => {
+  const out = {};
+  for (const k of CURRENCY_FIELDS) {
+    if (body[k] === undefined) continue;
+    if (NUMBER_FIELDS.includes(k)) {
+      const n = Number(body[k]);
+      if (!Number.isFinite(n) || n < 0) throw new AppError(`${k} must be a number of 0 or more`, 400);
+      out[k] = n;
+    } else if (k === 'isActive') out[k] = Boolean(body[k]);
+    else out[k] = String(body[k]).trim();
+  }
+  if (out.per !== undefined && out.per < 1) throw new AppError('Per must be 1 or more (for example 100 for JPY)', 400);
+  if (out.name !== undefined && !out.name) throw new AppError('Currency name is required', 400);
+  return out;
+};
+
 export const upsertCurrency = async (req, res, next) => {
   try {
     const { id } = req.params;
-    // Stock is changed only through the stock ledger, never by editing the currency.
-    const { stockBalance, ...body } = req.body;
+    const body = currencyBody(req.body);
+    const ratesChanged = ['exchangeRate', 'buyRate', 'sellRate', 'per'].some((k) => body[k] !== undefined);
     let currency;
     if (id) {
-      currency = await CurrencyConfig.findByIdAndUpdate(
-        id,
-        { ...body, rateDate: new Date() },
-        { new: true, runValidators: true }
-      );
-      if (!currency) return next(new AppError('Currency not found', 404));
+      const existing = await CurrencyConfig.findById(id);
+      if (!existing) return next(new AppError('Currency not found', 404));
+      // The code ties the currency to its bills and stock ledger, so it cannot be renamed.
+      if (req.body.code && String(req.body.code).trim().toUpperCase() !== existing.code) {
+        return next(new AppError('The currency code cannot be changed. Add a new currency instead.', 400));
+      }
+      Object.assign(existing, body);
+      if (ratesChanged) existing.rateDate = new Date();
+      currency = await existing.save();
     } else {
-      currency = await CurrencyConfig.create({ ...body, stockBalance: 0, rateDate: new Date() });
+      const code = String(req.body.code || '').trim().toUpperCase();
+      if (!/^[A-Z]{3}$/.test(code)) return next(new AppError('Currency code must be 3 letters, for example USD', 400));
+      if (code === 'INR') return next(new AppError('INR is the billing currency and cannot be added as foreign currency', 400));
+      if (!body.name) return next(new AppError('Currency name is required', 400));
+      if (await CurrencyConfig.exists({ code })) return next(new AppError(`${code} already exists. Edit it in the list instead.`, 409));
+      currency = await CurrencyConfig.create({ reorderLevel: 0, ...body, code, stockBalance: 0, rateDate: new Date() });
     }
-    await logAudit({ user: req.user, action: id ? 'UPDATE_CURRENCY' : 'CREATE_CURRENCY', resourceType: 'CurrencyConfig', resourceId: currency._id, req });
-    res.json({ success: true, currency });
+    const action = !id ? 'CREATE_CURRENCY' : body.isActive === false ? 'DEACTIVATE_CURRENCY' : 'UPDATE_CURRENCY';
+    await logAudit({ user: req.user, action, resourceType: 'CurrencyConfig', resourceId: currency._id, details: { code: currency.code, ...body }, req });
+    res.status(id ? 200 : 201).json({ success: true, currency });
   } catch (err) {
     next(err);
   }

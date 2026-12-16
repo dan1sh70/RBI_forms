@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import StampSettings from '../components/StampSettings';
+import CurrencySettings from '../components/CurrencySettings';
 
 export default function SettingsPage() {
   const { user } = useAuth();
@@ -74,23 +75,6 @@ export default function SettingsPage() {
       loadFy();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Could not unlock');
-    }
-  };
-
-  const editCurrency = (id, patch) => setCurrencies((prev) => prev.map((c) => (c._id === id ? { ...c, ...patch } : c)));
-  const saveCurrency = async (c) => {
-    try {
-      const { data } = await api.put(`/currencies/${c._id}`, {
-        exchangeRate: Number(c.exchangeRate),
-        buyRate: Number(c.buyRate || 0),
-        sellRate: Number(c.sellRate || 0),
-        per: Number(c.per || 1),
-        reorderLevel: Number(c.reorderLevel || 0)
-      });
-      editCurrency(c._id, data.currency);
-      toast.success(`${c.code} rates saved`);
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Save failed');
     }
   };
 
@@ -320,52 +304,7 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {tab === 'currencies' && (
-        <div className="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto space-y-2">
-          <p className="text-xs text-slate-500">
-            Buy and sell rates fill in automatically on new bills. Stock is shown from the stock ledger; change it on the Currency Stock page.
-          </p>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left border-b border-[#eef1f7]">
-                <th className="pb-2.5">Code</th>
-                <th className="pb-2.5">Name</th>
-                <th className="pb-2.5">Reference rate</th>
-                <th className="pb-2.5">We buy at</th>
-                <th className="pb-2.5">We sell at</th>
-                <th className="pb-2.5">Per</th>
-                <th className="pb-2.5">Stock (all branches)</th>
-                <th className="pb-2.5">Reorder level</th>
-                <th className="pb-2.5">Rate date</th>
-                {isAdmin && <th className="pb-2.5" />}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#eef1f7]">
-              {currencies.map((c) => (
-                <tr key={c._id}>
-                  <td className="py-2 font-semibold text-slate-900">{c.code}</td>
-                  <td className="py-2 text-slate-700">{c.name}</td>
-                  {['exchangeRate', 'buyRate', 'sellRate', 'per'].map((f) => (
-                    <td key={f} className="py-2">
-                      <input type="number" step="0.0001" disabled={!isAdmin} value={c[f] ?? ''} onChange={(e) => editCurrency(c._id, { [f]: e.target.value })} className="w-24 px-2 py-1 border border-slate-200 rounded-md disabled:bg-slate-50 disabled:border-transparent" />
-                    </td>
-                  ))}
-                  <td className="py-2">{Number(c.stockBalance || 0).toLocaleString('en-IN')}</td>
-                  <td className="py-2">
-                    <input type="number" disabled={!isAdmin} value={c.reorderLevel ?? ''} onChange={(e) => editCurrency(c._id, { reorderLevel: e.target.value })} className="w-24 px-2 py-1 border border-slate-200 rounded-md disabled:bg-slate-50 disabled:border-transparent" />
-                  </td>
-                  <td className="py-2 text-xs text-slate-500">{c.rateDate ? new Date(c.rateDate).toLocaleString('en-IN') : ''}</td>
-                  {isAdmin && (
-                    <td className="py-2 text-right">
-                      <button onClick={() => saveCurrency(c)} className="px-3 py-1 text-xs bg-navy-800 hover:bg-navy-700 text-white rounded-md">Save</button>
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {tab === 'currencies' && <CurrencySettings currencies={currencies} setCurrencies={setCurrencies} isAdmin={isAdmin} />}
 
       {tab === 'tcs' && (
         <div className="bg-white rounded-xl border border-slate-200 p-4 overflow-x-auto space-y-2">

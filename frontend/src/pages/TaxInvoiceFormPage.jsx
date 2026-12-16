@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Search, Send } from 'lucide-react';
 import api from '../api/client';
+import CurrencyOptions from '../components/CurrencyOptions';
 import SignaturePad from '../components/SignaturePad';
 import PdfPreviewModal from '../components/PdfPreviewModal';
 
@@ -32,11 +33,12 @@ export default function TaxInvoiceFormPage() {
 
   useEffect(() => {
     api.get('/currencies').then((r) => {
-      const items = r.data.items || [];
+      const items = (r.data.items || []).filter((c) => c.isActive !== false);
       setCurrencies(items);
-      if (items.length > 0) {
-        setCurrencyCode(items[0].code);
-        setExchangeRate(items[0].exchangeRate);
+      const start = items.find((c) => c.code === 'USD') || items[0];
+      if (start) {
+        setCurrencyCode(start.code);
+        setExchangeRate(start.exchangeRate);
       }
     });
   }, []);
@@ -125,7 +127,7 @@ export default function TaxInvoiceFormPage() {
           <option value="Purchase">Purchase</option>
         </select>
         <select value={currencyCode} onChange={(e) => { setCurrencyCode(e.target.value); const c = currencies.find((x) => x.code === e.target.value); if (c) setExchangeRate(c.exchangeRate); }} className="px-3 py-2 border border-slate-200 rounded-lg">
-          {currencies.map((c) => <option key={c._id} value={c.code}>{c.code} — {c.name}</option>)}
+          <CurrencyOptions currencies={currencies} withName />
         </select>
         <input type="number" step="0.01" placeholder="Foreign Amount" value={foreignAmount} onChange={(e) => setForeignAmount(e.target.value)} className="px-3 py-2 border border-slate-200 rounded-lg" />
         <input type="number" step="0.01" placeholder="Exchange Rate" value={exchangeRate} onChange={(e) => setExchangeRate(e.target.value)} className="px-3 py-2 border border-slate-200 rounded-lg" />

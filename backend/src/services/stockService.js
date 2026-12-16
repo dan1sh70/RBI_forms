@@ -58,6 +58,10 @@ export const getBalances = async ({ branchCode = null } = {}) => {
   }));
 };
 
+const assertCurrencyKnown = async (code) => {
+  if (!(await CurrencyConfig.exists({ code }))) throw new AppError(`Unknown currency: ${code || '(blank)'}. Add it under Settings, Currencies first.`, 400);
+};
+
 const syncCachedBalance = async (currencyCode, delta) => {
   if (!delta) return;
   await CurrencyConfig.updateOne({ code: currencyCode }, { $inc: { stockBalance: delta } });
@@ -135,6 +139,7 @@ export const transferStock = async ({ fromBranch, toBranch, currencyCode, instru
   const qty = Number(quantity);
   if (!from || !to || from === to) throw new AppError('Choose two different branches', 400);
   if (!code || !(qty > 0)) throw new AppError('Currency and a positive quantity are required', 400);
+  await assertCurrencyKnown(code);
   await assertBranchExists(from);
   await assertBranchExists(to);
   await assertDayOpen(from, date);
@@ -156,7 +161,8 @@ export const postOpeningStock = async ({ branchCode, currencyCode, instrument = 
   if (!qty) throw new AppError('Quantity is required', 400);
   await assertBranchExists(branchCode);
   await assertDayOpen(branchCode, date);
-  const code = String(currencyCode).toUpperCase();
+  const code = String(currencyCode || '').toUpperCase();
+  await assertCurrencyKnown(code);
   const entry = await StockLedger.create({
     branchCode: String(branchCode).toUpperCase(),
     currencyCode: code,

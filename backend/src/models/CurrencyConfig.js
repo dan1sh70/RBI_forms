@@ -2,10 +2,11 @@ import mongoose from 'mongoose';
 
 const currencyConfigSchema = new mongoose.Schema(
   {
-    code: { type: String, required: true, unique: true, uppercase: true, trim: true },
+    code: { type: String, required: true, unique: true, uppercase: true, trim: true, match: [/^[A-Z]{3}$/, 'Currency code must be 3 letters'] },
     name: { type: String, required: true, trim: true },
     symbol: { type: String, default: '' },
-    exchangeRate: { type: Number, required: true, min: 0 }, // reference (RBI/FBIL) rate
+    decimals: { type: Number, default: 2, min: 0, max: 4 }, // ISO 4217 minor units
+    exchangeRate: { type: Number, default: 0, min: 0 }, // reference (RBI/FBIL) rate; 0 until an admin sets it
     buyRate: { type: Number, default: 0, min: 0 }, // what we pay the customer
     sellRate: { type: Number, default: 0, min: 0 }, // what the customer pays us
     per: { type: Number, default: 1, min: 1 }, // e.g. 100 for JPY

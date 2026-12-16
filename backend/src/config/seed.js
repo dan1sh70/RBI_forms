@@ -7,6 +7,7 @@ import Branch from '../models/Branch.js';
 import Invoice from '../models/Invoice.js';
 import StockLedger from '../models/StockLedger.js';
 import { DEFAULT_TCS_RULES } from '../services/forexCalc.js';
+import { ISO_4217_CURRENCIES } from './iso4217.js';
 
 export const seedDefaults = async () => {
   // Demo users only on a brand-new install (no admin yet)
@@ -37,6 +38,8 @@ export const seedDefaults = async () => {
       { code: 'AED', name: 'UAE Dirham', symbol: 'د.إ', exchangeRate: 23.54, buyRate: 23.2, sellRate: 23.9, stockBalance: 24000, reorderLevel: 5000 }
     ]);
   }
+
+  await seedIsoCurrencies();
 
   // First run of the stock ledger: turn each currency's old stockBalance number into an
   // opening entry, so existing installs keep their stock and new ones get demo stock.
@@ -77,4 +80,29 @@ export const seedDefaults = async () => {
   if (settingsCount === 0) {
     await CompanySettings.create({});
   }
+};
+
+/**
+ * Make every ISO 4217 currency available. Only missing codes are inserted, with no rates
+ * and no stock, so currencies already set up (their rates, stock and active flag) are kept.
+ * Existing rows only get the ISO minor units filled in if they have none yet.
+ */
+export const seedIsoCurrencies = async () => {
+  const ops = ISO_4217_CURRENCIES.flatMap((c) => [
+    {
+      updateOne: {
+        filter: { code: c.code },
+        update: {
+          $setOnInsert: {
+            code: c.code, name: c.name, symbol: c.symbol, decimals: c.decimals, per: c.per,
+            exchangeRate: 0, buyRate: 0, sellRate: 0, stockBalance: 0, reorderLevel: 0, isActive: true, rateDate: new Date()
+          }
+        },
+        upsert: true
+      }
+    },
+    { updateOne: { filter: { code: c.code, decimals: { $exists: false } }, update: { $set: { decimals: c.decimals } } } }
+  ]);
+  const res = await CurrencyConfig.bulkWrite(ops, { ordered: false });
+  return res.upsertedCount || 0;
 };

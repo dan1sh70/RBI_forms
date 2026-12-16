@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Search, FileCheck2, Save, Send, Plus, Trash2, ScanLine, Loader2, Repeat2, Keyboard, ChevronDown, Calculator } from 'lucide-react';
 import api from '../api/client';
+import CurrencyOptions from '../components/CurrencyOptions';
 import SignaturePad from '../components/SignaturePad';
 import PdfPreviewModal from '../components/PdfPreviewModal';
 import { useAuth } from '../context/AuthContext';
@@ -715,9 +716,7 @@ export default function CreateBillPage() {
                       <tr key={idx} className="align-top">
                         <td className="py-1.5 pr-2 w-28">
                           <select value={l.currency} onChange={(e) => changeLineCurrency(idx, e.target.value)} className={inputCls}>
-                            {currencies.map((c) => (
-                              <option key={c._id} value={c.code}>{c.code}</option>
-                            ))}
+                            <CurrencyOptions currencies={currencies} />
                           </select>
                           <div className={`text-[10px] mt-0.5 ${transactionType === 'Sale' && stock < Number(l.foreignAmount || 0) ? 'text-rose-600' : 'text-slate-400'}`}>
                             Stock {stock.toLocaleString('en-IN')}
