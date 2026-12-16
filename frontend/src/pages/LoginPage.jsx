@@ -1,15 +1,19 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Lock, Mail } from 'lucide-react';
+import { Lock, Mail, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { InstallButton } from '../pwa/PwaUi';
+import SkylineIllustration from '../components/SkylineIllustration';
+
+const NAVY = '#1b2559';
 
 export default function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('admin@holdonn.in');
-  const [password, setPassword] = useState('Password123!');
+  const emailRef = useRef(null);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e) => {
@@ -27,61 +31,110 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-dvh bg-[#0a1430] bg-[radial-gradient(60rem_40rem_at_10%_-10%,rgba(37,99,235,0.35),transparent),radial-gradient(40rem_30rem_at_110%_110%,rgba(255,153,51,0.18),transparent)] flex items-center justify-center p-4 pt-[calc(1rem+env(safe-area-inset-top))]">
-      <div className="w-full max-w-md bg-white rounded-3xl shadow-2xl shadow-black/40 p-7 sm:p-9 border-t-4 border-saffron-500">
-        <div className="flex flex-col items-center text-center mb-7">
-          <img src="/favicon.svg" alt="" className="w-16 h-16 rounded-2xl shadow-lg shadow-teal-900/25 mb-4" />
-          <h1 className="text-2xl font-bold text-slate-900">Sign in to HoldOnn</h1>
-          <p className="text-sm text-slate-500 mt-1">Forex billing &amp; RBI documents</p>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1.5">Email Address</label>
-            <div className="relative">
-              <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full pl-9 pr-3 h-12 text-sm border border-slate-300 rounded-xl"
-              />
+    <div className="relative min-h-dvh flex flex-col overflow-hidden bg-white">
+      {/* Top navigation */}
+      <header className="relative z-20 pt-[env(safe-area-inset-top)]">
+        <div className="max-w-6xl mx-auto h-16 sm:h-20 px-5 sm:px-8 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <img src="/favicon.svg" alt="" className="w-9 h-9 rounded-xl" />
+            <div className="leading-tight">
+              <div className="text-lg font-bold tracking-tight" style={{ color: NAVY }}>HoldOnn</div>
+              <div className="hidden sm:block text-[11px] text-slate-500">Forex billing &amp; RBI documents</div>
             </div>
           </div>
+          <nav className="flex items-center gap-2 sm:gap-6">
+            <span className="hidden md:inline text-sm text-slate-500">Tax invoices</span>
+            <span className="hidden md:inline text-sm text-slate-500">Bill of Supply</span>
+            <span className="hidden md:inline text-sm text-slate-500">RBI forms</span>
+            <InstallButton className="h-9 px-3 text-sm text-teal-800 hover:bg-teal-50" />
+            <button
+              type="button"
+              onClick={() => emailRef.current?.focus()}
+              className="h-10 px-5 rounded-lg text-xs font-semibold tracking-wider uppercase text-white shadow-md shadow-slate-900/20 transition-colors hover:opacity-90"
+              style={{ backgroundColor: NAVY }}
+            >
+              Sign in
+            </button>
+          </nav>
+        </div>
+      </header>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1.5">Password</label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full pl-9 pr-3 h-12 text-sm border border-slate-300 rounded-xl"
-              />
+      {/* Soft arch behind the hero */}
+      <div
+        aria-hidden="true"
+        className="absolute left-1/2 top-24 -translate-x-1/2 w-[1300px] h-[1300px] rounded-full bg-gradient-to-b from-[#edf2ff] via-[#f3f6ff] to-[#f7f9ff]"
+      />
+
+      <main className="relative z-10 flex-1 flex flex-col items-center px-4 pt-6 sm:pt-12 pb-[150px] sm:pb-[240px]">
+        <h1 className="text-center text-[28px] leading-tight sm:text-5xl font-medium" style={{ color: NAVY }}>
+          Forex billing, <span className="font-extrabold">made simple.</span>
+        </h1>
+        <p className="mt-3 max-w-xl text-center text-sm sm:text-base text-slate-500">
+          Tax invoices, Bills of Supply and RBI documents for your forex desk, all in one place.
+        </p>
+
+        <div className="mt-7 sm:mt-9 w-full max-w-md bg-white rounded-2xl border border-slate-100 shadow-[0_24px_60px_-24px_rgba(27,37,89,0.35)] p-6 sm:p-8">
+          <div className="flex items-center justify-between mb-5">
+            <div>
+              <h2 className="text-lg font-semibold" style={{ color: NAVY }}>Sign in to your account</h2>
+              <div className="mt-1.5 h-1 w-10 rounded-full bg-saffron-500" />
             </div>
+            <ShieldCheck className="w-6 h-6 text-teal-600" />
           </div>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full h-12 bg-[#1d4ed8] hover:bg-[#1e40af] text-white font-semibold text-sm rounded-xl shadow-lg shadow-teal-900/20 transition-colors disabled:opacity-60"
-          >
-            {submitting ? 'Signing in...' : 'Sign In'}
-          </button>
-        </form>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label htmlFor="login-email" className="block text-xs font-medium text-slate-700 mb-1.5">Email address</label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  id="login-email"
+                  ref={emailRef}
+                  type="email"
+                  required
+                  autoComplete="username"
+                  placeholder="you@company.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full pl-9 pr-3 h-12 text-sm border border-slate-300 rounded-xl"
+                />
+              </div>
+            </div>
 
-        <div className="mt-4 flex justify-center">
-          <InstallButton className="h-10 px-4 text-sm text-teal-800 bg-teal-50 hover:bg-teal-100" />
-        </div>
+            <div>
+              <label htmlFor="login-password" className="block text-xs font-medium text-slate-700 mb-1.5">Password</label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  id="login-password"
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  placeholder="Enter your password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full pl-9 pr-3 h-12 text-sm border border-slate-300 rounded-xl"
+                />
+              </div>
+            </div>
 
-        <div className="mt-6 pt-4 border-t border-slate-100 text-xs text-slate-500 space-y-1">
-          <div>Default Admin: <span className="font-mono text-slate-700">admin@holdonn.in</span> / <span className="font-mono text-slate-700">Password123!</span></div>
-          <div>Default Staff: <span className="font-mono text-slate-700">staff@holdonn.in</span> / <span className="font-mono text-slate-700">Password123!</span></div>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full h-12 text-white font-semibold text-sm rounded-xl shadow-lg shadow-slate-900/20 transition-opacity hover:opacity-90 disabled:opacity-60"
+              style={{ backgroundColor: NAVY }}
+            >
+              {submitting ? 'Signing in...' : 'Sign in'}
+            </button>
+          </form>
+
+          <p className="mt-5 text-center text-xs text-slate-400">
+            Authorised staff only. Ask your administrator for access.
+          </p>
         </div>
-      </div>
+      </main>
+
+      <SkylineIllustration className="absolute inset-x-0 bottom-0 w-full h-[150px] sm:h-[260px] pointer-events-none" />
     </div>
   );
 }
