@@ -633,7 +633,7 @@ const drawFema = async (pdfDoc, page, fonts, { invoice, company, lrsHistory = []
 // ---------------- Bill of Supply: corporate bill to another FFMC / AD / RMC ----------------
 // One A4 page per copy, laid out like the "BILL OF SUPPLY - SALE" printed by other FFMC software.
 // No GST: inter se sale/purchase of foreign currency amongst authorised dealers is exempt.
-const drawBillOfSupply = async (pdfDoc, page, fonts, { invoice, company, warnings, anchors = {}, copyLabel = 'Original Copy', issuedByName = '' }) => {
+const drawBillOfSupply = async (pdfDoc, page, fonts, { invoice, company, warnings, anchors = {}, issuedByName = '' }) => {
   const p = new Painter(page, fonts, warnings);
   const party = invoice.partySnapshot || {};
   const isSale = invoice.transactionType !== 'Purchase';
@@ -641,7 +641,6 @@ const drawBillOfSupply = async (pdfDoc, page, fonts, { invoice, company, warning
 
   if (company.logo) await p.image(pdfDoc, company.logo, 16, 30, 140, 64, { resize: false });
   p.text(`BILL OF SUPPLY - ${isSale ? 'SALE' : 'PURCHASE'}`, 297.6, 62, { size: 13, bold: true, align: 'center' });
-  p.text(copyLabel, 577, 62, { size: 8.5, bold: true, align: 'right' });
   if (invoice.status === 'draft') p.text('DRAFT - NOT ISSUED', 297.6, 78, { size: 8, bold: true, align: 'center', color: rgb(0.75, 0.1, 0.1) });
   if (invoice.status === 'reversed') p.text('REVERSED', 297.6, 78, { size: 9, bold: true, align: 'center', color: rgb(0.75, 0.1, 0.1) });
   p.line(14, 100, 579, 100, 1);
@@ -760,8 +759,6 @@ const drawBillOfSupply = async (pdfDoc, page, fonts, { invoice, company, warning
   y += 13;
   p.text(`Whether tax is payable under RCM: ${invoice.reverseCharge ? 'Yes' : 'No'}`, 16, y, { size: L, bold: true });
   y += 11;
-  p.text(`Original for ${isSale ? 'Customer' : 'Supplier'} and Duplicate for ${isSale ? 'Supplier' : 'Recipient'}`, 16, y, { size: L, bold: true });
-  y += 11;
   p.text('Exempt supply: inter se sale / purchase of foreign currency amongst authorised dealers (Notification 12/2017-CT(Rate), Sl. No. 27). No GST is charged.', 16, y, { size: 6.5 });
   if (invoice.remark) {
     y += 10;
@@ -782,9 +779,6 @@ const drawBillOfSupply = async (pdfDoc, page, fonts, { invoice, company, warning
   anchors.contentBottom = sl + 25;
 };
 
-export const BILL_OF_SUPPLY_COPIES = { bos_original: 'Original Copy', bos_duplicate: 'Duplicate Copy' };
-export const drawBillOfSupplyCopy = (key) => (pdfDoc, page, fonts, ctx) =>
-  drawBillOfSupply(pdfDoc, page, fonts, { ...ctx, copyLabel: BILL_OF_SUPPLY_COPIES[key] });
 
 const STAMP_SIZES = { small: 64, medium: 84, large: 108 };
 
@@ -843,6 +837,5 @@ export const PAGE_DRAWERS = {
   page2: drawFormA2,
   page3: async (pdfDoc, page, fonts, ctx) => drawAnnexure(page, fonts, ctx),
   page4: drawFema,
-  bos_original: drawBillOfSupplyCopy('bos_original'),
-  bos_duplicate: drawBillOfSupplyCopy('bos_duplicate')
+  bos: drawBillOfSupply
 };

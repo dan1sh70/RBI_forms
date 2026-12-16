@@ -34,8 +34,8 @@ export const generateInvoicePdf = async ({ invoice, user, selectedForms = ['page
   fs.mkdirSync(STORAGE_DIR, { recursive: true });
   const company = (await CompanySettings.findOne()) || {};
   const corporate = invoice.billKind === 'bill_of_supply';
-  // A corporate bill is a one-page Bill of Supply, printed as an original and a duplicate copy.
-  const allowed = corporate ? ['bos_original', 'bos_duplicate'] : ['page1', 'page2', 'page3', 'page4'];
+  // A corporate bill is a single-page Bill of Supply.
+  const allowed = corporate ? ['bos'] : ['page1', 'page2', 'page3', 'page4'];
   const wanted = (Array.isArray(selectedForms) ? selectedForms : []).filter((k) => allowed.includes(k));
   const formsToBuild = wanted.length ? wanted : allowed;
   let issuedByName = '';
@@ -60,7 +60,6 @@ export const generateInvoicePdf = async ({ invoice, user, selectedForms = ['page
     const page = pdfDoc.addPage([A4_WIDTH, A4_HEIGHT]);
     const pageAnchors = corporate ? {} : anchors;
     await PAGE_DRAWERS[key](pdfDoc, page, fonts, { invoice, company, lrsHistory, warnings, anchors: pageAnchors, issuedByName });
-    // Each Bill of Supply copy is a complete bill, so each gets the stamp.
     await drawStamp(pdfDoc, page, corporate ? 'page1' : key, company, pageAnchors, warnings);
   }
 

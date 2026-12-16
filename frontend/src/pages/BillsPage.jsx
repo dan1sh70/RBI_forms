@@ -281,7 +281,7 @@ export default function BillsPage({ corporate = false }) {
             <QrCode className="w-3.5 h-3.5" /> {inv.einvoice?.status === 'failed' ? 'Retry IRN' : 'Get IRN'}
           </button>
         )}
-        <button onClick={() => handleGeneratePdf(inv._id)} className={`${btn} border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100`} title={inv.billKind === 'bill_of_supply' ? 'Open the Bill of Supply (original and duplicate)' : 'Open the 4-page A4 bill'}>
+        <button onClick={() => handleGeneratePdf(inv._id)} className={`${btn} border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100`} title={inv.billKind === 'bill_of_supply' ? 'Open the Bill of Supply' : 'Open the 4-page A4 bill'}>
           <Printer className="w-3.5 h-3.5" /> PDF
         </button>
         {issued && (

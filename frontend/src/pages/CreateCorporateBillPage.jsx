@@ -48,7 +48,6 @@ export default function CreateCorporateBillPage() {
   const [eref, setEref] = useState({ receiptNo: '', bank: '', chqNo: '', chqDt: '' });
   const [customerSignature, setCustomerSignature] = useState('');
   const [authorisedSignatory, setAuthorisedSignatory] = useState('');
-  const [copies, setCopies] = useState(['bos_original', 'bos_duplicate']);
 
   const [preview, setPreview] = useState(null);
   const [previewError, setPreviewError] = useState('');
@@ -185,7 +184,7 @@ export default function CreateCorporateBillPage() {
         issueImmediately
       });
       const inv = data.invoice;
-      const pdf = await api.post(`/pdfs/generate/${inv._id}`, { selectedForms: copies });
+      const pdf = await api.post(`/pdfs/generate/${inv._id}`, { selectedForms: ['bos'] });
       setIssued(inv);
       setPreviewDoc(pdf.data.document);
       toast.success(issueImmediately ? `Issued ${inv.invoiceNumber}` : 'Draft saved');
@@ -403,16 +402,6 @@ export default function CreateCorporateBillPage() {
               </div>
             )}
             {party && !preview && !previewError && <p className="text-xs text-slate-400">Enter a currency amount to see totals.</p>}
-
-            <div className="pt-3 border-t border-slate-100 space-y-1.5">
-              <div className="text-xs font-medium text-slate-500">Copies to print</div>
-              {[['bos_original', 'Original copy'], ['bos_duplicate', 'Duplicate copy']].map(([id, label]) => (
-                <label key={id} className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                  <input type="checkbox" checked={copies.includes(id)} onChange={(e) => setCopies((prev) => (e.target.checked ? [...prev, id] : prev.filter((x) => x !== id)))} />
-                  {label}
-                </label>
-              ))}
-            </div>
 
             <div className="space-y-2 pt-2">
               <button type="button" disabled={submitting || !canIssue || !party} onClick={() => submit(true)} data-testid="corp-issue"
