@@ -106,13 +106,13 @@ export default function SettingsPage() {
       </div>
 
       <div className="segmented">
-        {['company', 'branches', 'currencies', 'limits', 'taxes', 'tcs', 'years', ...(user?.role === 'admin' ? ['audit'] : [])].map((t) => (
+        {['company', 'branches', 'currencies', 'limits', 'backdate', 'taxes', 'tcs', 'years', ...(user?.role === 'admin' ? ['audit'] : [])].map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
             className={`segmented-item capitalize ${tab === t ? 'is-active' : ''}`}
           >
-            {{ audit: 'Audit Logs', tcs: 'TCS Rules', currencies: 'Currencies & Rates', limits: 'Limits & E-invoice', years: 'Financial Years' }[t] || t}
+            {{ audit: 'Audit Logs', tcs: 'TCS Rules', currencies: 'Currencies & Rates', limits: 'Limits & E-invoice', backdate: 'Back-dated bills', years: 'Financial Years' }[t] || t}
           </button>
         ))}
       </div>
@@ -258,6 +258,39 @@ export default function SettingsPage() {
           {isAdmin && <button className="px-4 py-2 bg-navy-800 hover:bg-navy-700 text-white rounded-lg">Save limits</button>}
         </form>
       )}
+
+      {tab === 'backdate' && (() => {
+        const bd = { enabled: false, maxDaysBack: 0, numbering: 'continue', ...(company.backdating || {}) };
+        const setBd = (patch) => setCompany({ ...company, backdating: { ...bd, ...patch } });
+        return (
+          <form onSubmit={saveCompany} className="bg-white rounded-xl border border-slate-200 p-5 space-y-4 text-sm max-w-3xl" data-testid="backdate-settings">
+            <p className="text-xs text-slate-500">
+              Back-dated bills are late entries for deals that really happened on an earlier day, for example when the system was down
+              or an entry was missed. Only administrators can make them, a reason is required, and each one is marked as a late entry on
+              the bill list and registers, with the real entry time and user kept in the audit log. Locked financial years and closed days
+              stay locked.
+            </p>
+            <label className="flex items-center justify-between gap-4">
+              <span className="text-slate-700 font-medium">Allow back-dated bills for this company</span>
+              <input type="checkbox" disabled={!isAdmin} checked={Boolean(bd.enabled)} onChange={(e) => setBd({ enabled: e.target.checked })} className="w-4 h-4" data-testid="backdate-enabled" />
+            </label>
+            <div className="flex items-center justify-between gap-4">
+              <label className="text-slate-700">How far back (days). 0 means back to the start of the current financial year.</label>
+              <input type="number" min={0} max={366} disabled={!isAdmin} value={bd.maxDaysBack ?? 0}
+                onChange={(e) => setBd({ maxDaysBack: Math.max(0, Math.min(366, Number(e.target.value) || 0)) })}
+                className="px-3 py-2 border border-slate-200 rounded-lg disabled:bg-slate-50 w-36" />
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <label className="text-slate-700">Bill numbers for late entries</label>
+              <select disabled={!isAdmin} value={bd.numbering} onChange={(e) => setBd({ numbering: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg disabled:bg-slate-50 w-72">
+                <option value="continue">Next number in the year&apos;s series</option>
+                <option value="separate">Separate late-entry series (INV/2026-27/L0001)</option>
+              </select>
+            </div>
+            {isAdmin && <button className="px-4 py-2 bg-navy-800 hover:bg-navy-700 text-white rounded-lg">Save</button>}
+          </form>
+        );
+      })()}
 
       {tab === 'years' && (
         <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4 text-sm max-w-3xl">

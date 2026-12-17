@@ -174,7 +174,12 @@ export const transactionRegister = async ({ from, to, branchCode = null, transac
         rate: item.rate,
         inrAmount: item.amount,
         paymentMode: paymentModeOf(inv),
-        remarks: inv.status === 'reversed' ? `Reversed: ${inv.reversal?.reason || ''}` : inv.remark || ''
+        // A back-dated bill always says so in the register, with the day it was really keyed in.
+        lateEntry: Boolean(inv.backdate?.isBackdated),
+        remarks: [
+          inv.backdate?.isBackdated ? `Late entry, keyed in ${toIstYmd(inv.backdate.enteredAt || inv.createdAt)}` : '',
+          inv.status === 'reversed' ? `Reversed: ${inv.reversal?.reason || ''}` : inv.remark || ''
+        ].filter(Boolean).join('; ')
       });
     }
   }

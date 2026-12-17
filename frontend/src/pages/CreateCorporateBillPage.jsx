@@ -7,6 +7,7 @@ import CurrencyPicker from '../components/CurrencyPicker';
 import SignaturePad from '../components/SignaturePad';
 import PdfPreviewModal from '../components/PdfPreviewModal';
 import { useAuth } from '../context/AuthContext';
+import BackdateCard, { useBackdatePolicy, backdateProblem } from '../components/BackdateCard';
 import { PartyFormModal, partyTypeShort } from './CorporatePartiesPage';
 import { enterToAdvance, focusField, loadDefaults, saveDefaults, printPdf } from '../utils/billSpeed';
 
@@ -21,10 +22,6 @@ const INSTRUMENTS = [
   { id: 'TC', label: 'TC' }
 ];
 const inr = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const todayYmd = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
 
 const Field = ({ label, children, className = '' }) => (
   <div className={className}>
@@ -35,13 +32,17 @@ const Field = ({ label, children, className = '' }) => (
 const inputCls = 'w-full px-3 py-2 border border-slate-200 rounded-lg';
 
 // "Issue, print & next" starts a fresh bill in place and keeps the one just issued at hand.
-export default function CreateCorporateBillPage() {
+// With `backdated`, the same screen makes a back-dated bill (late entry): admin-only, with a date and a reason.
+export default function CreateCorporateBillPage({ backdated = false }) {
   const [run, setRun] = useState({ n: 0, last: null });
-  return <CorporateBillForm key={run.n} lastIssued={run.last} onNext={(last = null) => { window.scrollTo({ top: 0 }); setRun((r) => ({ n: r.n + 1, last })); }} />;
+  return <CorporateBillForm key={run.n} backdated={backdated} lastIssued={run.last} onNext={(last = null) => { window.scrollTo({ top: 0 }); setRun((r) => ({ n: r.n + 1, last })); }} />;
 }
 
-function CorporateBillForm({ lastIssued, onNext }) {
-  const { user } = useAuth();
+function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
+  const { user, can } = useAuth();
+  const { policy: latePolicy } = useBackdatePolicy(backdated);
+  const [late, setLate] = useState({ date: '', time: '', reason: '' });
+  const [lateErrors, setLateErrors] = useState(false);
   const [searchParams] = useSearchParams();
   const defaults = useRef(loadDefaults(DEFAULTS_KEY)).current;
   const [recent, setRecent] = useState([]); // latest bill per party, newest first
@@ -60,7 +61,7 @@ function CorporateBillForm({ lastIssued, onNext }) {
   const [balances, setBalances] = useState([]);
   const [transactionType, setTransactionType] = useState('Sale');
   const [lines, setLines] = useState([]);
-  const [invoiceDate, setInvoiceDate] = useState(todayYmd());
+  // A normal bill is dated now by the server. An earlier day only through the back-dated bill screen.
   const [manualBillRef, setManualBillRef] = useState('');
   const [placeOfSupply, setPlaceOfSupply] = useState('');
   const [header, setHeader] = useState({ marketingRef: '', deliveryPerson: '', reference: '', remark: '', branchCode: user?.branchCode || '' });
@@ -132,7 +133,7 @@ function CorporateBillForm({ lastIssued, onNext }) {
   const stockOf = (code, instrument) =>
     balances.find((b) => b.currencyCode === code && b.instrument === instrument && b.branchCode === branch)?.balance ?? 0;
   const stockShort = useMemo(() => {
-    if (!isSale) return [];
+    if (backdated || !isSale) return [];
     const need = {};
     lines.forEach((l) => {
       const k = `${l.currency}|${l.instrument}`;
@@ -212,7 +213,7 @@ function CorporateBillForm({ lastIssued, onNext }) {
           partyId: party._id,
           transactionType,
           lines: usable,
-          invoiceDate,
+          ...(backdated && late.date ? { backdate: { date: late.date, time: late.time } } : {}),
           branchCode: header.branchCode,
           payment: paymentBody()
         });
@@ -225,7 +226,7 @@ function CorporateBillForm({ lastIssued, onNext }) {
     }, 300);
     return () => clearTimeout(timer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lines, transactionType, party?._id, invoiceDate, header.branchCode, payment]);
+  }, [lines, transactionType, party?._id, header.branchCode, payment, late.date, late.time]);
 
   const payAllBy = (key) => setPayMode((m) => (m === key ? null : key));
   const payTotal = Math.round(preview?.totalInvoiceValue || 0);
@@ -258,6 +259,14 @@ function CorporateBillForm({ lastIssued, onNext }) {
       focusField(document.getElementById('corp-fe-0'));
       return toast.error('Add at least one currency line with an amount');
     }
+    if (backdated) {
+      const lateProblem = backdateProblem(latePolicy, late);
+      if (lateProblem) {
+        setLateErrors(true);
+        document.querySelector('[data-testid="backdate-card"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return toast.error(lateProblem);
+      }
+    }
     if (issueImmediately && stockShort.length) return toast.error(`Not enough stock: ${stockShort.join('; ')}`);
     setSubmitting(true);
     try {
@@ -265,7 +274,7 @@ function CorporateBillForm({ lastIssued, onNext }) {
         partyId: party._id,
         transactionType,
         lines: usable,
-        invoiceDate,
+        ...(backdated ? { backdate: late } : {}),
         manualBillRef,
         placeOfSupply,
         descriptionOfService: 'Foreign Exchange Services',
@@ -360,13 +369,15 @@ function CorporateBillForm({ lastIssued, onNext }) {
       )}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="page-title">New Corporate Bill</h1>
+          <h1 className="page-title">{backdated ? 'Back-dated Corporate Bill (late entry)' : 'New Corporate Bill'}</h1>
           <p className="text-xs text-slate-500">
             Bill of Supply for currency sold to or bought from another FFMC, AD bank, RMC or franchisee. No GST: inter se dealer trades are exempt.
           </p>
         </div>
         <Link to="/corporate/bills" className="text-xs font-medium text-teal-700 hover:underline">All corporate bills →</Link>
       </div>
+
+      {backdated && <BackdateCard policy={latePolicy} value={late} onChange={setLate} showErrors={lateErrors} />}
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
         <div className="xl:col-span-2 space-y-5">
@@ -463,7 +474,14 @@ function CorporateBillForm({ lastIssued, onNext }) {
                   <option value="Purchase">Purchase from party</option>
                 </select>
               </Field>
-              <Field label="Date of invoice"><input type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} className={inputCls} /></Field>
+              <Field label="Date of invoice">
+                {backdated ? (
+                  <input readOnly value={late.date || 'Choose above'} className={`${inputCls} bg-amber-50 text-amber-900`} title="Set in the late-entry block above" />
+                ) : (
+                  <input readOnly value={new Date().toLocaleDateString('en-IN')} className={`${inputCls} bg-slate-50`}
+                    title={can('invoice.backdate') ? 'Bills are dated today. For an earlier day use Back-dated bills.' : 'Bills are dated today'} />
+                )}
+              </Field>
               <Field label="Manual bill ref."><input value={manualBillRef} onChange={(e) => setManualBillRef(e.target.value.toUpperCase())} className={`${inputCls} uppercase`} /></Field>
               <Field label="Branch">
                 <input disabled={user?.role !== 'admin'} value={user?.role === 'admin' ? header.branchCode : user?.branchCode || ''}

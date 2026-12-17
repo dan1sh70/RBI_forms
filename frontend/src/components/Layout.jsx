@@ -24,7 +24,8 @@ import {
   Briefcase,
   FilePlus2,
   PanelLeftClose,
-  PanelLeftOpen
+  PanelLeftOpen,
+  History
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { InstallButton, OfflineBanner, UpdatePrompt } from '../pwa/PwaUi';
@@ -36,6 +37,7 @@ const navGroups = [
     items: [
       { to: '/', label: 'Overview', icon: LayoutDashboard },
       { to: '/bills', label: 'All Bills', icon: FileText },
+      { to: '/bills/backdated', label: 'Back-dated Bills', icon: History, permission: 'invoice.backdate' },
       { to: '/customers', label: 'Customers', icon: Users }
     ]
   },

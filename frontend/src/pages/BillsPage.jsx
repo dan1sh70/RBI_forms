@@ -56,6 +56,20 @@ function CorporateChip({ inv }) {
   );
 }
 
+// A back-dated bill (late entry) always shows as one: its date is the deal's day, not the day it was keyed in.
+export function LateChip({ inv }) {
+  const b = inv.backdate;
+  if (!b?.isBackdated) return null;
+  const entered = b.enteredAt ? new Date(b.enteredAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  return (
+    <span className="inline-flex items-center px-1.5 py-px rounded text-[10px] font-bold uppercase tracking-wide bg-amber-100 text-amber-800 ring-1 ring-amber-200"
+      title={`Late entry: keyed in ${entered}${b.enteredByName ? ` by ${b.enteredByName}` : ''}${b.daysLate ? `, ${b.daysLate} day(s) after the bill date` : ''}. Reason: ${b.reason}`}
+      data-testid="late-chip">
+      Late entry
+    </span>
+  );
+}
+
 function Initials({ name }) {
   const text = String(name || '?').split(' ').filter(Boolean).map((p) => p[0]).join('').slice(0, 2).toUpperCase();
   return (
@@ -115,6 +129,7 @@ export default function BillsPage({ corporate = false }) {
   const [q, setQ] = useState(searchParams.get('q') || '');
   const [status, setStatus] = useState(searchParams.get('status') || '');
   const [createdBy, setCreatedBy] = useState('');
+  const [lateOnly, setLateOnly] = useState(searchParams.get('late') === '1');
   const [previewDoc, setPreviewDoc] = useState(null);
   const [reversing, setReversing] = useState(null); // invoice being reversed
   const [reverseReason, setReverseReason] = useState('');
@@ -175,7 +190,7 @@ export default function BillsPage({ corporate = false }) {
     setLoading(true);
     try {
       const { data } = await api.get('/invoices', {
-        params: { q, status, createdBy, branchCode: branchFilter, ...periodRange(), page: nextPage, limit: PAGE_SIZE, ...(corporate ? { billKind: 'bill_of_supply' } : {}) }
+        params: { q, status, createdBy, branchCode: branchFilter, ...periodRange(), page: nextPage, limit: PAGE_SIZE, ...(corporate ? { billKind: 'bill_of_supply' } : {}), ...(lateOnly ? { backdated: '1' } : {}) }
       });
       setInvoices((prev) => (more ? [...prev, ...(data.items || [])] : data.items || []));
       setSummary(data.summary || null);
@@ -192,7 +207,7 @@ export default function BillsPage({ corporate = false }) {
   useEffect(() => {
     const t = setTimeout(() => load(), q ? 300 : 0);
     return () => clearTimeout(t);
-  }, [q, status, createdBy, branchFilter, period, corporate]);
+  }, [q, status, createdBy, branchFilter, period, corporate, lateOnly]);
 
   useEffect(() => {
     if (user?.role === 'admin') {
@@ -243,9 +258,10 @@ export default function BillsPage({ corporate = false }) {
     }
   };
 
-  const filtersActive = Boolean(q || createdBy || branchFilter || period);
+  const filtersActive = Boolean(q || createdBy || branchFilter || period || lateOnly);
   const clearFilters = () => {
     setQ('');
+    setLateOnly(false);
     setCreatedBy('');
     setBranchFilter('');
     setPeriod('');
@@ -410,6 +426,10 @@ export default function BillsPage({ corporate = false }) {
               </select>
             </div>
           )}
+          <label className="inline-flex items-center gap-2 h-10 px-3 text-sm border border-slate-200 rounded-xl cursor-pointer select-none" title="Only back-dated bills (late entries)">
+            <input type="checkbox" checked={lateOnly} onChange={(e) => setLateOnly(e.target.checked)} className="w-4 h-4" data-testid="bills-late-only" />
+            Late entries
+          </label>
           {filtersActive && (
             <button onClick={clearFilters} className="inline-flex items-center gap-1 h-10 px-3 text-sm font-medium text-slate-500 hover:text-slate-800" data-testid="bills-clear">
               <X className="w-4 h-4" /> Clear
@@ -444,6 +464,7 @@ export default function BillsPage({ corporate = false }) {
                     <div className="flex items-center gap-1.5 mt-1 text-xs text-slate-500">
                       <TypeChip type={inv.transactionType} />
                       <CorporateChip inv={inv} />
+                      <LateChip inv={inv} />
                       <span>{dateStr(inv.invoiceDate)}</span>
                       <span className="text-slate-300">·</span>
                       <span>{inv.branchCode}</span>
@@ -505,6 +526,7 @@ export default function BillsPage({ corporate = false }) {
               <div className="flex flex-wrap items-center gap-1.5">
                 <TypeChip type={inv.transactionType} />
                 <CorporateChip inv={inv} />
+                <LateChip inv={inv} />
                 {lineSummary(inv).map((it, i) => (
                   <span key={i} className="px-2 py-0.5 rounded-md bg-navy-50 text-xs text-navy-700 tabular-nums ring-1 ring-navy-100">
                     <b className="font-semibold">{it.currency}</b> {Number(it.peAmount || 0).toLocaleString('en-IN')}

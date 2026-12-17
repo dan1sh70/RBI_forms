@@ -6,6 +6,7 @@ import CurrencyPicker from '../components/CurrencyPicker';
 import SignaturePad from '../components/SignaturePad';
 import PdfPreviewModal from '../components/PdfPreviewModal';
 import { useAuth } from '../context/AuthContext';
+import BackdateCard, { useBackdatePolicy, backdateProblem, backdateReady } from '../components/BackdateCard';
 import { enterToAdvance, focusField, loadDefaults, saveDefaults, printPdf, MOBILE_RE, PIN_RE } from '../utils/billSpeed';
 
 const COUNTERPARTIES = [
@@ -55,13 +56,17 @@ const hasRate = (c) => Number(c.sellRate) > 0 || Number(c.buyRate) > 0 || Number
 
 // "Issue, print & next" starts a fresh bill in place (no page reload) and keeps the bill just
 // issued at hand for a reprint.
-export default function CreateBillPage() {
+// With `backdated`, the same screen makes a back-dated bill (late entry): admin-only, with a date and a reason.
+export default function CreateBillPage({ backdated = false }) {
   const [run, setRun] = useState({ n: 0, last: null });
-  return <CreateBillForm key={run.n} lastIssued={run.last} onNext={(last = null) => { window.scrollTo({ top: 0 }); setRun((r) => ({ n: r.n + 1, last })); }} />;
+  return <CreateBillForm key={run.n} backdated={backdated} lastIssued={run.last} onNext={(last = null) => { window.scrollTo({ top: 0 }); setRun((r) => ({ n: r.n + 1, last })); }} />;
 }
 
-function CreateBillForm({ lastIssued, onNext }) {
+function CreateBillForm({ lastIssued, onNext, backdated = false }) {
   const { user } = useAuth();
+  const { policy: latePolicy } = useBackdatePolicy(backdated);
+  const [late, setLate] = useState({ date: '', time: '', reason: '' });
+  const [lateErrors, setLateErrors] = useState(false);
   const defaults = useRef(loadDefaults(DEFAULTS_KEY)).current;
   const [panInput, setPanInput] = useState('');
   const [matches, setMatches] = useState([]);
@@ -202,7 +207,8 @@ function CreateBillForm({ lastIssued, onNext }) {
 
   // Stock needed per currency+instrument on this bill, to warn before saving.
   const stockShort = useMemo(() => {
-    if (transactionType !== 'Sale') return [];
+    // A late entry is checked against the stock on its own day by the server, not today's balance.
+    if (backdated || transactionType !== 'Sale') return [];
     const need = {};
     lines.forEach((l) => {
       const k = `${l.currency}|${l.instrument}`;
@@ -238,7 +244,8 @@ function CreateBillForm({ lastIssued, onNext }) {
           tcsExempt: customer?.tcsExempt,
           tcsExemptionRemarks: customer?.tcsExemptionRemarks,
           countryToVisit,
-          payment: paymentBody()
+          payment: paymentBody(),
+          ...(backdated && late.date ? { backdate: { date: late.date, time: late.time } } : {})
         });
         setPreview(data.bill);
         setCanIssue(data.canIssue !== false);
@@ -248,7 +255,7 @@ function CreateBillForm({ lastIssued, onNext }) {
       }
     }, 350);
     return () => clearTimeout(previewTimer.current);
-  }, [lines, transactionType, counterpartyType, purposeCode, tourPackage, educationLoan, customer?._id, customer?.tcsExempt, customer?.stateCode, customer?.riskCategory, header.branchCode, payment, countryToVisit]);
+  }, [lines, transactionType, counterpartyType, purposeCode, tourPackage, educationLoan, customer?._id, customer?.tcsExempt, customer?.stateCode, customer?.riskCategory, header.branchCode, payment, countryToVisit, late.date, late.time]);
 
   const handlePanLookup = async () => {
     const pan = panInput.trim().toUpperCase();
@@ -538,6 +545,14 @@ function CreateBillForm({ lastIssued, onNext }) {
 
   // mode: 'next' = issue, print at once and start the next bill; 'preview' = open the PDF viewer.
   const handleCreateAndGenerate = async (issueImmediately = true, mode = 'preview') => {
+    if (backdated) {
+      const lateProblem = backdateProblem(latePolicy, late);
+      if (lateProblem) {
+        setLateErrors(true);
+        document.querySelector('[data-testid="backdate-card"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return toast.error(lateProblem);
+      }
+    }
     if (problems.length) {
       setShowErrors(true);
       goToProblem(problems[0]);
@@ -590,7 +605,8 @@ function CreateBillForm({ lastIssued, onNext }) {
           }
         },
         femaDeclaration: { paymentDetails: femaPayment },
-        signatures: { customerSignature, authorisedSignatory }
+        signatures: { customerSignature, authorisedSignatory },
+        ...(backdated ? { backdate: late } : {})
       });
 
       const invoice = invRes.data.invoice;
@@ -640,11 +656,13 @@ function CreateBillForm({ lastIssued, onNext }) {
   return (
     <div className="space-y-6" onKeyDown={enterToAdvance}>
       <div>
-        <h1 className="page-title">Create New Bill</h1>
+        <h1 className="page-title">{backdated ? 'Back-dated Bill (late entry)' : 'Create New Bill'}</h1>
         <p className="text-xs text-slate-500">
           Buy or sell several currencies on one bill. Stock, GST and TCS are worked out as you type. Press Enter to move to the next field.
         </p>
       </div>
+
+      {backdated && <BackdateCard policy={latePolicy} value={late} onChange={setLate} showErrors={lateErrors} />}
 
       {lastIssued && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900" data-testid="last-issued">

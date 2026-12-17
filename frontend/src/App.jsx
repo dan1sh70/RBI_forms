@@ -34,6 +34,7 @@ const AnnexureFormPage = lazy(() => import('./pages/AnnexureFormPage'));
 const FemaDeclarationPage = lazy(() => import('./pages/FemaDeclarationPage'));
 const CorporatePartiesPage = lazy(() => import('./pages/CorporatePartiesPage'));
 const CreateCorporateBillPage = lazy(() => import('./pages/CreateCorporateBillPage'));
+const BackdatedBillsPage = lazy(() => import('./pages/BackdatedBillsPage'));
 
 const Splash = () => (
   <div className="min-h-dvh flex flex-col items-center justify-center gap-4 bg-[#f5f7fc]">
@@ -102,6 +103,9 @@ export default function App() {
             <Route path="customers/new" element={<CustomerFormPage />} />
             <Route path="customers/:id/edit" element={<CustomerFormPage />} />
             <Route path="bills/new" element={<CreateBillPage />} />
+            <Route path="bills/backdated" element={<BackdatedBillsPage />} />
+            <Route path="bills/backdated/new" element={<CreateBillPage key="backdated" backdated />} />
+            <Route path="corporate/bills/backdated/new" element={<CreateCorporateBillPage key="backdated" backdated />} />
             <Route path="bills" element={<BillsPage />} />
             <Route path="bills/:id" element={<BillsPage />} />
             <Route path="corporate/parties" element={<CorporatePartiesPage />} />

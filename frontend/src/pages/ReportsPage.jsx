@@ -341,7 +341,10 @@ export default function ReportsPage() {
                   {report.rows.map((r, i) => (
                     <tr key={i} className={r.status === 'reversed' ? 'text-slate-400 line-through' : ''}>
                       <td className="py-1.5 pr-3">{r.date}</td>
-                      <td className="py-1.5 pr-3 text-teal-700">{r.billNo}</td>
+                      <td className="py-1.5 pr-3 text-teal-700">
+                        {r.billNo}
+                        {r.lateEntry && <span className="ml-1.5 px-1 rounded text-[9px] font-bold uppercase bg-amber-100 text-amber-800 no-underline" title="Back-dated bill (late entry)">Late</span>}
+                      </td>
                       <td className="py-1.5 pr-3">{r.name}</td>
                       <td className="py-1.5 pr-3 font-mono">{r.pan}</td>
                       <td className="py-1.5 pr-3">{r.passportOrId}</td>
