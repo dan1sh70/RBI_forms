@@ -103,7 +103,7 @@ export const postInvoiceToLedger = async (invoice, user) => {
     rate: item.rate,
     inrValue: item.amount,
     invoiceId: invoice._id,
-    narration: `${invoice.invoiceNumber} ${invoice.customerSnapshot?.fullName || ''}`.trim(),
+    narration: `${invoice.invoiceNumber} ${invoice.customerSnapshot?.fullName || ''}${invoice.backdate?.isBackdated ? ' [late entry]' : ''}`.trim(),
     createdBy: user?._id
   }));
   await StockLedger.insertMany(entries);

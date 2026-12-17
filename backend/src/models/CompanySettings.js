@@ -29,7 +29,16 @@ const companySettingsSchema = new mongoose.Schema(
     purchaseCashLimitUsdResident: { type: Number, default: 1000 }, // cash paid to a resident seller, per transaction
     purchaseCashLimitUsdNonResident: { type: Number, default: 3000 }, // cash paid to foreign visitors / NRIs
     lrsLimitUsd: { type: Number, default: 250000 }, // Liberalised Remittance Scheme, per resident PAN per financial year
-    eInvoiceEnabled: { type: Boolean, default: true } // generate an IRN for B2B bills (customer has a GSTIN)
+    eInvoiceEnabled: { type: Boolean, default: true }, // generate an IRN for B2B bills (customer has a GSTIN)
+    // Back-dated bills: late entry of deals that really happened on an earlier day (system down, missed entry).
+    // Admin-only, off until an admin turns it on for this company. Every one is marked and audited.
+    backdating: {
+      enabled: { type: Boolean, default: false },
+      // 0 = back to the start of the current financial year; otherwise at most this many days back (still inside the current FY).
+      maxDaysBack: { type: Number, default: 0, min: 0, max: 366 },
+      // 'continue': next number in the year's normal series. 'separate': own late-entry series, e.g. INV/2026-27/L0001.
+      numbering: { type: String, enum: ['continue', 'separate'], default: 'continue' }
+    }
   },
   { timestamps: true }
 );

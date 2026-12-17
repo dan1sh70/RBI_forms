@@ -9,6 +9,7 @@ import { connectDB } from './config/db.js';
 import { seedDefaults } from './config/seed.js';
 import authRoutes from './routes/authRoutes.js';
 import apiRoutes from './routes/apiRoutes.js';
+import backdateRoutes from './routes/backdateRoutes.js';
 import platformRoutes from './routes/platformRoutes.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
@@ -42,6 +43,7 @@ app.get('/api/health', (req, res) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/platform', platformRoutes);
+app.use('/api/backdate', backdateRoutes);
 app.use('/api', apiRoutes);
 app.use(errorHandler);
 

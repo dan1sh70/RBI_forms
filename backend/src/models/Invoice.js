@@ -111,6 +111,16 @@ const invoiceSchema = new mongoose.Schema(
         at: { type: Date, default: Date.now }
       }
     ],
+    // Late entry: a bill dated earlier than the day it was keyed in. invoiceDate is the deal's date;
+    // createdAt / backdate.enteredAt is when it was actually entered. Never cleared once set.
+    backdate: {
+      isBackdated: { type: Boolean, default: false, index: true },
+      reason: { type: String, default: '' },
+      enteredAt: { type: Date },
+      enteredBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      enteredByName: { type: String, default: '' },
+      daysLate: { type: Number, default: 0 }
+    },
     reversal: {
       reason: { type: String, default: '' },
       reversedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

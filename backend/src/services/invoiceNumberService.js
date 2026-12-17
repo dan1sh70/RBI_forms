@@ -9,16 +9,18 @@ export const getFinancialYear = (date = new Date()) => {
   return `${startYear}-${endYearShort}`;
 };
 
-export const generateNextInvoiceNumber = async (date = new Date()) => {
+// series 'late': the separate late-entry series for back-dated bills (INV/2026-27/L0001), with its own counter.
+export const generateNextInvoiceNumber = async (date = new Date(), { series = 'normal' } = {}) => {
   const financialYear = getFinancialYear(date);
+  const late = series === 'late';
   const counter = await InvoiceCounter.findOneAndUpdate(
-    { financialYear },
+    { financialYear: late ? `${financialYear}/L` : financialYear },
     { $inc: { sequence: 1 } },
     { new: true, upsert: true, setDefaultsOnInsert: true }
   );
   const padded = String(counter.sequence).padStart(4, '0');
   return {
     financialYear,
-    invoiceNumber: `INV/${financialYear}/${padded}`
+    invoiceNumber: `INV/${financialYear}/${late ? 'L' : ''}${padded}`
   };
 };

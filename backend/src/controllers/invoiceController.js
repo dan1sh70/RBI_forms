@@ -16,6 +16,30 @@ import { assertBranchExists } from '../services/branchService.js';
 import { assertCan, can } from '../services/permissions.js';
 import { checkCompliance } from '../services/complianceService.js';
 import { generateEinvoice, cancelEinvoice } from '../services/einvoiceService.js';
+import { resolveBackdate, isPastDay, assertStockAvailableOn } from '../services/backdateService.js';
+import { toIstYmd } from '../services/reportService.js';
+
+/**
+ * The date a new bill carries. A normal bill is dated now. An earlier day is only possible through the
+ * back-dated bill section (admin, switched on for the company, with a reason), and such a bill is
+ * marked as a late entry for good.
+ */
+const resolveBillDating = async (req, { checkReason = true } = {}) => {
+  const bd = req.body.backdate;
+  if (bd && (bd.date || bd.reason)) {
+    const r = await resolveBackdate({ user: req.user, date: bd.date, time: bd.time, reason: bd.reason, checkReason });
+    return { invoiceDate: r.invoiceDate, backdate: r.backdate };
+  }
+  if (req.body.invoiceDate) {
+    const d = new Date(req.body.invoiceDate);
+    if (Number.isNaN(d.getTime())) throw new AppError('Invalid bill date', 400);
+    if (isPastDay(d)) throw new AppError('A bill for an earlier day must be made from Back-dated bills (admins only, with a reason).', 400);
+    if (toIstYmd(d) > toIstYmd(new Date())) throw new AppError('A bill cannot be dated in the future', 400);
+  }
+  return { invoiceDate: new Date(), backdate: null };
+};
+
+const isLate = (invoice) => Boolean(invoice.backdate?.isBackdated);
 const buildCustomerSnapshot = (customer) => ({
   fullName: customer.fullName,
   panNumber: customer.panNumber,
@@ -261,12 +285,16 @@ const fillTcsAnnexure = (invoice) => {
 const issue = async (invoice, user, compliance = { blocks: [] }) => {
   assertCan(user, 'invoice.issue', invoice.branchCode);
   if (compliance.blocks.length) throw new AppError(compliance.blocks.join(' '), 422, { blocks: compliance.blocks });
+  if (isLate(invoice)) assertCan(user, 'invoice.backdate');
   await assertFyOpen(invoice.invoiceDate);
   await assertDayOpen(invoice.branchCode, invoice.invoiceDate);
   if (invoice.transactionType === 'Sale') {
-    await assertStockAvailable({ branchCode: invoice.branchCode, items: invoice.items });
+    if (isLate(invoice)) await assertStockAvailableOn({ branchCode: invoice.branchCode, items: invoice.items, date: invoice.invoiceDate });
+    else await assertStockAvailable({ branchCode: invoice.branchCode, items: invoice.items });
   }
-  const seq = await generateNextInvoiceNumber(invoice.invoiceDate);
+  // A late entry takes the next number of its year's series, or the separate late-entry series if the company chose that.
+  const separate = isLate(invoice) && (await CompanySettings.findOne())?.backdating?.numbering === 'separate';
+  const seq = await generateNextInvoiceNumber(invoice.invoiceDate, { series: separate ? 'late' : 'normal' });
   invoice.financialYear = seq.financialYear;
   invoice.invoiceNumber = seq.invoiceNumber;
   invoice.status = 'issued';
@@ -290,7 +318,8 @@ export const previewInvoice = async (req, res, next) => {
         ? await Customer.findOne({ panNumber: String(req.body.panNumber).toUpperCase() })
         : null;
     const party = await loadParty(req.body.partyId);
-    const computed = await buildBill({ body: req.body, customer: customer || req.body.customer, party, user: req.user });
+    const dating = await resolveBillDating(req, { checkReason: false });
+    const computed = await buildBill({ body: { ...req.body, invoiceDate: dating.invoiceDate }, customer: customer || req.body.customer, party, user: req.user });
     res.json({ success: true, bill: computed, canIssue: computed.compliance.blocks.length === 0 && can(req.user, 'invoice.issue', computed.branchCode) });
   } catch (err) {
     next(err);
@@ -305,10 +334,12 @@ export const createInvoice = async (req, res, next) => {
     if (party && !party.isActive) return next(new AppError('This party is inactive. Activate it in the party master first.', 400));
 
     assertCan(req.user, 'invoice.create');
-    const { compliance, ...computed } = await buildBill({ body: req.body, customer, party, user: req.user });
+    const dating = await resolveBillDating(req);
+    const { compliance, ...computed } = await buildBill({ body: { ...req.body, invoiceDate: dating.invoiceDate }, customer, party, user: req.user });
     const invoice = new Invoice({
       ...pickEditable(req.body),
       ...computed,
+      ...(dating.backdate ? { backdate: dating.backdate, exchangeRateDate: dating.invoiceDate } : {}),
       financialYear: getFinancialYear(computed.invoiceDate),
       status: 'draft',
       ...(party
@@ -332,10 +363,18 @@ export const createInvoice = async (req, res, next) => {
 
     await logAudit({
       user: req.user,
-      action: req.body.issueImmediately ? 'ISSUE_INVOICE' : 'CREATE_DRAFT_INVOICE',
+      action: dating.backdate
+        ? (req.body.issueImmediately ? 'ISSUE_BACKDATED_INVOICE' : 'CREATE_BACKDATED_DRAFT')
+        : (req.body.issueImmediately ? 'ISSUE_INVOICE' : 'CREATE_DRAFT_INVOICE'),
       resourceType: 'Invoice',
       resourceId: invoice._id,
-      details: { invoiceNumber: invoice.invoiceNumber || 'DRAFT', totalInvoiceValue: invoice.totalInvoiceValue },
+      details: {
+        invoiceNumber: invoice.invoiceNumber || 'DRAFT',
+        totalInvoiceValue: invoice.totalInvoiceValue,
+        ...(dating.backdate
+          ? { lateEntry: true, billDate: toIstYmd(invoice.invoiceDate), enteredAt: dating.backdate.enteredAt, daysLate: dating.backdate.daysLate, reason: dating.backdate.reason }
+          : {})
+      },
       req
     });
 
@@ -365,7 +404,9 @@ export const updateDraftInvoice = async (req, res, next) => {
       educationLoan: invoice.educationLoan,
       payment: invoice.payment,
       countryToVisit: invoice.countryToVisit,
-      ...req.body
+      ...req.body,
+      // A draft keeps its date: a late entry is dated only when it is made, from the back-dated bill section.
+      invoiceDate: invoice.invoiceDate
     };
     const { compliance, ...computed } = await buildBill({ body, customer, party, user: { ...req.user.toObject(), branchCode: invoice.branchCode }, excludeId: invoice._id });
     Object.assign(invoice, pickEditable(req.body), computed);
@@ -384,6 +425,14 @@ export const issueInvoice = async (req, res, next) => {
     if (invoice.status === 'issued') return res.json({ success: true, invoice });
     if (invoice.status !== 'draft') return next(new AppError(`A ${invoice.status} bill cannot be issued`, 400));
 
+    if (isLate(invoice)) {
+      // The company's back-dating rules apply again on the day the late draft is issued.
+      await resolveBackdate({ user: req.user, date: toIstYmd(invoice.invoiceDate), reason: invoice.backdate.reason });
+    } else if (isPastDay(invoice.invoiceDate)) {
+      // An ordinary draft saved on an earlier day is dated the day it is issued, never silently back-dated.
+      invoice.invoiceDate = new Date();
+      invoice.financialYear = getFinancialYear(invoice.invoiceDate);
+    }
     const party = invoice.partyId ? await CorporateParty.findById(invoice.partyId) : null;
     const customer = party ? null : await Customer.findById(invoice.customerId);
     if (customer) invoice.customerSnapshot = buildCustomerSnapshot(customer);
@@ -418,7 +467,17 @@ export const issueInvoice = async (req, res, next) => {
     Object.assign(invoice, computed);
     await issue(invoice, req.user, compliance);
 
-    await logAudit({ user: req.user, action: 'ISSUE_INVOICE', resourceType: 'Invoice', resourceId: invoice._id, details: { invoiceNumber: invoice.invoiceNumber }, req });
+    await logAudit({
+      user: req.user,
+      action: isLate(invoice) ? 'ISSUE_BACKDATED_INVOICE' : 'ISSUE_INVOICE',
+      resourceType: 'Invoice',
+      resourceId: invoice._id,
+      details: {
+        invoiceNumber: invoice.invoiceNumber,
+        ...(isLate(invoice) ? { lateEntry: true, billDate: toIstYmd(invoice.invoiceDate), enteredAt: invoice.backdate.enteredAt, reason: invoice.backdate.reason } : {})
+      },
+      req
+    });
     res.json({ success: true, invoice });
   } catch (err) {
     next(err);
@@ -510,6 +569,7 @@ export const listInvoices = async (req, res, next) => {
       filter.billKind = req.query.billKind === 'tax_invoice' ? { $ne: 'bill_of_supply' } : 'bill_of_supply';
     }
     if (['Sale', 'Purchase'].includes(req.query.transactionType)) filter.transactionType = req.query.transactionType;
+    if (req.query.backdated === '1') filter['backdate.isBackdated'] = true;
     if (fromDate || toDate) {
       filter.invoiceDate = {};
       if (fromDate) filter.invoiceDate.$gte = new Date(fromDate);

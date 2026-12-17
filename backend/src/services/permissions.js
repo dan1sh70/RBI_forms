@@ -7,6 +7,7 @@ export const ROLE_PERMISSIONS = {
     'invoice.issue': 'all',
     'invoice.issueHighRisk': 'all',
     'invoice.reverse': 'all',
+    'invoice.backdate': 'all', // admin only: back-dated (late entry) bills
     'stock.transfer': 'all',
     'stock.opening': 'all',
     'day.close': 'all',

@@ -148,6 +148,11 @@ export const updateCompanySettings = async (req, res, next) => {
       await settings.save();
     }
     await logAudit({ user: req.user, action: 'UPDATE_COMPANY_SETTINGS', resourceType: 'CompanySettings', resourceId: settings._id, req });
+    // Switching back-dated bills on or off, or changing how far back, gets its own audit line.
+    if (req.body.backdating !== undefined) {
+      const b = settings.backdating || {};
+      await logAudit({ user: req.user, action: 'UPDATE_BACKDATING_SETTINGS', resourceType: 'CompanySettings', resourceId: settings._id, details: { enabled: b.enabled, maxDaysBack: b.maxDaysBack, numbering: b.numbering }, req });
+    }
     res.json({ success: true, settings });
   } catch (err) {
     next(err);
