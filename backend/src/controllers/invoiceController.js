@@ -1,6 +1,6 @@
 import Invoice from '../models/Invoice.js';
 import Customer from '../models/Customer.js';
-import CorporateParty, { COUNTERPARTY_FOR_PARTY } from '../models/CorporateParty.js';
+import CorporateParty, { COUNTERPARTY_FOR_PARTY, BULK_TYPES, bulkTypeFor } from '../models/CorporateParty.js';
 import CurrencyConfig from '../models/CurrencyConfig.js';
 import CompanySettings from '../models/CompanySettings.js';
 import TcsRule from '../models/TcsRule.js';
@@ -147,12 +147,23 @@ const normaliseLines = (body) => {
  * so the screen and the saved bill always agree.
  */
 const buildBill = async ({ body, customer, party = null, user, excludeId = null }) => {
-  const transactionType = body.transactionType === 'Purchase' ? 'Purchase' : 'Sale';
-  // A bill to a corporate party (another licensed dealer) is a GST-exempt Bill of Supply.
+  let transactionType = body.transactionType === 'Purchase' ? 'Purchase' : 'Sale';
+  // Bulk bills: the chosen transaction type sets the direction and which parties it can be with.
+  let bulkType = '';
+  if (party) {
+    if (body.bulkType) {
+      const t = BULK_TYPES[body.bulkType];
+      if (!t) throw new AppError('Unknown bulk transaction type', 400);
+      if (!t.partyTypes.includes(party.partyType)) throw new AppError(`${party.partyName} cannot be used for "${t.label}"`, 400);
+      transactionType = t.transactionType;
+      bulkType = body.bulkType;
+    } else bulkType = bulkTypeFor(transactionType, party.partyType);
+  }
   const counterpartyType = party
     ? COUNTERPARTY_FOR_PARTY[party.partyType] || 'ad_ffmc'
     : COUNTERPARTY_TYPES.includes(body.counterpartyType) ? body.counterpartyType : 'public';
-  const gstExempt = Boolean(party);
+  // A trade with another licensed dealer is GST-exempt (Bill of Supply); with an individual or corporate it is taxable.
+  const gstExempt = Boolean(party) && counterpartyType !== 'public';
   if (party) customer = null;
   const lines = normaliseLines(body);
   if (!lines.length) throw new AppError('Add at least one currency line', 400);
@@ -176,7 +187,7 @@ const buildBill = async ({ body, customer, party = null, user, excludeId = null 
 
   const purposeCode = body.formA2?.purposeCode || body.purposeCode || '';
   const purposeGroup = body.tourPackage ? 'tour_package' : purposeGroupFor(purposeCode, { educationLoan: Boolean(body.educationLoan) });
-  const tcsRule = transactionType === 'Sale' && counterpartyType === 'public'
+  const tcsRule = !party && transactionType === 'Sale' && counterpartyType === 'public'
     ? await TcsRule.findOne({ purposeGroup, isActive: true })
     : null;
   const tcsExempt = Boolean(body.tcsExempt ?? customer?.tcsExempt);
@@ -215,7 +226,7 @@ const buildBill = async ({ body, customer, party = null, user, excludeId = null 
   };
 
   const compliance = await checkCompliance({
-    bill: { transactionType, counterpartyType, branchCode, invoiceDate, payment, totalInvoiceValue: bill.total, usdEquivalent, lrs },
+    bill: { transactionType, counterpartyType, branchCode, invoiceDate, payment, totalInvoiceValue: bill.total, usdEquivalent, lrs: party ? null : lrs },
     customer,
     user,
     countryToVisit: body.countryToVisit,
@@ -225,6 +236,7 @@ const buildBill = async ({ body, customer, party = null, user, excludeId = null 
   const first = bill.items[0];
   return {
     billKind: party ? 'bill_of_supply' : 'tax_invoice',
+    bulkType,
     payment,
     compliance,
     complianceWarnings: compliance.warnings,

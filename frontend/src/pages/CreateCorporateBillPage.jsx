@@ -8,7 +8,7 @@ import SignaturePad from '../components/SignaturePad';
 import PdfPreviewModal from '../components/PdfPreviewModal';
 import { useAuth } from '../context/AuthContext';
 import BackdateCard, { useBackdatePolicy, backdateProblem } from '../components/BackdateCard';
-import { PartyFormModal, partyTypeShort } from './CorporatePartiesPage';
+import { PartyFormModal, partyTypeShort, BULK_TYPES, bulkTypeOf, bulkTypeFor } from './CorporatePartiesPage';
 import { enterToAdvance, focusField, loadDefaults, saveDefaults, printPdf } from '../utils/billSpeed';
 
 const DEFAULTS_KEY = 'corporateBillDefaults';
@@ -59,7 +59,9 @@ function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
 
   const [currencies, setCurrencies] = useState([]);
   const [balances, setBalances] = useState([]);
-  const [transactionType, setTransactionType] = useState('Sale');
+  const [bulkType, setBulkType] = useState(() => (BULK_TYPES.some((t) => t.id === defaults.bulkType) ? defaults.bulkType : 'sale_ffmc'));
+  const bulk = bulkTypeOf(bulkType);
+  const transactionType = bulk.transactionType;
   const [lines, setLines] = useState([]);
   // A normal bill is dated now by the server. An earlier day only through the back-dated bill screen.
   const [manualBillRef, setManualBillRef] = useState('');
@@ -86,7 +88,7 @@ function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
       const curr = (r.data.items || []).filter((c) => c.isActive !== false);
       setCurrencies(curr);
       const start = curr.find((c) => c.code === defaults.currency) || curr.find((c) => c.code === 'USD') || curr[0];
-      if (start) setLines([newLine(start, 'Sale')]);
+      if (start) setLines([newLine(start, transactionType)]);
     });
     // Parties billed lately go to the top of the picker, with their last bill ready to repeat.
     api.get('/invoices', { params: { billKind: 'bill_of_supply', limit: 60 } }).then((r) => {
@@ -104,7 +106,10 @@ function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
       const pre = searchParams.get('party');
       if (pre) {
         const found = items.find((p) => p._id === pre);
-        if (found) pickParty(found);
+        if (found) {
+          fitBulkTypeTo(found);
+          pickParty(found);
+        }
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -123,8 +128,17 @@ function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
     const c = currencies.find((x) => x.code === code);
     if (c) updateLine(idx, { currency: code, rate: defaultRate(c, transactionType), per: c.per || 1 });
   };
-  const changeType = (type) => {
-    setTransactionType(type);
+  // A new transaction type: rates follow the direction, and a party of the wrong kind is dropped.
+  const changeBulkType = (id) => {
+    const next = bulkTypeOf(id);
+    setBulkType(id);
+    if (party && !next.partyTypes.includes(party.partyType)) {
+      setParty(null);
+      setPickerOpen(true);
+      setTimeout(() => searchRef.current?.focus(), 30);
+    }
+    if (next.transactionType === transactionType) return;
+    const type = next.transactionType;
     setLines((prev) => prev.map((l) => {
       const c = currencies.find((x) => x.code === l.currency);
       return c ? { ...l, rate: defaultRate(c, type) } : l;
@@ -145,6 +159,13 @@ function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lines, balances, isSale, branch]);
 
+  // Keep the transaction type in step with a party picked from elsewhere (the party list, or one just added).
+  function fitBulkTypeTo(p) {
+    setBulkType((cur) => (bulkTypeOf(cur).partyTypes.includes(p.partyType)
+      ? cur
+      : (BULK_TYPES.find((t) => t.transactionType === bulkTypeOf(cur).transactionType && t.partyTypes.includes(p.partyType))
+        || BULK_TYPES.find((t) => t.partyTypes.includes(p.partyType)))?.id || cur));
+  }
   function pickParty(p) {
     setParty(p);
     setPartyQuery('');
@@ -161,10 +182,11 @@ function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
       return i === -1 ? Infinity : i;
     };
     return parties
+      .filter((p) => bulk.partyTypes.includes(p.partyType))
       .filter((p) => !q || [p.partyName, p.partyCode, p.gstinUin, p.panNumber, p.city].some((v) => String(v || '').toLowerCase().includes(q)))
       .sort((a, b) => rank(a) - rank(b))
       .slice(0, 8);
-  }, [parties, partyQuery, recentIds]);
+  }, [parties, partyQuery, recentIds, bulk]);
   useEffect(() => setActiveMatch(0), [partyQuery]);
   const onPartyKey = (e) => {
     if (e.key === 'ArrowDown') {
@@ -176,7 +198,7 @@ function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (matches[activeMatch]) pickParty(matches[activeMatch]);
-      else setPartyModal({ partyName: partyQuery.toUpperCase() });
+      else setPartyModal({ partyName: partyQuery.toUpperCase(), partyType: newPartyType });
     } else if (e.key === 'Escape' && party) {
       setPickerOpen(false);
     }
@@ -187,7 +209,7 @@ function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
     const b = lastBillOf(party);
     if (!b) return;
     const type = b.transactionType === 'Purchase' ? 'Purchase' : 'Sale';
-    setTransactionType(type);
+    setBulkType(b.bulkType || bulkTypeFor(type, party.partyType) || bulkType);
     setLines((b.items || []).map((i) => {
       const c = currencies.find((x) => x.code === i.currency);
       return { currency: i.currency, instrument: i.instrument || 'CN', foreignAmount: i.peAmount, rate: c ? defaultRate(c, type) : i.rate, per: i.per || 1, commissionPercent: i.commissionPercent || 0 };
@@ -212,6 +234,7 @@ function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
         const { data } = await api.post('/invoices/preview', {
           partyId: party._id,
           transactionType,
+          bulkType,
           lines: usable,
           ...(backdated && late.date ? { backdate: { date: late.date, time: late.time } } : {}),
           branchCode: header.branchCode,
@@ -273,6 +296,7 @@ function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
       const { data } = await api.post('/invoices', {
         partyId: party._id,
         transactionType,
+        bulkType,
         lines: usable,
         ...(backdated ? { backdate: late } : {}),
         manualBillRef,
@@ -286,7 +310,7 @@ function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
       });
       const inv = data.invoice;
       const pdf = await api.post(`/pdfs/generate/${inv._id}`, { selectedForms: ['bos'] });
-      saveDefaults(DEFAULTS_KEY, { currency: usable[0].currency, payMode });
+      saveDefaults(DEFAULTS_KEY, { currency: usable[0].currency, payMode, bulkType });
       if (issueImmediately && mode === 'next') {
         toast.success(`Issued ${inv.invoiceNumber}. Printing…`);
         printPdf(pdf.data.document._id, () => searchRef.current?.focus()).catch(() => toast.error('Could not print automatically. Use Reprint above the form.'));
@@ -345,7 +369,11 @@ function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
   }, []);
 
   const partyLast = lastBillOf(party);
-  const recentParties = recentIds.map((id) => parties.find((p) => String(p._id) === id)).filter(Boolean).slice(0, 6);
+  const recentParties = recentIds.map((id) => parties.find((p) => String(p._id) === id)).filter((p) => p && bulk.partyTypes.includes(p.partyType)).slice(0, 6);
+  // The "New …" buttons offer only the kinds of party this transaction type is with.
+  const NEW_LABELS = { AD_CAT_I: 'New bank', FFMC: 'New FFMC / AD', RMC: 'New RMC', FRANCHISEE: 'New franchisee', CORPORATE: 'New individual / corporate', FOREIGN_CORRESPONDENT: 'New foreign correspondent' };
+  const newButtons = bulk.partyTypes.filter((t) => NEW_LABELS[t]);
+  const newPartyType = bulk.partyTypes.find((t) => t !== 'AD_CAT_I') || bulk.partyTypes[0];
 
   return (
     <div className="space-y-6" onKeyDown={enterToAdvance}>
@@ -371,7 +399,7 @@ function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
         <div>
           <h1 className="page-title">{backdated ? 'Back-dated Bulk Purchase / Sale (late entry)' : isSale ? 'New Bulk Sale' : 'New Bulk Purchase'}</h1>
           <p className="text-xs text-slate-500">
-            Currency bought or sold in bulk with a bank or a similar company (FFMC, RMC, franchisee). Prints as a Purchase Memo or Sell Memo. No GST: inter se dealer trades are exempt.
+            Currency bought or sold in bulk with banks, FFMCs/ADs, RMCs, franchisees, foreign correspondents or individuals/corporates. Prints as a Purchase Memo or Sell Memo. Trades between licensed dealers are GST-exempt; with an individual or corporate, GST applies.
           </p>
         </div>
         <Link to="/corporate/bills" className="text-xs font-medium text-teal-700 hover:underline">All bulk bills →</Link>
@@ -384,15 +412,21 @@ function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
           {/* 1. Party */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="step-title"><span className="step-num">1</span>{isSale ? 'Bank or company we sell to' : 'Bank or company we buy from'}</h2>
+              <h2 className="step-title"><span className="step-num">1</span>Transaction and party</h2>
               <span className="flex items-center gap-3">
-                <button type="button" onClick={() => setPartyModal({ partyType: 'AD_CAT_I' })} className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 hover:underline" data-testid="new-bank">
-                  <Plus className="w-3.5 h-3.5" /> New bank
-                </button>
-                <button type="button" onClick={() => setPartyModal({})} className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 hover:underline">
-                  <Plus className="w-3.5 h-3.5" /> New company
-                </button>
+                {newButtons.map((t) => (
+                  <button key={t} type="button" onClick={() => setPartyModal({ partyType: t })} className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 hover:underline" data-testid={`new-party-${t}`}>
+                    <Plus className="w-3.5 h-3.5" /> {NEW_LABELS[t]}
+                  </button>
+                ))}
               </span>
+            </div>
+            <div className="max-w-sm text-sm">
+              <Field label="Transaction type">
+                <select value={bulkType} onChange={(e) => changeBulkType(e.target.value)} className={inputCls} data-testid="corp-type">
+                  {BULK_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                </select>
+              </Field>
             </div>
             {!party || pickerOpen ? (
               <div className="relative">
@@ -403,7 +437,7 @@ function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
                   value={partyQuery}
                   onChange={(e) => setPartyQuery(e.target.value)}
                   onKeyDown={onPartyKey}
-                  placeholder="Search party by name, code, GSTIN or PAN… (↑↓ then Enter)"
+                  placeholder={`Search ${bulk.partyTypes.map((t) => partyTypeShort(t)).join(' / ')} by name, code, GSTIN or PAN… (↑↓ then Enter)`}
                   className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg"
                   data-testid="party-search"
                 />
@@ -421,7 +455,7 @@ function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
                 <div className="mt-2 border border-slate-100 rounded-lg divide-y divide-[#eef1f7] max-h-72 overflow-y-auto">
                   {matches.length === 0 && (
                     <div className="px-3 py-4 text-xs text-slate-500">
-                      No party found. <button type="button" className="text-teal-700 font-medium hover:underline" onClick={() => setPartyModal({ partyName: partyQuery.toUpperCase() })}>Add “{partyQuery || 'new party'}”</button>
+                      No party found. <button type="button" className="text-teal-700 font-medium hover:underline" onClick={() => setPartyModal({ partyName: partyQuery.toUpperCase(), partyType: newPartyType })}>Add “{partyQuery || 'new party'}”</button>
                     </div>
                   )}
                   {matches.map((p, i) => (
@@ -473,12 +507,6 @@ function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
             <h2 className="step-title"><span className="step-num">2</span>Bill and currencies</h2>
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-sm">
-              <Field label="Transaction">
-                <select value={transactionType} onChange={(e) => changeType(e.target.value)} className={inputCls} data-testid="corp-type">
-                  <option value="Sale">Bulk sale</option>
-                  <option value="Purchase">Bulk purchase</option>
-                </select>
-              </Field>
               <Field label="Date of invoice">
                 {backdated ? (
                   <input readOnly value={late.date || 'Choose above'} className={`${inputCls} bg-amber-50 text-amber-900`} title="Set in the late-entry block above" />
@@ -658,6 +686,7 @@ function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
           onClose={() => setPartyModal(null)}
           onSaved={(p) => {
             setParties((prev) => [...prev.filter((x) => x._id !== p._id), p].sort((a, b) => a.partyName.localeCompare(b.partyName)));
+            fitBulkTypeTo(p);
             pickParty(p);
             setPartyModal(null);
           }}

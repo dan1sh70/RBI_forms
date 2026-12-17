@@ -673,6 +673,8 @@ const MUTED = rgb(0.35, 0.38, 0.45);
  */
 const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, warnings, anchors = {} }) => {
   const tax = kind === 'tax';
+  // A bulk trade with an individual or corporate (not a dealer) carries GST.
+  const gst = tax || Number(invoice.totalTaxes || 0) > 0;
   const p = new Painter(page, fonts, warnings);
   const party = invoice.partySnapshot || {};
   const cust = invoice.customerSnapshot || {};
@@ -716,7 +718,7 @@ const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, w
   p.line(X0, 98, X1, 98, 1.2);
   // Bulk dealer trades print as a Purchase Memo or a Sell Memo (a GST Bill of Supply).
   p.text(tax ? 'TAX INVOICE - CASH MEMO' : isSale ? 'SELL MEMO' : 'PURCHASE MEMO', 297.6, 110, { size: 12, bold: true, align: 'center' });
-  p.text(tax ? (isSale ? '(Sale of foreign currency)' : '(Purchase of foreign currency)') : `(Bill of Supply - Bulk ${isSale ? 'Sale' : 'Purchase'} of foreign currency)`, 297.6, 122, { size: 7, align: 'center', color: MUTED });
+  p.text(tax ? (isSale ? '(Sale of foreign currency)' : '(Purchase of foreign currency)') : `(${gst ? 'Tax Invoice' : 'Bill of Supply'} - Bulk ${isSale ? 'Sale' : 'Purchase'} of foreign currency)`, 297.6, 122, { size: 7, align: 'center', color: MUTED });
   if (invoice.status === 'draft') p.text('DRAFT - NOT ISSUED', X1, 110, { size: 8, bold: true, align: 'right', color: rgb(0.75, 0.1, 0.1) });
   if (invoice.status === 'reversed') p.text('REVERSED', X1, 110, { size: 9, bold: true, align: 'right', color: rgb(0.75, 0.1, 0.1) });
 
@@ -834,8 +836,8 @@ const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, w
   const tx0 = 370;
   const charges = [
     ['Sub Total', invoice.grossInr ?? invoice.baseAmount],
-    ['Taxable Value', (tax ? invoice.gstTaxableValue : invoice.taxableValue) || 0],
-    ...(tax && (invoice.taxes || []).length
+    ['Taxable Value', (gst ? invoice.gstTaxableValue : invoice.taxableValue) || 0],
+    ...(gst && (invoice.taxes || []).length
       ? invoice.taxes.map((t) => [`${t.code || t.name} @ ${t.percentage}%`, t.amount])
       : [['GST', invoice.totalTaxes || 0]]),
     ['Service Charge', invoice.totalCommission || 0],
@@ -910,7 +912,7 @@ const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, w
   p.text('* Please count the amount received before leaving the counter. The company will not accept any liability for shortage thereafter.', X0, ny, { size: 6.6 });
   ny += 9;
   p.text(
-    tax
+    gst
       ? 'GST is charged on the value of supply worked out under Rule 32(2)(b) of the CGST Rules, 2017.'
       : 'Exempt supply: inter se sale / purchase of foreign currency amongst authorised dealers (Notification 12/2017-CT(Rate), Sl. No. 27).',
     X0, ny, { size: 6.6 }

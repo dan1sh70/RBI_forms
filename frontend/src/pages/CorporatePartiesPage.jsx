@@ -10,8 +10,24 @@ export const PARTY_TYPES = [
   { id: 'AD_CAT_II', label: 'Authorised Dealer Cat-II', short: 'AD Cat-II' },
   { id: 'RMC', label: 'RMC', short: 'RMC' },
   { id: 'FRANCHISEE', label: 'Franchisee', short: 'Franchisee' },
-  { id: 'FOREIGN_CORRESPONDENT', label: 'Foreign Correspondent', short: 'Foreign corr.' }
+  { id: 'FOREIGN_CORRESPONDENT', label: 'Foreign Correspondent', short: 'Foreign corr.' },
+  { id: 'CORPORATE', label: 'Individual / Corporate', short: 'Indiv./Corp.' }
 ];
+
+// Transaction types on the bulk bill (same keys as BULK_TYPES on the server), and who each one is with.
+export const BULK_TYPES = [
+  { id: 'buy_public', label: 'Buy from Individual/Corporates', transactionType: 'Purchase', partyTypes: ['CORPORATE'] },
+  { id: 'buy_ffmc', label: 'Buy from FFMCs/ADs', transactionType: 'Purchase', partyTypes: ['FFMC', 'AD_CAT_I', 'AD_CAT_II'] },
+  { id: 'buy_rmc', label: 'Buy from RMCs', transactionType: 'Purchase', partyTypes: ['RMC'] },
+  { id: 'buy_franchisee', label: 'Buy from Franchisee', transactionType: 'Purchase', partyTypes: ['FRANCHISEE'] },
+  { id: 'sale_public', label: 'Sale to Individual/Corporate', transactionType: 'Sale', partyTypes: ['CORPORATE'] },
+  { id: 'sale_ffmc', label: 'Sale to FFMCs/ADs', transactionType: 'Sale', partyTypes: ['FFMC', 'AD_CAT_I', 'AD_CAT_II'] },
+  { id: 'buy_foreign', label: 'Buy From Foreign Correspondent', transactionType: 'Purchase', partyTypes: ['FOREIGN_CORRESPONDENT'] }
+];
+export const bulkTypeOf = (id) => BULK_TYPES.find((t) => t.id === id) || BULK_TYPES[5];
+// The bulk type an older bill falls under, from its direction and party type.
+export const bulkTypeFor = (transactionType, partyType) =>
+  BULK_TYPES.find((t) => t.transactionType === transactionType && t.partyTypes.includes(partyType))?.id || '';
 export const isBankType = (id) => id === 'AD_CAT_I';
 const COMPANY_TYPES = PARTY_TYPES.filter((t) => !isBankType(t.id));
 export const partyTypeShort = (id) => PARTY_TYPES.find((t) => t.id === id)?.short || id;

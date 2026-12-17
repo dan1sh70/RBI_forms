@@ -42,6 +42,8 @@ const invoiceSchema = new mongoose.Schema(
       index: true
     },
     transactionType: { type: String, enum: ['Sale', 'Purchase'], default: 'Sale' },
+    // Bulk bills only: one of BULK_TYPES in CorporateParty.js, e.g. buy_ffmc
+    bulkType: { type: String, default: '' },
     counterpartyType: {
       type: String,
       enum: ['public', 'ad_ffmc', 'rmc', 'franchisee', 'foreign_correspondent'],
