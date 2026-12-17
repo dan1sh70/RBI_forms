@@ -109,18 +109,20 @@ const C = {
   inr: col('inrAmount', 'INR Amount', 12, { number: true }),
   usd: col('usdEquivalent', 'USD Equivalent', 11, { number: true }),
   txType: col('transactionType', 'Sale / Purchase', 8),
+  bulkType: col('bulkType', 'Transaction Type', 14),
+  licence: col('passportOrId', 'RBI Licence / GSTIN', 12),
   paid: col('paymentMode', 'Mode of Payment', 10),
   remarks: col('remarks', 'Remarks', 14)
 };
 
 const REGISTERS = {
-  flm3: { transactionType: 'Purchase', party: 'public', columns: [C.srNo, C.date, C.billNo, C.name, C.address, C.nationality, C.passport, C.currency, C.instrument, C.fe, C.rate, C.inr, C.paid, C.remarks] },
-  flm4: { transactionType: 'Purchase', party: 'dealers', columns: [C.srNo, C.date, C.billNo, C.party, C.address, C.currency, C.instrument, C.fe, C.rate, C.inr, C.paid, C.remarks] },
+  flm3: { transactionType: 'Purchase', party: 'public', columns: [C.srNo, C.date, C.billNo, C.bulkType, C.name, C.address, C.nationality, C.passport, C.currency, C.instrument, C.fe, C.rate, C.inr, C.paid, C.remarks] },
+  flm4: { transactionType: 'Purchase', party: 'dealers', columns: [C.srNo, C.date, C.billNo, C.bulkType, C.party, C.licence, C.address, C.currency, C.instrument, C.fe, C.rate, C.inr, C.paid, C.remarks] },
   flm5: { transactionType: 'Sale', party: 'public', columns: [C.srNo, C.date, C.billNo, C.name, C.nationality, C.passport, C.pan, C.country, C.purpose, C.ticket, C.travel, C.currency, C.instrument, C.fe, C.rate, C.inr, C.remarks] },
-  flm6: { transactionType: 'Sale', party: 'dealers', columns: [C.srNo, C.date, C.billNo, C.party, C.address, C.currency, C.instrument, C.fe, C.rate, C.inr, C.paid, C.remarks] },
+  flm6: { transactionType: 'Sale', party: 'dealers', columns: [C.srNo, C.date, C.billNo, C.bulkType, C.party, C.licence, C.address, C.currency, C.instrument, C.fe, C.rate, C.inr, C.paid, C.remarks] },
   // Travellers' cheques encashed from the public are surrendered to ADs / FFMCs / abroad.
   flm7: { transactionType: 'Sale', party: 'dealers', instruments: ['TC'], columns: [C.srNo, C.date, C.billNo, C.party, C.currency, C.fe, C.rate, C.inr, C.remarks] },
-  aboveusd: { transactionType: 'all', party: 'all', columns: [C.srNo, C.date, C.billNo, C.txType, C.name, C.pan, C.passport, C.currency, C.instrument, C.fe, C.inr, C.usd, C.paid, C.remarks] }
+  aboveusd: { transactionType: 'all', party: 'all', columns: [C.srNo, C.date, C.billNo, C.txType, C.bulkType, C.name, C.pan, C.passport, C.currency, C.instrument, C.fe, C.inr, C.usd, C.paid, C.remarks] }
 };
 
 const registerTable = async (id, { from, to, branchCode, minUsd }) => {

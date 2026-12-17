@@ -108,7 +108,7 @@ export const flmReport = async (req, res, next) => {
     if (req.query.export) {
       const out = { ...table, subtitle: await companyLines([periodLine]) };
       const stamp = report.from === report.to ? report.from : `${report.from}_${report.to}`;
-      const base = `${(report.def.code || 'FLM').replace(/\s+/g, '')}_${report.def.name.replace(/[^A-Za-z0-9]+/g, '_')}_${report.branchCode}_${stamp}`;
+      const base = `${(report.def.code || 'FLM').replace(/\s+/g, '')}_${report.def.name.replace(/[^A-Za-z0-9]+/g, '_').replace(/_+$/, '')}_${report.branchCode}_${stamp}`;
       return send(res, out, req.query.export, base);
     }
     res.json({ success: true, report: { id: report.def.id, from: report.from, to: report.to, branchCode: report.branchCode, periodLine, ...table } });

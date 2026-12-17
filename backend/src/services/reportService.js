@@ -1,5 +1,6 @@
 import StockLedger from '../models/StockLedger.js';
 import Invoice from '../models/Invoice.js';
+import { BULK_TYPES, bulkTypeFor } from '../models/CorporateParty.js';
 import { AppError } from '../utils/AppError.js';
 
 // Business days are Indian days. Dates come in as YYYY-MM-DD and are turned into IST day bounds.
@@ -147,20 +148,26 @@ export const transactionRegister = async ({ from, to, branchCode = null, transac
   for (const inv of invoices) {
     const cust = inv.customerId || {};
     const snap = inv.customerSnapshot || {};
+    // Bulk bills are with a party (bank / company / corporate) rather than a walk-in customer.
+    const ps = inv.partyId ? inv.partySnapshot || {} : null;
     for (const item of inv.items || []) {
       if (instruments && !instruments.includes(item.instrument || 'CN')) continue;
       rows.push({
         date: toIstYmd(inv.invoiceDate),
+        invoiceId: String(inv._id),
         billNo: inv.invoiceNumber,
+        billKind: inv.billKind || 'tax_invoice',
+        // Older bulk bills have no bulkType saved: work it out from direction and party type.
+        bulkType: BULK_TYPES[inv.bulkType || (ps ? bulkTypeFor(inv.transactionType, ps.partyType) : '')]?.label || '',
         branchCode: inv.branchCode,
         status: inv.status,
         transactionType: inv.transactionType,
         usdEquivalent: inv.usdEquivalent || 0,
-        name: snap.fullName,
-        address: snap.residentialAddress,
-        pan: snap.panNumber,
-        passportOrId: snap.passportNumber || [cust.otherIdType, cust.otherIdNumber].filter(Boolean).join(' '),
-        nationality: snap.nationality,
+        name: ps ? ps.partyName : snap.fullName,
+        address: ps ? ps.address : snap.residentialAddress,
+        pan: ps ? ps.panNumber : snap.panNumber,
+        passportOrId: ps ? ps.rbiLicenseNo || ps.gstinUin || '' : snap.passportNumber || [cust.otherIdType, cust.otherIdNumber].filter(Boolean).join(' '),
+        nationality: ps ? '' : snap.nationality,
         countryToVisit: inv.countryToVisit,
         purposeCode: inv.formA2?.purposeCode || '',
         purpose: inv.purposeOfVisit || inv.formA2?.purposeDescription || '',
@@ -215,6 +222,13 @@ export const transactionRegister = async ({ from, to, branchCode = null, transac
 const paymentModeOf = (inv) => {
   const p = inv.femaDeclaration?.paymentDetails || {};
   const modes = [];
+  // The bill's own payment split, where it has one (bulk bills always do).
+  const split = inv.payment || {};
+  if (split.cashInr > 0) modes.push('Cash');
+  if (split.chequeInr > 0) modes.push('Cheque/DD');
+  if (split.cardInr > 0) modes.push('Card');
+  if (split.bankTransferInr > 0) modes.push('Bank transfer');
+  if (modes.length) return modes.join(', ');
   if (p.cash) modes.push('Cash');
   if (p.chequeDdNo) modes.push('Cheque/DD');
   if (p.cardNo) modes.push('Card');

@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { Download, FileSpreadsheet, Lock, Unlock, RefreshCw, Printer } from 'lucide-react';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import PdfPreviewModal from '../components/PdfPreviewModal';
 
 const istToday = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
 const fmt = (n) => (typeof n === 'number' ? n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : n ?? '');
@@ -48,7 +49,7 @@ const quarterOptions = () => {
 };
 
 // One generic table for every FLM report: the same columns the PDF and Excel carry.
-function FlmTable({ report }) {
+function FlmTable({ report, onOpenBill }) {
   if (!report.rows.length) return <div className="empty-state auto">Nothing to report for this period.</div>;
   const cell = (c, v) => (c.number ? fmt(v) : v ?? '');
   return (
@@ -65,8 +66,19 @@ function FlmTable({ report }) {
           {report.rows.map((r, i) => (
             <tr key={i} className={`${r._bold ? 'font-semibold bg-slate-50' : ''} ${r.status === 'reversed' ? 'text-slate-400 line-through' : ''}`}>
               {report.columns.map((c) => (
-                <td key={c.key + c.label} className={`py-1.5 pr-3 ${c.number || c.align === 'right' ? 'text-right tabular-nums' : ''} ${c.key === 'billNo' ? 'text-teal-700' : ''}`}>
-                  {cell(c, r[c.key])}
+                <td key={c.key + c.label} className={`py-1.5 pr-3 ${c.number || c.align === 'right' ? 'text-right tabular-nums' : ''}`}>
+                  {c.key === 'billNo' && r.invoiceId ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenBill(r.invoiceId)}
+                      title="Open this bill"
+                      className="text-teal-700 hover:underline font-medium whitespace-nowrap"
+                    >
+                      {r.billNo}
+                    </button>
+                  ) : (
+                    cell(c, r[c.key])
+                  )}
                 </td>
               ))}
             </tr>
@@ -152,6 +164,17 @@ export default function ReportsPage() {
   useEffect(() => {
     load();
   }, [tab, flmId]);
+
+  // Each report row links back to its bill: open the bill's own PDF, as the Bills page does.
+  const [billDoc, setBillDoc] = useState(null);
+  const openBill = async (invoiceId) => {
+    try {
+      const { data } = await api.post(`/pdfs/generate/${invoiceId}`);
+      setBillDoc(data.document);
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not open this bill');
+    }
+  };
 
   // Print: open the RBI-format PDF in a new tab and bring up the print dialog there.
   const print = async () => {
@@ -322,7 +345,8 @@ export default function ReportsPage() {
               <h2 className="text-sm font-semibold text-slate-900">{report.title}</h2>
               <div className="text-xs text-slate-500">{report.periodLine}</div>
             </div>
-            <FlmTable report={report} />
+            <FlmTable report={report} onOpenBill={openBill} />
+            <p className="text-[11px] text-slate-400">Click a bill number to open that bill. Late entries are shown on their deal date and say so in Remarks.</p>
           </>
         )}
 
@@ -342,7 +366,7 @@ export default function ReportsPage() {
                     <tr key={i} className={r.status === 'reversed' ? 'text-slate-400 line-through' : ''}>
                       <td className="py-1.5 pr-3">{r.date}</td>
                       <td className="py-1.5 pr-3 text-teal-700">
-                        {r.billNo}
+                        <button type="button" onClick={() => openBill(r.invoiceId)} title="Open this bill" className="hover:underline font-medium">{r.billNo}</button>
                         {r.lateEntry && <span className="ml-1.5 px-1 rounded text-[9px] font-bold uppercase bg-amber-100 text-amber-800 no-underline" title="Back-dated bill (late entry)">Late</span>}
                       </td>
                       <td className="py-1.5 pr-3">{r.name}</td>
@@ -452,6 +476,8 @@ export default function ReportsPage() {
           </>
         )}
       </div>
+
+      {billDoc && <PdfPreviewModal documentId={billDoc._id} fileName={billDoc.fileName} onClose={() => setBillDoc(null)} />}
 
       {reopening && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
