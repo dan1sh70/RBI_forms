@@ -333,3 +333,39 @@
 @media (display-mode: standalone) {
   html, body { overscroll-behavior: none; }
 }
+
+/* Phones: currency line items become one card per line instead of an 8-column row. */
+@media (max-width: 767px) {
+  .line-items thead { display: none; }
+  .line-items, .line-items tbody { display: block; }
+  .line-items tbody tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.5rem 0.625rem;
+    padding: 0.75rem;
+    margin-bottom: 0.625rem;
+    border: 1px solid rgb(226 232 240);
+    border-radius: 0.75rem;
+    background: rgb(248 250 252 / 0.6);
+  }
+  .line-items tbody td { display: block; width: auto !important; padding: 0 !important; text-align: left; }
+  .line-items tbody td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.25rem;
+    font-size: 11px;
+    font-weight: 500;
+    color: rgb(100 116 139);
+  }
+  .line-items tbody td:nth-child(1), .line-items tbody td:nth-child(2),
+  .line-items tbody td:nth-child(3), .line-items tbody td:nth-child(4) { grid-column: span 3; }
+  .line-items tbody td:nth-child(5), .line-items tbody td:nth-child(6),
+  .line-items tbody td:nth-child(7) { grid-column: span 2; }
+  .line-items tbody td:nth-child(7) input { text-align: left; }
+  .line-items tbody td[data-label]:not(:has(input, select)) { line-height: 2.5rem; }
+  .line-items tbody td[data-label]::before { line-height: 1.2; }
+  .line-items tbody td[data-cell="remove"] { position: absolute; top: 0.6rem; right: 0.75rem; }
+  .line-items tbody td[data-cell="remove"]:empty { display: none; }
+  .line-items tbody td[data-cell="remove"] button { padding: 0.25rem; }
+}

@@ -111,6 +111,7 @@ export default function StockPage() {
 
       <div className="bg-white rounded-xl border border-slate-200 p-5">
         <h2 className="text-sm font-semibold text-slate-900 mb-3">Balances by branch</h2>
+        <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left border-b border-[#eef1f7]">
@@ -146,6 +147,7 @@ export default function StockPage() {
             )}
           </tbody>
         </table>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

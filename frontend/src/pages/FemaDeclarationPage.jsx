@@ -92,8 +92,8 @@ export default function FemaDeclarationPage() {
 
       <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
         <div className="flex gap-2">
-          <input value={panInput} onChange={(e) => setPanInput(e.target.value.toUpperCase())} maxLength={10} placeholder="Enter PAN (e.g. ABCDE1234F)" className="flex-1 px-3 py-2 text-sm border border-slate-200 rounded-lg font-mono uppercase" />
-          <button type="button" onClick={handlePanLookup} className="inline-flex items-center gap-1.5 px-4 py-2 bg-navy-800 hover:bg-navy-700 text-white text-sm rounded-lg">
+          <input value={panInput} onChange={(e) => setPanInput(e.target.value.toUpperCase())} maxLength={10} placeholder="Enter PAN (e.g. ABCDE1234F)" className="flex-1 min-w-0 px-3 py-2 text-sm border border-slate-200 rounded-lg font-mono uppercase" />
+          <button type="button" onClick={handlePanLookup} className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 px-4 py-2 bg-navy-800 hover:bg-navy-700 text-white text-sm rounded-lg">
             <Search className="w-4 h-4" /> Lookup PAN
           </button>
         </div>

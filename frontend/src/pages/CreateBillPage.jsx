@@ -918,7 +918,7 @@ function CreateBillForm({ lastIssued, onNext }) {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-sm line-items">
                 <thead>
                   <tr className="text-left text-[11px] font-medium text-slate-500 border-b border-slate-100">
                     <th className="pb-2 pr-2">Currency</th>
@@ -937,7 +937,7 @@ function CreateBillForm({ lastIssued, onNext }) {
                     const inrValue = (Number(l.foreignAmount || 0) * Number(l.rate || 0)) / (Number(l.per) || 1);
                     return (
                       <tr key={idx} className="align-top">
-                        <td className="py-1.5 pr-2 w-28">
+                        <td className="py-1.5 pr-2 w-28" data-label="Currency">
                           <select id={`line-currency-${idx}`} data-next={`#fe-amount-${idx}`} value={l.currency} onChange={(e) => changeLineCurrency(idx, e.target.value)} className={inputCls}>
                             <CurrencyOptions currencies={currencies} />
                           </select>
@@ -945,23 +945,23 @@ function CreateBillForm({ lastIssued, onNext }) {
                             Stock {stock.toLocaleString('en-IN')}
                           </div>
                         </td>
-                        <td className="py-1.5 pr-2 w-24">
+                        <td className="py-1.5 pr-2 w-24" data-label="Type">
                           <select value={l.instrument} onChange={(e) => updateLine(idx, { instrument: e.target.value })} className={inputCls}>
                             {INSTRUMENTS.map((i) => (
                               <option key={i.id} value={i.id}>{i.label}</option>
                             ))}
                           </select>
                         </td>
-                        <td className="py-1.5 pr-2"><input id={`fe-amount-${idx}`} data-next={idx === lines.length - 1 ? '#issue-next' : `#fe-amount-${idx + 1}`} ref={idx === 0 ? firstAmountRef : undefined} type="number" min="0" step="0.01" value={l.foreignAmount} onFocus={(e) => e.target.select()} onChange={(e) => updateLine(idx, { foreignAmount: e.target.value })} className={`${inputCls} ${idx === 0 && invalid('fe-amount-0') ? errCls : ''}`} data-testid={`fe-amount-${idx}`} /></td>
-                        <td className="py-1.5 pr-2"><input type="number" min="0" step="0.0001" value={l.rate} onFocus={(e) => e.target.select()} onChange={(e) => updateLine(idx, { rate: e.target.value })} className={inputCls} /></td>
-                        <td className="py-1.5 pr-2 w-20"><input type="number" min="1" value={l.per} onChange={(e) => updateLine(idx, { per: e.target.value })} className={inputCls} /></td>
-                        <td className="py-1.5 pr-2 w-20"><input type="number" min="0" step="0.01" value={l.commissionPercent} onChange={(e) => updateLine(idx, { commissionPercent: e.target.value })} className={inputCls} /></td>
-                        <td className="py-1.5 pr-2 w-32">
+                        <td className="py-1.5 pr-2" data-label="FE amount"><input id={`fe-amount-${idx}`} data-next={idx === lines.length - 1 ? '#issue-next' : `#fe-amount-${idx + 1}`} ref={idx === 0 ? firstAmountRef : undefined} type="number" min="0" step="0.01" value={l.foreignAmount} onFocus={(e) => e.target.select()} onChange={(e) => updateLine(idx, { foreignAmount: e.target.value })} className={`${inputCls} ${idx === 0 && invalid('fe-amount-0') ? errCls : ''}`} data-testid={`fe-amount-${idx}`} /></td>
+                        <td className="py-1.5 pr-2" data-label="Rate"><input type="number" min="0" step="0.0001" value={l.rate} onFocus={(e) => e.target.select()} onChange={(e) => updateLine(idx, { rate: e.target.value })} className={inputCls} /></td>
+                        <td className="py-1.5 pr-2 w-20" data-label="Per"><input type="number" min="1" value={l.per} onChange={(e) => updateLine(idx, { per: e.target.value })} className={inputCls} /></td>
+                        <td className="py-1.5 pr-2 w-20" data-label="Comm. %"><input type="number" min="0" step="0.01" value={l.commissionPercent} onChange={(e) => updateLine(idx, { commissionPercent: e.target.value })} className={inputCls} /></td>
+                        <td className="py-1.5 pr-2 w-32" data-label="INR">
                           <input type="number" min="0" step="1" title="Or type the rupee amount; the foreign amount is worked out in whole units"
                             value={inrValue ? Math.round(inrValue) : ''} onChange={(e) => setLineFromInr(idx, e.target.value)} data-testid={`inr-amount-${idx}`}
                             className={`${inputCls} text-right font-medium`} placeholder="₹" />
                         </td>
-                        <td className="py-1.5 pt-3">
+                        <td className="py-1.5 pt-3" data-cell="remove">
                           {lines.length > 1 && (
                             <button type="button" onClick={() => setLines(lines.filter((_, i) => i !== idx))} className="text-slate-400 hover:text-rose-600" title="Remove line">
                               <Trash2 className="w-4 h-4" />
@@ -1011,7 +1011,7 @@ function CreateBillForm({ lastIssued, onNext }) {
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
             <details className="group">
             <summary className="cursor-pointer list-none flex items-center justify-between">
-              <h2 className="step-title"><span className="step-num">3</span>Form A2, Annexure &amp; FEMA details <span className="font-normal text-slate-500">(optional: filled in automatically)</span></h2>
+              <h2 className="step-title"><span className="step-num">3</span><span>Form A2, Annexure &amp; FEMA details <span className="font-normal text-slate-500">(optional: filled in automatically)</span></span></h2>
               <ChevronDown className="w-4 h-4 text-slate-400 group-open:rotate-180 transition-transform" />
             </summary>
             <p className="text-xs text-slate-500 mt-2">

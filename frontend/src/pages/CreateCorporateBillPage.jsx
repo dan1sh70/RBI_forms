@@ -482,7 +482,7 @@ function CorporateBillForm({ lastIssued, onNext }) {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full text-sm line-items">
                 <thead>
                   <tr className="text-left text-[11px] font-medium text-slate-500 border-b border-slate-100">
                     <th className="pb-2 pr-2">Currency</th>
@@ -501,23 +501,23 @@ function CorporateBillForm({ lastIssued, onNext }) {
                     const amount = (Number(l.foreignAmount || 0) * Number(l.rate || 0)) / (Number(l.per) || 1);
                     return (
                       <tr key={idx} className="align-top">
-                        <td className="py-1.5 pr-2 w-28">
+                        <td className="py-1.5 pr-2 w-28" data-label="Currency">
                           <select id={`corp-currency-${idx}`} data-next={`#corp-fe-${idx}`} value={l.currency} onChange={(e) => changeLineCurrency(idx, e.target.value)} className={inputCls}>
                             <CurrencyOptions currencies={currencies} />
                           </select>
                           <div className={`text-[10px] mt-0.5 ${isSale && stock < Number(l.foreignAmount || 0) ? 'text-rose-600' : 'text-slate-400'}`}>Stock {stock.toLocaleString('en-IN')}</div>
                         </td>
-                        <td className="py-1.5 pr-2 w-28">
+                        <td className="py-1.5 pr-2 w-28" data-label="EX">
                           <select value={l.instrument} onChange={(e) => updateLine(idx, { instrument: e.target.value })} className={inputCls}>
                             {INSTRUMENTS.map((i) => <option key={i.id} value={i.id}>{i.label}</option>)}
                           </select>
                         </td>
-                        <td className="py-1.5 pr-2"><input id={`corp-fe-${idx}`} data-next={`#corp-rate-${idx}`} type="number" min="0" step="0.01" value={l.foreignAmount} onFocus={(e) => e.target.select()} onChange={(e) => updateLine(idx, { foreignAmount: e.target.value })} className={inputCls} data-testid={`corp-fe-${idx}`} /></td>
-                        <td className="py-1.5 pr-2"><input id={`corp-rate-${idx}`} data-next={idx < lines.length - 1 ? `#corp-fe-${idx + 1}` : payMode === 'bankTransferInr' ? '#corp-utr' : '#corp-issue-next'} type="number" min="0" step="0.000001" value={l.rate} onFocus={(e) => e.target.select()} onChange={(e) => updateLine(idx, { rate: e.target.value })} className={inputCls} data-testid={`corp-rate-${idx}`} /></td>
-                        <td className="py-1.5 pr-2 w-20"><input type="number" min="1" value={l.per} onChange={(e) => updateLine(idx, { per: e.target.value })} className={inputCls} /></td>
-                        <td className="py-1.5 pr-2 w-20"><input type="number" min="0" step="0.01" value={l.commissionPercent} onChange={(e) => updateLine(idx, { commissionPercent: e.target.value })} className={inputCls} /></td>
-                        <td className="py-1.5 pr-2 w-36 pt-3.5 text-right font-medium tabular-nums text-slate-900">{amount ? inr(amount) : '—'}</td>
-                        <td className="py-1.5 pt-3">
+                        <td className="py-1.5 pr-2" data-label="FE amount"><input id={`corp-fe-${idx}`} data-next={`#corp-rate-${idx}`} type="number" min="0" step="0.01" value={l.foreignAmount} onFocus={(e) => e.target.select()} onChange={(e) => updateLine(idx, { foreignAmount: e.target.value })} className={inputCls} data-testid={`corp-fe-${idx}`} /></td>
+                        <td className="py-1.5 pr-2" data-label="Rate"><input id={`corp-rate-${idx}`} data-next={idx < lines.length - 1 ? `#corp-fe-${idx + 1}` : payMode === 'bankTransferInr' ? '#corp-utr' : '#corp-issue-next'} type="number" min="0" step="0.000001" value={l.rate} onFocus={(e) => e.target.select()} onChange={(e) => updateLine(idx, { rate: e.target.value })} className={inputCls} data-testid={`corp-rate-${idx}`} /></td>
+                        <td className="py-1.5 pr-2 w-20" data-label="Per"><input type="number" min="1" value={l.per} onChange={(e) => updateLine(idx, { per: e.target.value })} className={inputCls} /></td>
+                        <td className="py-1.5 pr-2 w-20" data-label="Comm. %"><input type="number" min="0" step="0.01" value={l.commissionPercent} onChange={(e) => updateLine(idx, { commissionPercent: e.target.value })} className={inputCls} /></td>
+                        <td className="py-1.5 pr-2 w-36 pt-3.5 text-right font-medium tabular-nums text-slate-900" data-label="Amount (₹)">{amount ? inr(amount) : '—'}</td>
+                        <td className="py-1.5 pt-3" data-cell="remove">
                           {lines.length > 1 && (
                             <button type="button" onClick={() => setLines(lines.filter((_, i) => i !== idx))} className="text-slate-400 hover:text-rose-600" title="Remove line">
                               <Trash2 className="w-4 h-4" />
