@@ -61,7 +61,7 @@ class Painter {
     return this.text(upper(text), x, y, { size: 8.5, color: VALUE_INK, ...opts });
   }
   // Wrap a value over several lines; returns the number of lines used.
-  wrap(text, x, y, maxWidth, { size = 8, lineGap = 9.5, maxLines = 3, color = VALUE_INK, bold = false } = {}) {
+  wrap(text, x, y, maxWidth, { size = 8, lineGap = 9.5, maxLines = 3, color = VALUE_INK, bold = false, align = 'left' } = {}) {
     text = upper(text);
     const words = safe(text).split(/\s+/).filter(Boolean);
     const lines = [];
@@ -79,7 +79,7 @@ class Painter {
       lines.length = maxLines;
       lines[maxLines - 1] += '...';
     }
-    lines.forEach((l, i) => this.text(l, x, y + i * lineGap, { size, color, bold, maxWidth }));
+    lines.forEach((l, i) => this.text(l, x, y + i * lineGap, { size, color, bold, maxWidth, align }));
     return lines.length;
   }
   line(x1, y1, x2, y2 = y1, thickness = 0.6) {
@@ -129,7 +129,7 @@ class Painter {
 // Fields the printed bill shows in capitals, whatever case they were typed in.
 const caps = (v) => (v == null || v === '' ? v : String(v).toUpperCase());
 
-const drawTaxInvoice = async (pdfDoc, page, fonts, { invoice, company, warnings, anchors = {}, title = 'TAX INVOICE - CASH MEMO', watermark = false, footNote = '' }) => {
+const drawTaxInvoice = async (pdfDoc, page, fonts, { invoice, company, warnings, anchors = {}, title = 'TAX INVOICE - CASH MEMO', watermark = false, footNote = '', companyHeader = false }) => {
   const p = new Painter(page, fonts, warnings);
   const cust = invoice.customerSnapshot || {};
   const L = 7.5; // label size
@@ -138,7 +138,21 @@ const drawTaxInvoice = async (pdfDoc, page, fonts, { invoice, company, warnings,
 
   // The money changer's own logo, top-left (uploaded in Settings > Company)
   if (company.logo) await p.image(pdfDoc, company.logo, 16, 36, 150, 70, { resize: false });
-  p.text(title, 236, 82, { size: 12, bold: true, align: 'center' });
+  if (companyHeader) {
+    // Centred company header between the logo and the right edge, with the bill title under it
+    const cx = 340;
+    p.text(upper(company.companyName), cx, 40, { size: 13, bold: true, align: 'center', maxWidth: 390 });
+    let hy = 54;
+    if (company.licenceCategory) {
+      p.text(upper(company.licenceCategory), cx, hy, { size: 8.5, bold: true, align: 'center', maxWidth: 390 });
+      hy += 11;
+    }
+    const contact = [company.contactNo && `Ph: ${company.contactNo}`, company.emailId && `Email: ${company.emailId}`].filter(Boolean).join('  |  ');
+    const used = p.wrap(company.address, cx, hy, 390, { size: 8, lineGap: 9.5, maxLines: hy > 54 ? 1 : 2, color: INK, bold: true, align: 'center' });
+    hy += used * 9.5;
+    if (contact) p.text(contact, cx, hy, { size: 7.5, align: 'center', maxWidth: 390 });
+    p.text(title, cx, 108, { size: 11.5, bold: true, align: 'center', underline: true });
+  } else p.text(title, 236, 82, { size: 12, bold: true, align: 'center' });
   p.line(14, 120, 579);
 
   // Left block: the money changer
@@ -698,6 +712,7 @@ const drawBillOfSupply = async (pdfDoc, page, fonts, { invoice, company, warning
     anchors,
     title: 'BILL OF SUPPLY - CASH MEMO',
     watermark: true,
+    companyHeader: true,
     footNote: 'Exempt supply: inter se sale / purchase of foreign currency amongst authorised dealers (Notification 12/2017-CT(Rate), Sl. No. 27).'
   });
   if (inv.status === 'draft') new Painter(page, fonts, warnings).text('DRAFT - NOT ISSUED', 575, 82, { size: 8, bold: true, align: 'right', color: rgb(0.75, 0.1, 0.1) });
