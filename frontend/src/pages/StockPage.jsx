@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { ArrowRightLeft, PackagePlus } from 'lucide-react';
+import Pagination, { usePaging } from '../components/Pagination';
 import api from '../api/client';
 import CurrencyOptions from '../components/CurrencyOptions';
 import { useAuth } from '../context/AuthContext';
@@ -39,15 +40,18 @@ export default function StockPage() {
   const [filterCurrency, setFilterCurrency] = useState('');
   const [transfer, setTransfer] = useState({ fromBranch: user?.branchCode || '', toBranch: '', currencyCode: 'USD', instrument: 'CN', quantity: '' });
   const [opening, setOpening] = useState({ branchCode: user?.branchCode || '', currencyCode: 'USD', instrument: 'CN', quantity: '', rate: '' });
+  const [ledgerTotal, setLedgerTotal] = useState(0);
+  const { page, setPage, pageSize, setPageSize } = usePaging('stockLedger', [filterCurrency]);
 
   const load = async () => {
     try {
       const [b, l] = await Promise.all([
         api.get('/stock/balances'),
-        api.get('/stock/ledger', { params: { currencyCode: filterCurrency, limit: 100 } })
+        api.get('/stock/ledger', { params: { currencyCode: filterCurrency, page, limit: pageSize } })
       ]);
       setBalances(b.data.items || []);
       setLedger(l.data.items || []);
+      setLedgerTotal(l.data.total || 0);
     } catch {
       toast.error('Failed to load stock');
     }
@@ -59,7 +63,7 @@ export default function StockPage() {
 
   useEffect(() => {
     load();
-  }, [filterCurrency]);
+  }, [filterCurrency, page, pageSize]);
 
   const reorderLevel = (code) => currencies.find((c) => c.code === code)?.reorderLevel || 0;
 
@@ -221,7 +225,7 @@ export default function StockPage() {
         )}
       </div>
 
-      <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+      <div className="bg-white rounded-xl border border-slate-200 p-5 pb-0 space-y-3 overflow-hidden">
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-semibold text-slate-900">Stock ledger</h2>
           <select value={filterCurrency} onChange={(e) => setFilterCurrency(e.target.value)} className="px-3 py-1.5 text-sm border border-slate-200 rounded-lg">
@@ -258,9 +262,13 @@ export default function StockPage() {
                   <td className="py-2 text-right text-slate-600">{e.rate ? e.rate : ''}</td>
                 </tr>
               ))}
+              {!ledger.length && (
+                <tr><td colSpan={8} className="py-6 text-center text-xs text-slate-500">No ledger entries.</td></tr>
+              )}
             </tbody>
           </table>
         </div>
+        <Pagination page={page} pageSize={pageSize} total={ledgerTotal} onPageChange={setPage} onPageSizeChange={setPageSize} className="-mx-5" testId="ledger-pagination" />
       </div>
     </div>
   );

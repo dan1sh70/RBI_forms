@@ -1,3 +1,4 @@
+import { paging, pageMeta } from '../utils/paging.js';
 import Customer from '../models/Customer.js';
 
 export const findCustomerByPan = async (panNumber) => {
@@ -7,6 +8,7 @@ export const findCustomerByPan = async (panNumber) => {
 };
 
 export const searchCustomers = async ({ q = '', page = 1, limit = 20 }) => {
+  const pg = paging({ page, limit }, 20);
   const filter = {};
   if (q.trim()) {
     // Escape the text so a search such as "(" can't break the query.
@@ -19,10 +21,9 @@ export const searchCustomers = async ({ q = '', page = 1, limit = 20 }) => {
       { email: regex }
     ];
   }
-  const skip = (Number(page) - 1) * Number(limit);
   const [items, total] = await Promise.all([
-    Customer.find(filter).sort({ updatedAt: -1 }).skip(skip).limit(Number(limit)),
+    Customer.find(filter).sort({ updatedAt: -1, _id: -1 }).skip(pg.skip).limit(pg.limit),
     Customer.countDocuments(filter)
   ]);
-  return { items, total, page: Number(page), pages: Math.ceil(total / Number(limit)) };
+  return { items, ...pageMeta(total, pg) };
 };

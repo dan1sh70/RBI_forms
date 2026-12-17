@@ -1,3 +1,4 @@
+import { paging, pageMeta } from '../utils/paging.js';
 import mongoose from 'mongoose';
 import Tenant, { accessOf } from '../models/Tenant.js';
 import Plan from '../models/Plan.js';
@@ -95,9 +96,14 @@ export const listTenants = async (req, res, next) => {
       const rx = new RegExp(String(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
       filter.$or = [{ name: rx }, { code: rx }, { contactEmail: rx }, { contactName: rx }, { city: rx }];
     }
-    let items = await withStats(await Tenant.find(filter).sort({ createdAt: -1 }));
-    if (state) items = items.filter((t) => t.access.state === state);
-    res.json({ success: true, items });
+    // Access state is worked out per company, so filter on it before taking the page; usage stats only for that page.
+    let tenants = await Tenant.find(filter).sort({ createdAt: -1, _id: -1 });
+    if (state) tenants = tenants.filter((t) => accessOf(t).state === state);
+    if (req.query.page) {
+      const pg = paging(req.query, 10);
+      return res.json({ success: true, items: await withStats(tenants.slice(pg.skip, pg.skip + pg.limit)), ...pageMeta(tenants.length, pg) });
+    }
+    res.json({ success: true, items: await withStats(tenants) });
   } catch (err) {
     next(err);
   }

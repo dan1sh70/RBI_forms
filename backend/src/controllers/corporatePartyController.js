@@ -1,3 +1,4 @@
+import { paging, pageMeta } from '../utils/paging.js';
 import CorporateParty, { PARTY_TYPES } from '../models/CorporateParty.js';
 import { AppError } from '../utils/AppError.js';
 import { logAudit } from '../services/auditService.js';
@@ -53,6 +54,15 @@ export const listParties = async (req, res, next) => {
     if (q.trim()) {
       const rx = new RegExp(q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
       filter.$or = [{ partyName: rx }, { partyCode: rx }, { panNumber: rx }, { gstinUin: rx }, { city: rx }, { ifsc: rx }, { branchName: rx }];
+    }
+    // With ?page the list comes one page at a time (Banks & Parties screen); pickers still get them all.
+    if (req.query.page) {
+      const pg = paging(req.query, 10);
+      const [items, total] = await Promise.all([
+        CorporateParty.find(filter).sort({ partyName: 1, _id: 1 }).skip(pg.skip).limit(pg.limit),
+        CorporateParty.countDocuments(filter)
+      ]);
+      return res.json({ success: true, items, ...pageMeta(total, pg) });
     }
     const items = await CorporateParty.find(filter).sort({ partyName: 1 }).limit(500);
     res.json({ success: true, items });

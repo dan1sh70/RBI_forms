@@ -4,6 +4,7 @@ import { Download, FileSpreadsheet, Lock, Unlock, RefreshCw, Printer } from 'luc
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import PdfPreviewModal from '../components/PdfPreviewModal';
+import Pagination, { useClientPage } from '../components/Pagination';
 
 const istToday = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
 const fmt = (n) => (typeof n === 'number' ? n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : n ?? '');
@@ -49,11 +50,17 @@ const quarterOptions = () => {
 };
 
 // One generic table for every FLM report: the same columns the PDF and Excel carry.
-function FlmTable({ report, onOpenBill }) {
+// The report arrives whole (its totals, Excel, PDF and print cover every row). Transaction lists (date-range
+// reports) show a page at a time on screen; the day / month / quarter summaries stay one statement.
+function FlmTable({ report, onOpenBill, paged }) {
+  const pg = useClientPage(report.rows, 'flmReport', [report], 10);
+  const rows = paged ? pg.rows : report.rows;
+  const offset = paged ? pg.offset : 0;
   if (!report.rows.length) return <div className="empty-state auto">Nothing to report for this period.</div>;
   const cell = (c, v) => (c.number ? fmt(v) : v ?? '');
   return (
-    <div className="overflow-x-auto">
+    <div className="rounded-xl border border-slate-200 overflow-hidden">
+    <div className="overflow-x-auto px-3 pt-3">
       <table className="w-full text-xs">
         <thead>
           <tr className="text-left font-medium text-slate-500 border-b border-slate-200">
@@ -63,8 +70,8 @@ function FlmTable({ report, onOpenBill }) {
           </tr>
         </thead>
         <tbody className="divide-y divide-[#eef1f7]">
-          {report.rows.map((r, i) => (
-            <tr key={i} className={`${r._bold ? 'font-semibold bg-slate-50' : ''} ${r.status === 'reversed' ? 'text-slate-400 line-through' : ''}`}>
+          {rows.map((r, i) => (
+            <tr key={offset + i} className={`${r._bold ? 'font-semibold bg-slate-50' : ''} ${r.status === 'reversed' ? 'text-slate-400 line-through' : ''}`}>
               {report.columns.map((c) => (
                 <td key={c.key + c.label} className={`py-1.5 pr-3 ${c.number || c.align === 'right' ? 'text-right tabular-nums' : ''}`}>
                   {c.key === 'billNo' && r.invoiceId ? (
@@ -93,7 +100,19 @@ function FlmTable({ report, onOpenBill }) {
         </tbody>
       </table>
     </div>
+    {paged ? (
+      <Pagination page={pg.page} pageSize={pg.pageSize} total={pg.total} onPageChange={pg.setPage} onPageSizeChange={pg.setPageSize} testId="flm-pagination" />
+    ) : (
+      <div className="h-3" />
+    )}
+    </div>
   );
+}
+
+// The purchase / sales register rows, a page at a time on screen.
+function RegisterRows({ rows, children }) {
+  const pg = useClientPage(rows, 'registerReport', [rows]);
+  return children(pg);
 }
 
 export default function ReportsPage() {
@@ -345,7 +364,7 @@ export default function ReportsPage() {
               <h2 className="text-sm font-semibold text-slate-900">{report.title}</h2>
               <div className="text-xs text-slate-500">{report.periodLine}</div>
             </div>
-            <FlmTable report={report} onOpenBill={openBill} />
+            <FlmTable report={report} onOpenBill={openBill} paged={flmDef?.period === 'range'} />
             <p className="text-[11px] text-slate-400">Click a bill number to open that bill. Late entries are shown on their deal date and say so in Remarks.</p>
           </>
         )}
@@ -353,6 +372,10 @@ export default function ReportsPage() {
         {tab === 'register' && report && (
           <div className="overflow-x-auto">
             {report.rows && (
+              <RegisterRows rows={report.rows}>
+              {(pg) => (
+              <div className="rounded-xl border border-slate-200 overflow-hidden mb-4">
+              <div className="overflow-x-auto px-3 pt-3">
               <table className="w-full text-xs">
                 <thead>
                   <tr className="text-left font-medium text-slate-500 border-b border-slate-200">
@@ -362,8 +385,8 @@ export default function ReportsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#eef1f7]">
-                  {report.rows.map((r, i) => (
-                    <tr key={i} className={r.status === 'reversed' ? 'text-slate-400 line-through' : ''}>
+                  {pg.rows.map((r, i) => (
+                    <tr key={pg.offset + i} className={r.status === 'reversed' ? 'text-slate-400 line-through' : ''}>
                       <td className="py-1.5 pr-3">{r.date}</td>
                       <td className="py-1.5 pr-3 text-teal-700">
                         <button type="button" onClick={() => openBill(r.invoiceId)} title="Open this bill" className="hover:underline font-medium">{r.billNo}</button>
@@ -381,8 +404,16 @@ export default function ReportsPage() {
                       <td className="py-1.5 pr-3 no-underline">{r.remarks}</td>
                     </tr>
                   ))}
+                  {!pg.total && (
+                    <tr><td colSpan={12}><div className="empty-state auto">Nothing to report for this period.</div></td></tr>
+                  )}
                 </tbody>
               </table>
+              </div>
+              <Pagination page={pg.page} pageSize={pg.pageSize} total={pg.total} onPageChange={pg.setPage} onPageSizeChange={pg.setPageSize} testId="register-pagination" />
+              </div>
+              )}
+              </RegisterRows>
             )}
             {(report.summary || report.purposeWise) && (
               <table className="w-full text-sm max-w-2xl">

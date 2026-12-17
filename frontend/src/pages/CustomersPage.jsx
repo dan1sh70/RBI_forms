@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Search, UserPlus, Edit3, CheckCircle2 } from 'lucide-react';
+import { Search, UserPlus, Edit3, CheckCircle2, X } from 'lucide-react';
+import Pagination, { usePaging } from '../components/Pagination';
 import api from '../api/client';
 
 const emptyCustomer = {
@@ -28,19 +29,31 @@ export default function CustomersPage() {
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(emptyCustomer);
   const [saving, setSaving] = useState(false);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const { page, setPage, pageSize, setPageSize } = usePaging('customers', [q]);
+  const loadSeq = useRef(0);
 
-  const load = async (query = q) => {
+  const load = async () => {
+    const seq = ++loadSeq.current;
+    setLoading(true);
     try {
-      const { data } = await api.get('/customers', { params: { q: query, limit: 50 } });
+      const { data } = await api.get('/customers', { params: { q, page, limit: pageSize } });
+      if (seq !== loadSeq.current) return;
+      if (!data.items?.length && data.total && page > 1) return setPage(Math.ceil(data.total / pageSize));
       setCustomers(data.items || []);
+      setTotal(data.total || 0);
     } catch {
-      toast.error('Failed to load customers');
+      if (seq === loadSeq.current) toast.error('Failed to load customers');
+    } finally {
+      if (seq === loadSeq.current) setLoading(false);
     }
   };
 
   useEffect(() => {
-    load('');
-  }, []);
+    const t = setTimeout(load, q ? 250 : 0);
+    return () => clearTimeout(t);
+  }, [q, page, pageSize]);
 
   const openNew = () => {
     setEditingId(null);
@@ -102,10 +115,7 @@ export default function CustomersPage() {
             <input
               type="text"
               value={q}
-              onChange={(e) => {
-                setQ(e.target.value);
-                load(e.target.value);
-              }}
+              onChange={(e) => setQ(e.target.value)}
               placeholder="Search by name, PAN, passport or mobile..."
               className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600"
             />
@@ -127,7 +137,7 @@ export default function CustomersPage() {
             <tbody className="divide-y divide-[#eef1f7]">
               {customers.length === 0 ? (
                 <tr>
-                  <td colSpan={6}><div className="empty-state auto">No customers found.</div></td>
+                  <td colSpan={6}><div className="empty-state auto">{loading ? 'Loading…' : 'No customers found.'}</div></td>
                 </tr>
               ) : (
                 customers.map((c) => (
@@ -157,6 +167,16 @@ export default function CustomersPage() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          loading={loading}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+          className="-mx-4 -mb-4 mt-4 rounded-b-xl"
+          testId="customers-pagination"
+        />
       </div>
 
       {modalOpen && (

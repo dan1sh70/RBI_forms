@@ -1,3 +1,4 @@
+import { paging, pageMeta } from '../utils/paging.js';
 import Invoice from '../models/Invoice.js';
 import AuditLog from '../models/AuditLog.js';
 import { getBackdatePolicy } from '../services/backdateService.js';
@@ -27,7 +28,12 @@ export const lateEntryRegister = async (req, res, next) => {
     if (!can(req.user, 'reports.consolidated')) filter.branchCode = req.user.branchCode;
     else if (req.query.branchCode) filter.branchCode = String(req.query.branchCode).toUpperCase();
 
-    const bills = await Invoice.find(filter).sort({ 'backdate.enteredAt': -1 }).select(
+    // With ?page the register comes one page at a time; without it (CSV export) it comes whole.
+    const pg = req.query.page ? paging(req.query, 10) : null;
+    const total = pg ? await Invoice.countDocuments(filter) : null;
+    let query = Invoice.find(filter).sort({ 'backdate.enteredAt': -1, _id: -1 });
+    if (pg) query = query.skip(pg.skip).limit(pg.limit);
+    const bills = await query.select(
       'invoiceNumber invoiceDate status transactionType billKind branchCode customerSnapshot.fullName customerSnapshot.panNumber totalInvoiceValue items.currency items.peAmount backdate issuedAt createdAt'
     ).lean();
     const audit = bills.length
@@ -58,7 +64,7 @@ export const lateEntryRegister = async (req, res, next) => {
       issuedAt: b.issuedAt || null,
       trail: trail.get(String(b._id)) || []
     }));
-    res.json({ success: true, from, to, on: req.query.on === 'entered' ? 'entered' : 'bill', items });
+    res.json({ success: true, from, to, on: req.query.on === 'entered' ? 'entered' : 'bill', items, ...(pg ? pageMeta(total, pg) : { total: items.length }) });
   } catch (err) {
     next(err);
   }

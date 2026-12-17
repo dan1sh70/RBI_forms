@@ -1,3 +1,4 @@
+import { paging, pageMeta } from '../utils/paging.js';
 import Invoice from '../models/Invoice.js';
 import Customer from '../models/Customer.js';
 import CorporateParty, { COUNTERPARTY_FOR_PARTY, BULK_TYPES, bulkTypeFor } from '../models/CorporateParty.js';
@@ -566,7 +567,8 @@ export const cancelDraftInvoice = async (req, res, next) => {
 
 export const listInvoices = async (req, res, next) => {
   try {
-    const { q = '', status = '', fromDate = '', toDate = '', customerId = '', createdBy = '', page = 1, limit = 20 } = req.query;
+    const { q = '', status = '', fromDate = '', toDate = '', customerId = '', createdBy = '' } = req.query;
+    const pg = paging(req.query, 20);
     const filter = {};
     // Admins see every bill (optionally one branch); managers see their branch; others see their own bills.
     if (can(req.user, 'reports.consolidated')) {
@@ -621,17 +623,16 @@ export const listInvoices = async (req, res, next) => {
     };
     if (status) filter.status = status;
 
-    const skip = (Number(page) - 1) * Number(limit);
     const [items, total] = await Promise.all([
       Invoice.find(filter)
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(Number(limit))
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(pg.skip)
+        .limit(pg.limit)
         .populate('createdBy', 'name email role branchCode'),
       Invoice.countDocuments(filter)
     ]);
 
-    res.json({ success: true, items, total, summary, page: Number(page), pages: Math.ceil(total / Number(limit)) });
+    res.json({ success: true, items, summary, ...pageMeta(total, pg) });
   } catch (err) {
     next(err);
   }

@@ -1,3 +1,4 @@
+import { paging, pageMeta } from '../utils/paging.js';
 import StockLedger from '../models/StockLedger.js';
 import TcsRule from '../models/TcsRule.js';
 import { AppError } from '../utils/AppError.js';
@@ -19,7 +20,8 @@ export const listBalances = async (req, res, next) => {
 
 export const listLedger = async (req, res, next) => {
   try {
-    const { currencyCode = '', instrument = '', fromDate = '', toDate = '', page = 1, limit = 50 } = req.query;
+    const { currencyCode = '', instrument = '', fromDate = '', toDate = '' } = req.query;
+    const pg = paging(req.query, 50);
     const filter = {};
     const branch = ownBranch(req, req.query.branchCode);
     if (branch) filter.branchCode = branch;
@@ -30,12 +32,11 @@ export const listLedger = async (req, res, next) => {
       if (fromDate) filter.entryDate.$gte = new Date(fromDate);
       if (toDate) filter.entryDate.$lte = new Date(`${toDate}T23:59:59.999`);
     }
-    const skip = (Number(page) - 1) * Number(limit);
     const [items, total] = await Promise.all([
-      StockLedger.find(filter).sort({ entryDate: -1, createdAt: -1 }).skip(skip).limit(Number(limit)),
+      StockLedger.find(filter).sort({ entryDate: -1, createdAt: -1, _id: -1 }).skip(pg.skip).limit(pg.limit),
       StockLedger.countDocuments(filter)
     ]);
-    res.json({ success: true, items, total, page: Number(page), pages: Math.ceil(total / Number(limit)) });
+    res.json({ success: true, items, ...pageMeta(total, pg) });
   } catch (err) {
     next(err);
   }

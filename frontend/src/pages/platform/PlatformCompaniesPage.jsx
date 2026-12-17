@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus, Search } from 'lucide-react';
 import api from '../../api/client';
+import Pagination, { usePaging } from '../../components/Pagination';
 import { StateBadge, DaysLeft, Usage, fmtDate, btnPrimary } from './ui';
 
 const FILTERS = [
@@ -18,13 +19,21 @@ export default function PlatformCompaniesPage() {
   const state = params.get('state') || '';
   const [q, setQ] = useState('');
   const [items, setItems] = useState(null);
+  const [total, setTotal] = useState(0);
+  const { page, setPage, pageSize, setPageSize } = usePaging('platformCompanies', [q, state]);
+  const loadSeq = useRef(0);
 
   useEffect(() => {
     const t = setTimeout(() => {
-      api.get('/platform/tenants', { params: { q, state } }).then((r) => setItems(r.data.items));
-    }, 150);
+      const seq = ++loadSeq.current;
+      api.get('/platform/tenants', { params: { q, state, page, limit: pageSize } }).then((r) => {
+        if (seq !== loadSeq.current) return;
+        setItems(r.data.items);
+        setTotal(r.data.total || 0);
+      });
+    }, q ? 150 : 0);
     return () => clearTimeout(t);
-  }, [q, state]);
+  }, [q, state, page, pageSize]);
 
   return (
     <div className="space-y-5">
@@ -100,6 +109,7 @@ export default function PlatformCompaniesPage() {
             </tbody>
           </table>
         </div>
+        <Pagination page={page} pageSize={pageSize} total={total} onPageChange={setPage} onPageSizeChange={setPageSize} testId="companies-pagination" />
       </div>
     </div>
   );

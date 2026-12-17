@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
@@ -7,9 +7,8 @@ import {
 } from 'lucide-react';
 import api from '../api/client';
 import PdfPreviewModal from '../components/PdfPreviewModal';
+import Pagination, { usePaging } from '../components/Pagination';
 import { useAuth } from '../context/AuthContext';
-
-const PAGE_SIZE = 25;
 
 const inrFull = (n) => `₹${Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 const inrShort = (n) => {
@@ -140,8 +139,10 @@ export default function BillsPage({ corporate = false }) {
   const [period, setPeriod] = useState('');
   const [summary, setSummary] = useState(null);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  // Any filter or tab change goes back to page 1; rows per page is remembered per list.
+  const { page, setPage, pageSize, setPageSize } = usePaging(corporate ? 'bulkBills' : 'bills', [q, status, createdBy, branchFilter, period, corporate, lateOnly]);
+  const loadSeq = useRef(0);
 
   const openSend = (inv) => {
     setSending(inv);
@@ -185,21 +186,26 @@ export default function BillsPage({ corporate = false }) {
     return { fromDate: ymd(from) };
   };
 
-  const load = async (more = false) => {
-    const nextPage = more ? page + 1 : 1;
+  const load = async () => {
+    const seq = ++loadSeq.current; // only the latest request may fill the table
     setLoading(true);
     try {
       const { data } = await api.get('/invoices', {
-        params: { q, status, createdBy, branchCode: branchFilter, ...periodRange(), page: nextPage, limit: PAGE_SIZE, ...(corporate ? { billKind: 'bill_of_supply' } : {}), ...(lateOnly ? { backdated: '1' } : {}) }
+        params: { q, status, createdBy, branchCode: branchFilter, ...periodRange(), page, limit: pageSize, ...(corporate ? { billKind: 'bill_of_supply' } : {}), ...(lateOnly ? { backdated: '1' } : {}) }
       });
-      setInvoices((prev) => (more ? [...prev, ...(data.items || [])] : data.items || []));
+      if (seq !== loadSeq.current) return;
+      // A page past the end (e.g. after the last bill on it was cancelled) steps back to the last page.
+      if (!data.items?.length && data.total && page > 1) {
+        setPage(Math.max(1, Math.ceil(data.total / pageSize)));
+        return;
+      }
+      setInvoices(data.items || []);
       setSummary(data.summary || null);
       setTotal(data.total || 0);
-      setPage(nextPage);
     } catch {
-      toast.error('Could not load bills');
+      if (seq === loadSeq.current) toast.error('Could not load bills');
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   };
 
@@ -207,7 +213,7 @@ export default function BillsPage({ corporate = false }) {
   useEffect(() => {
     const t = setTimeout(() => load(), q ? 300 : 0);
     return () => clearTimeout(t);
-  }, [q, status, createdBy, branchFilter, period, corporate, lateOnly]);
+  }, [q, status, createdBy, branchFilter, period, corporate, lateOnly, page, pageSize]);
 
   useEffect(() => {
     if (user?.role === 'admin') {
@@ -560,19 +566,15 @@ export default function BillsPage({ corporate = false }) {
         )}
 
         {invoices.length > 0 && (
-          <div className="flex items-center justify-between gap-3 px-5 py-3 border-t border-[#eef1f7] bg-[#fafbfe] text-xs text-slate-500">
-            <span>Showing {invoices.length} of {total}</span>
-            {invoices.length < total && (
-              <button
-                onClick={() => load(true)}
-                disabled={loading}
-                className="h-8 px-3 rounded-lg border border-slate-200 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-                data-testid="bills-more"
-              >
-                {loading ? 'Loading…' : 'Show more'}
-              </button>
-            )}
-          </div>
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            loading={loading}
+            onPageChange={(n) => { setPage(n); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+            onPageSizeChange={setPageSize}
+            testId="bills-pagination"
+          />
         )}
       </div>
 

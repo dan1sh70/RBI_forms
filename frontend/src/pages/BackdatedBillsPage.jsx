@@ -1,7 +1,8 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { History, FilePlus2, Briefcase, Download, ChevronDown, AlertTriangle } from 'lucide-react';
+import Pagination, { usePaging } from '../components/Pagination';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useBackdatePolicy, backdateBlocker } from '../components/BackdateCard';
@@ -31,21 +32,41 @@ export default function BackdatedBillsPage() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(null);
+  const [total, setTotal] = useState(0);
+  const [exporting, setExporting] = useState(false);
+  const { page, setPage, pageSize, setPageSize } = usePaging('lateRegister', [from, to, on]);
+  const loadSeq = useRef(0);
 
   useEffect(() => {
+    const seq = ++loadSeq.current;
     setLoading(true);
-    api.get('/backdate/register', { params: { from, to, on } })
-      .then((r) => setItems(r.data.items || []))
-      .catch((err) => toast.error(err.response?.data?.message || 'Could not load late entries'))
-      .finally(() => setLoading(false));
-  }, [from, to, on]);
+    api.get('/backdate/register', { params: { from, to, on, page, limit: pageSize } })
+      .then((r) => {
+        if (seq !== loadSeq.current) return;
+        setItems(r.data.items || []);
+        setTotal(r.data.total || 0);
+      })
+      .catch((err) => seq === loadSeq.current && toast.error(err.response?.data?.message || 'Could not load late entries'))
+      .finally(() => seq === loadSeq.current && setLoading(false));
+  }, [from, to, on, page, pageSize]);
 
   const blocker = backdateBlocker(policy);
   const canMake = can('invoice.backdate') && policy?.allowedForUser !== false;
 
-  const exportCsv = () => {
+  // The CSV holds the whole period, not just the page on screen.
+  const exportCsv = async () => {
+    setExporting(true);
+    let all;
+    try {
+      all = (await api.get('/backdate/register', { params: { from, to, on } })).data.items || [];
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Could not export late entries');
+      return;
+    } finally {
+      setExporting(false);
+    }
     const head = ['Bill no.', 'Bill date', 'Entered at', 'Entered by', 'Days late', 'Reason', 'Type', 'Branch', 'Customer / party', 'PAN', 'Currencies', 'Total INR', 'Status'];
-    const rows = items.map((r) => [r.invoiceNumber || 'Draft', r.billDate, fmtAt(r.enteredAt), r.enteredByName, r.daysLate, r.reason, r.transactionType, r.branchCode, r.name, r.pan, r.currencies, r.totalInvoiceValue, r.status]);
+    const rows = all.map((r) => [r.invoiceNumber || 'Draft', r.billDate, fmtAt(r.enteredAt), r.enteredByName, r.daysLate, r.reason, r.transactionType, r.branchCode, r.name, r.pan, r.currencies, r.totalInvoiceValue, r.status]);
     const csv = [head, ...rows].map((row) => row.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
@@ -107,7 +128,7 @@ export default function BackdatedBillsPage() {
               <option value="entered">Date entered</option>
             </select>
           </label>
-          <button type="button" onClick={exportCsv} disabled={!items.length} className="inline-flex items-center gap-1.5 h-9 px-3 text-sm font-medium rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-50">
+          <button type="button" onClick={exportCsv} disabled={!total || exporting} className="inline-flex items-center gap-1.5 h-9 px-3 text-sm font-medium rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-50">
             <Download className="w-4 h-4" /> CSV
           </button>
         </div>
@@ -174,6 +195,16 @@ export default function BackdatedBillsPage() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          loading={loading}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+          className="rounded-b-2xl"
+          testId="late-pagination"
+        />
       </div>
     </div>
   );

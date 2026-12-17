@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Search, Building2, Landmark, Edit3, X, FilePlus2, Plus } from 'lucide-react';
+import Pagination, { usePaging } from '../components/Pagination';
 import api from '../api/client';
 
 export const PARTY_TYPES = [
@@ -221,22 +222,30 @@ export default function CorporatePartiesPage() {
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState(null); // {} for new, party for edit
   const [loading, setLoading] = useState(true);
+  const [total, setTotal] = useState(0);
+  const { page, setPage, pageSize, setPageSize } = usePaging('parties', [q]);
+  const loadSeq = useRef(0);
 
-  const load = async (query = q) => {
+  const load = async () => {
+    const seq = ++loadSeq.current;
+    setLoading(true);
     try {
-      const { data } = await api.get('/corporate-parties', { params: { q: query } });
+      const { data } = await api.get('/corporate-parties', { params: { q, page, limit: pageSize } });
+      if (seq !== loadSeq.current) return;
+      if (!data.items?.length && data.total && page > 1) return setPage(Math.ceil(data.total / pageSize));
       setParties(data.items || []);
+      setTotal(data.total || 0);
     } catch {
-      toast.error('Could not load parties');
+      if (seq === loadSeq.current) toast.error('Could not load parties');
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   };
 
   useEffect(() => {
-    const t = setTimeout(() => load(q), q ? 250 : 0);
+    const t = setTimeout(load, q ? 250 : 0);
     return () => clearTimeout(t);
-  }, [q]);
+  }, [q, page, pageSize]);
 
   return (
     <div className="space-y-5">
@@ -291,8 +300,8 @@ export default function CorporatePartiesPage() {
                   <td colSpan={6}>
                     <div className="empty-state">
                       <div className="empty-icon"><Building2 className="w-5 h-5" /></div>
-                      <div className="empty-title">No banks or parties yet</div>
-                      <div>Add the FFMCs and banks you deal with to bill them.</div>
+                      <div className="empty-title">{q ? 'No banks or parties match' : 'No banks or parties yet'}</div>
+                      <div>{q ? 'Try another search.' : 'Add the FFMCs and banks you deal with to bill them.'}</div>
                     </div>
                   </td>
                 </tr>
@@ -335,6 +344,16 @@ export default function CorporatePartiesPage() {
             </tbody>
           </table>
         </div>
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          loading={loading}
+          onPageChange={setPage}
+          onPageSizeChange={setPageSize}
+          className="-mx-4 -mb-4 mt-4 rounded-b-xl"
+          testId="parties-pagination"
+        />
       </div>
 
       {editing && (
