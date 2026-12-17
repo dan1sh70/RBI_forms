@@ -714,8 +714,9 @@ const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, w
   const contact = [company.contactNo && `Ph: ${company.contactNo}`, company.emailId && `Email: ${company.emailId}`].filter(Boolean).join('   |   ');
   if (contact) p.text(contact, cx, hy, { size: 7.5, align: 'center', maxWidth: 400 });
   p.line(X0, 98, X1, 98, 1.2);
-  p.text(tax ? 'TAX INVOICE - CASH MEMO' : 'BILL OF SUPPLY - CASH MEMO', 297.6, 110, { size: 12, bold: true, align: 'center' });
-  p.text(isSale ? '(Sale of foreign currency)' : '(Purchase of foreign currency)', 297.6, 122, { size: 7, align: 'center', color: MUTED });
+  // Bulk dealer trades print as a Purchase Memo or a Sell Memo (a GST Bill of Supply).
+  p.text(tax ? 'TAX INVOICE - CASH MEMO' : isSale ? 'SELL MEMO' : 'PURCHASE MEMO', 297.6, 110, { size: 12, bold: true, align: 'center' });
+  p.text(tax ? (isSale ? '(Sale of foreign currency)' : '(Purchase of foreign currency)') : `(Bill of Supply - Bulk ${isSale ? 'Sale' : 'Purchase'} of foreign currency)`, 297.6, 122, { size: 7, align: 'center', color: MUTED });
   if (invoice.status === 'draft') p.text('DRAFT - NOT ISSUED', X1, 110, { size: 8, bold: true, align: 'right', color: rgb(0.75, 0.1, 0.1) });
   if (invoice.status === 'reversed') p.text('REVERSED', X1, 110, { size: 9, bold: true, align: 'right', color: rgb(0.75, 0.1, 0.1) });
 
@@ -768,15 +769,31 @@ const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, w
     ['PURPOSE', invoice.purposeOfVisit],
     ['COUNTRY TO VISIT', invoice.countryToVisit]
   ].filter(([, v], i) => i === 0 || v) : [
-    ['PARTY NAME', party.partyName || cust.fullName, 2, true],
-    ['PARTY CODE', party.partyCode],
-    ['CONTACT PERSON', party.contactPerson || cust.fullName],
-    ['PAN', party.panNumber || cust.panNumber],
-    ['GSTIN / UIN', party.gstinUin],
-    ['RBI LICENCE / ID', party.rbiLicenseNo],
-    ['ADDRESS', party.address || cust.residentialAddress, 3],
-    ['STATE', [party.state, party.stateCode && `(Code ${party.stateCode})`].filter(Boolean).join(' ')],
-    ['CONTACT NO.', party.contactNo || cust.mobile]
+    ...(party.partyType === 'AD_CAT_I'
+      ? [
+          ['BANK NAME', party.partyName || cust.fullName, 2, true],
+          ['BRANCH', party.branchName],
+          ['IFSC', party.ifsc],
+          ['SWIFT / BIC', party.swiftCode],
+          ['AD CODE', party.adCode],
+          ['AD LICENCE NO.', party.rbiLicenseNo],
+          ['PAN', party.panNumber],
+          ['GSTIN / UIN', party.gstinUin],
+          ['ADDRESS', party.address, 3],
+          ['STATE', [party.state, party.stateCode && `(Code ${party.stateCode})`].filter(Boolean).join(' ')],
+          ['CONTACT', [party.contactPerson, party.contactNo].filter(Boolean).join(', ')]
+        ].filter(([, v], i) => i === 0 || v)
+      : [
+          ['PARTY NAME', party.partyName || cust.fullName, 2, true],
+          ['PARTY CODE', party.partyCode],
+          ['CONTACT PERSON', party.contactPerson || cust.fullName],
+          ['PAN', party.panNumber || cust.panNumber],
+          ['GSTIN / UIN', party.gstinUin],
+          ['RBI LICENCE / ID', party.rbiLicenseNo],
+          ['ADDRESS', party.address || cust.residentialAddress, 3],
+          ['STATE', [party.state, party.stateCode && `(Code ${party.stateCode})`].filter(Boolean).join(' ')],
+          ['CONTACT NO.', party.contactNo || cust.mobile]
+        ])
   ];
   let ly = bTop + 24;
   leftRows.forEach(([l, v]) => { ly = boxRow(X0 + 6, 92, mid - X0 - 14, ly, l, v); });

@@ -50,8 +50,8 @@ function TypeChip({ type }) {
 function CorporateChip({ inv }) {
   if (inv.billKind !== 'bill_of_supply') return null;
   return (
-    <span className="inline-flex items-center px-1.5 py-px rounded text-[10px] font-bold uppercase tracking-wide bg-indigo-50 text-indigo-700" title="Bill of Supply to a corporate party">
-      Corporate
+    <span className="inline-flex items-center px-1.5 py-px rounded text-[10px] font-bold uppercase tracking-wide bg-indigo-50 text-indigo-700" title="Bulk purchase / sale with a bank or company">
+      Bulk
     </span>
   );
 }
@@ -297,7 +297,7 @@ export default function BillsPage({ corporate = false }) {
             <QrCode className="w-3.5 h-3.5" /> {inv.einvoice?.status === 'failed' ? 'Retry IRN' : 'Get IRN'}
           </button>
         )}
-        <button onClick={() => handleGeneratePdf(inv._id)} className={`${btn} border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100`} title={inv.billKind === 'bill_of_supply' ? 'Open the Bill of Supply' : 'Open the 4-page A4 bill'}>
+        <button onClick={() => handleGeneratePdf(inv._id)} className={`${btn} border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100`} title={inv.billKind === 'bill_of_supply' ? 'Open the Purchase / Sell Memo' : 'Open the 4-page A4 bill'}>
           <Printer className="w-3.5 h-3.5" /> PDF
         </button>
         {issued && (
@@ -325,16 +325,16 @@ export default function BillsPage({ corporate = false }) {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="page-title">{corporate ? 'Corporate Bills' : 'All Bills'}</h1>
+          <h1 className="page-title">{corporate ? 'Bulk Purchase / Sale Bills' : 'All Bills'}</h1>
           <p className="text-sm text-slate-500">
-            {corporate ? 'Bills of supply for currency sold to or bought from FFMCs, AD banks, RMCs and franchisees.' : 'Find any bill, issue drafts, print, send or reverse.'}
+            {corporate ? 'Purchase and sell memos for currency bought or sold in bulk with banks and companies.' : 'Find any bill, issue drafts, print, send or reverse.'}
           </p>
         </div>
         <Link
           to={corporate ? '/corporate/bills/new' : '/bills/new'}
           className="hidden sm:inline-flex items-center gap-2 h-10 px-4 bg-navy-800 hover:bg-navy-700 text-white text-sm font-semibold rounded-xl shadow-sm shadow-blue-900/20"
         >
-          <Plus className="w-4 h-4" strokeWidth={2.5} /> {corporate ? 'New corporate bill' : 'New bill'}
+          <Plus className="w-4 h-4" strokeWidth={2.5} /> {corporate ? 'New bulk bill' : 'New bill'}
         </Link>
       </div>
 

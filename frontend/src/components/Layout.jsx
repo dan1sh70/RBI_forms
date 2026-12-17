@@ -43,11 +43,11 @@ const navGroups = [
     ]
   },
   {
-    title: 'Corporate',
+    title: 'Bulk Purchase / Sale',
     items: [
-      { to: '/corporate/bills/new', label: 'New Corporate Bill', icon: FilePlus2 },
-      { to: '/corporate/bills', label: 'Corporate Bills', icon: Briefcase },
-      { to: '/corporate/parties', label: 'Corporate Parties', icon: Building2 }
+      { to: '/corporate/bills/new', label: 'New Bulk Bill', icon: FilePlus2 },
+      { to: '/corporate/bills', label: 'Bulk Bills', icon: Briefcase },
+      { to: '/corporate/parties', label: 'Banks & Parties', icon: Building2 }
     ]
   },
   {
@@ -92,9 +92,9 @@ const navGroups = [
 const titles = {
   '/': 'Overview',
   '/bills/new': 'New bill',
-  '/corporate/bills/new': 'New corporate bill',
-  '/corporate/bills': 'Corporate Bills',
-  '/corporate/parties': 'Corporate Parties',
+  '/corporate/bills/new': 'New bulk bill',
+  '/corporate/bills': 'Bulk Bills',
+  '/corporate/parties': 'Banks & Parties',
   '/forms/tax-invoice': 'Tax Invoice (Page 1)',
   '/forms/form-a2': 'Form A2 (Page 2)',
   '/forms/annexure': 'Annexure (Page 3)',
@@ -112,7 +112,7 @@ const titles = {
   '/settings': 'Settings',
   '/bills/backdated': 'Back-dated Bills',
   '/bills/backdated/new': 'Back-dated bill',
-  '/corporate/bills/backdated/new': 'Back-dated corporate bill',
+  '/corporate/bills/backdated/new': 'Back-dated bulk bill',
   '/advanced/bill-template': 'Bill Template'
 };
 const titleFor = (path) => titles[path] || (path.startsWith('/bills/') ? 'Bill' : 'HoldOnn');

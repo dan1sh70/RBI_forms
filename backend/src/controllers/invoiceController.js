@@ -68,7 +68,11 @@ const buildPartySnapshot = (party) => ({
   contactPerson: party.contactPerson,
   contactNo: party.contactNo,
   email: party.email,
-  rbiLicenseNo: party.rbiLicenseNo
+  rbiLicenseNo: party.rbiLicenseNo,
+  branchName: party.branchName,
+  ifsc: party.ifsc,
+  swiftCode: party.swiftCode,
+  adCode: party.adCode
 });
 // Corporate bills also fill customerSnapshot, so bill lists, registers and the stock ledger show the party.
 const customerSnapshotFromParty = (party) => {

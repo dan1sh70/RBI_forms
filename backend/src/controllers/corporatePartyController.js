@@ -6,7 +6,7 @@ import { isValidPan } from '../services/forexCalc.js';
 const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/;
 const FIELDS = [
   'partyCode', 'partyName', 'partyType', 'panNumber', 'gstinUin', 'stateCode', 'state', 'address', 'city',
-  'pinCode', 'contactPerson', 'contactNo', 'email', 'rbiLicenseNo', 'bankName', 'bankAccountNo', 'ifsc', 'remarks', 'isActive'
+  'pinCode', 'contactPerson', 'contactNo', 'email', 'rbiLicenseNo', 'bankName', 'bankAccountNo', 'ifsc', 'branchName', 'swiftCode', 'adCode', 'remarks', 'isActive'
 ];
 const pick = (body) => Object.fromEntries(FIELDS.filter((k) => body[k] !== undefined).map((k) => [k, typeof body[k] === 'string' ? body[k].trim() : body[k]]));
 
@@ -27,6 +27,14 @@ const problem = (p) => {
     else if (p.panNumber !== p.gstinUin.slice(2, 12)) return 'The PAN does not match the PAN inside the GSTIN';
   }
   if (p.pinCode && !/^[1-9][0-9]{5}$/.test(p.pinCode)) return 'Enter a 6-digit PIN code';
+  if (p.ifsc) {
+    p.ifsc = p.ifsc.toUpperCase();
+    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(p.ifsc)) return 'IFSC must be 11 characters, e.g. HDFC0000060';
+  }
+  if (p.swiftCode) {
+    p.swiftCode = p.swiftCode.toUpperCase();
+    if (!/^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(p.swiftCode)) return 'SWIFT / BIC must be 8 or 11 characters, e.g. HDFCINBB';
+  }
   return null;
 };
 
@@ -44,7 +52,7 @@ export const listParties = async (req, res, next) => {
     if (active === 'true') filter.isActive = true;
     if (q.trim()) {
       const rx = new RegExp(q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-      filter.$or = [{ partyName: rx }, { partyCode: rx }, { panNumber: rx }, { gstinUin: rx }, { city: rx }];
+      filter.$or = [{ partyName: rx }, { partyCode: rx }, { panNumber: rx }, { gstinUin: rx }, { city: rx }, { ifsc: rx }, { branchName: rx }];
     }
     const items = await CorporateParty.find(filter).sort({ partyName: 1 }).limit(500);
     res.json({ success: true, items });

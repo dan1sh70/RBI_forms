@@ -7,6 +7,8 @@ import tenantPlugin from '../tenancy/tenantPlugin.js';
  * "Bill of Supply" documents: inter se sale/purchase of foreign currency amongst authorised
  * dealers is exempt from GST (Notification 12/2017-CT(Rate), Sl. No. 27).
  */
+// Banks are AD Cat-I parties; every other type is a company.
+export const BANK_PARTY_TYPES = ['AD_CAT_I'];
 export const PARTY_TYPES = ['FFMC', 'AD_CAT_I', 'AD_CAT_II', 'RMC', 'FRANCHISEE', 'FOREIGN_CORRESPONDENT'];
 export const PARTY_TYPE_LABELS = {
   FFMC: 'FFMC (Full Fledged Money Changer)',
@@ -51,6 +53,10 @@ const corporatePartySchema = new mongoose.Schema(
     bankName: { type: String, trim: true, default: '' },
     bankAccountNo: { type: String, trim: true, default: '' },
     ifsc: { type: String, trim: true, uppercase: true, default: '' },
+    // Bank parties (AD Cat-I): the branch we deal with and its codes
+    branchName: { type: String, trim: true, default: '' },
+    swiftCode: { type: String, trim: true, uppercase: true, default: '' },
+    adCode: { type: String, trim: true, uppercase: true, default: '' },
     remarks: { type: String, trim: true, default: '' },
     isActive: { type: Boolean, default: true },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },

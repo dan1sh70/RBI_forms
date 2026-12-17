@@ -369,12 +369,12 @@ function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
       )}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="page-title">{backdated ? 'Back-dated Corporate Bill (late entry)' : 'New Corporate Bill'}</h1>
+          <h1 className="page-title">{backdated ? 'Back-dated Bulk Purchase / Sale (late entry)' : isSale ? 'New Bulk Sale' : 'New Bulk Purchase'}</h1>
           <p className="text-xs text-slate-500">
-            Bill of Supply for currency sold to or bought from another FFMC, AD bank, RMC or franchisee. No GST: inter se dealer trades are exempt.
+            Currency bought or sold in bulk with a bank or a similar company (FFMC, RMC, franchisee). Prints as a Purchase Memo or Sell Memo. No GST: inter se dealer trades are exempt.
           </p>
         </div>
-        <Link to="/corporate/bills" className="text-xs font-medium text-teal-700 hover:underline">All corporate bills →</Link>
+        <Link to="/corporate/bills" className="text-xs font-medium text-teal-700 hover:underline">All bulk bills →</Link>
       </div>
 
       {backdated && <BackdateCard policy={latePolicy} value={late} onChange={setLate} showErrors={lateErrors} />}
@@ -384,10 +384,15 @@ function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
           {/* 1. Party */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="step-title"><span className="step-num">1</span>{isSale ? 'Party whom the invoice is billed' : 'Party we buy from'}</h2>
-              <button type="button" onClick={() => setPartyModal({})} className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 hover:underline">
-                <Plus className="w-3.5 h-3.5" /> New party
-              </button>
+              <h2 className="step-title"><span className="step-num">1</span>{isSale ? 'Bank or company we sell to' : 'Bank or company we buy from'}</h2>
+              <span className="flex items-center gap-3">
+                <button type="button" onClick={() => setPartyModal({ partyType: 'AD_CAT_I' })} className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 hover:underline" data-testid="new-bank">
+                  <Plus className="w-3.5 h-3.5" /> New bank
+                </button>
+                <button type="button" onClick={() => setPartyModal({})} className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 hover:underline">
+                  <Plus className="w-3.5 h-3.5" /> New company
+                </button>
+              </span>
             </div>
             {!party || pickerOpen ? (
               <div className="relative">
@@ -470,8 +475,8 @@ function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-sm">
               <Field label="Transaction">
                 <select value={transactionType} onChange={(e) => changeType(e.target.value)} className={inputCls} data-testid="corp-type">
-                  <option value="Sale">Sale to party</option>
-                  <option value="Purchase">Purchase from party</option>
+                  <option value="Sale">Bulk sale</option>
+                  <option value="Purchase">Bulk purchase</option>
                 </select>
               </Field>
               <Field label="Date of invoice">
@@ -580,8 +585,8 @@ function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
         <div className="space-y-4">
           <div id="bill-summary" className="relative overflow-hidden bg-white rounded-2xl border p-5 space-y-4 xl:sticky xl:top-24"><span aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r from-navy-700 via-teal-500 to-saffron-500" />
             <div className="flex items-center justify-between">
-              <h2 className="step-title">Bill of Supply – {isSale ? 'Sale' : 'Purchase'}</h2>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-indigo-50 text-indigo-700">Corporate</span>
+              <h2 className="step-title">{isSale ? 'Sell Memo' : 'Purchase Memo'}</h2>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-indigo-50 text-indigo-700">Bulk</span>
             </div>
             {previewError && <p className="text-xs text-rose-600">{previewError}</p>}
             {preview?.compliance?.blocks?.map((b) => <p key={b} className="text-xs text-rose-700 bg-rose-50 rounded-lg px-3 py-2">{b}</p>)}
@@ -638,7 +643,7 @@ function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
                     <FileCheck2 className="w-4 h-4" /> Open PDF ({issued.invoiceNumber || 'draft'})
                   </button>
                   <button type="button" onClick={() => onNext(null)} className="w-full py-2 text-sm font-medium rounded-lg border border-teal-200 text-teal-800 bg-teal-50 hover:bg-teal-100">
-                    Start the next corporate bill
+                    Start the next bulk bill
                   </button>
                 </>
               )}

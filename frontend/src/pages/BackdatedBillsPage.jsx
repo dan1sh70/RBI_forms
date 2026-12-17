@@ -74,7 +74,7 @@ export default function BackdatedBillsPage() {
             </Link>
             <Link to="/corporate/bills/backdated/new" aria-disabled={Boolean(blocker)}
               className={`inline-flex items-center gap-2 h-10 px-4 rounded-xl text-sm font-semibold ${blocker ? 'bg-slate-100 text-slate-400 pointer-events-none' : 'bg-white border border-amber-300 text-amber-800 hover:bg-amber-50'}`}>
-              <Briefcase className="w-4 h-4" /> Back-dated corporate bill
+              <Briefcase className="w-4 h-4" /> Back-dated bulk bill
             </Link>
           </div>
         )}

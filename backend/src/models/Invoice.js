@@ -150,7 +150,11 @@ const invoiceSchema = new mongoose.Schema(
       contactPerson: String,
       contactNo: String,
       email: String,
-      rbiLicenseNo: String
+      rbiLicenseNo: String,
+      branchName: String,
+      ifsc: String,
+      swiftCode: String,
+      adCode: String
     },
     reverseCharge: { type: Boolean, default: false },
     customerSnapshot: {

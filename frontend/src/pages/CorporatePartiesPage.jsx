@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Search, Building2, Edit3, X, FilePlus2, Plus } from 'lucide-react';
+import { Search, Building2, Landmark, Edit3, X, FilePlus2, Plus } from 'lucide-react';
 import api from '../api/client';
 
 export const PARTY_TYPES = [
   { id: 'FFMC', label: 'FFMC (Full Fledged Money Changer)', short: 'FFMC' },
-  { id: 'AD_CAT_I', label: 'Authorised Dealer Cat-I (Bank)', short: 'AD Cat-I' },
+  { id: 'AD_CAT_I', label: 'Bank (Authorised Dealer Cat-I)', short: 'Bank' },
   { id: 'AD_CAT_II', label: 'Authorised Dealer Cat-II', short: 'AD Cat-II' },
   { id: 'RMC', label: 'RMC', short: 'RMC' },
   { id: 'FRANCHISEE', label: 'Franchisee', short: 'Franchisee' },
   { id: 'FOREIGN_CORRESPONDENT', label: 'Foreign Correspondent', short: 'Foreign corr.' }
 ];
+export const isBankType = (id) => id === 'AD_CAT_I';
+const COMPANY_TYPES = PARTY_TYPES.filter((t) => !isBankType(t.id));
 export const partyTypeShort = (id) => PARTY_TYPES.find((t) => t.id === id)?.short || id;
 
 // GST state codes, used to fill the state from the GSTIN.
@@ -42,6 +44,9 @@ const emptyParty = {
   bankName: '',
   bankAccountNo: '',
   ifsc: '',
+  branchName: '',
+  swiftCode: '',
+  adCode: '',
   remarks: '',
   isActive: true
 };
@@ -60,6 +65,7 @@ export function PartyFormModal({ initial, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const editing = Boolean(initial?._id);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
+  const bank = isBankType(form.partyType);
 
   // A GSTIN carries the state code (first 2) and the PAN (next 10).
   const onGstin = (v) => {
@@ -92,31 +98,61 @@ export function PartyFormModal({ initial, onClose, onSaved }) {
     <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6" data-testid="party-form">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-bold text-slate-900">{editing ? `Edit ${initial.partyCode}` : 'Add corporate party'}</h2>
+          <h2 className="text-lg font-bold text-slate-900">{editing ? `Edit ${initial.partyCode}` : bank ? 'Add bank' : 'Add company'}</h2>
           <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-700" aria-label="Close">
             <X className="w-5 h-5" />
           </button>
         </div>
         <form onSubmit={save} className="space-y-4 text-sm">
+          {/* Bulk trades are with banks (AD Cat-I) or with similar companies (FFMC, AD Cat-II, RMC, franchisee) */}
+          <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50" role="tablist" aria-label="Party kind">
+            {[['company', 'Company', Building2], ['bank', 'Bank', Landmark]].map(([k, label, Icon]) => {
+              const on = (k === 'bank') === bank;
+              return (
+                <button key={k} type="button" role="tab" aria-selected={on} data-testid={`party-kind-${k}`}
+                  onClick={() => set({ partyType: k === 'bank' ? 'AD_CAT_I' : bank ? 'FFMC' : form.partyType })}
+                  className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-md text-sm font-medium ${on ? 'bg-white shadow-sm text-navy-800' : 'text-slate-500 hover:text-slate-800'}`}>
+                  <Icon className="w-4 h-4" /> {label}
+                </button>
+              );
+            })}
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <Field label="Party name *" className="sm:col-span-2">
-              <input required value={form.partyName} onChange={(e) => set({ partyName: e.target.value.toUpperCase() })} className={`${inputCls} uppercase`} placeholder="e.g. RAMESWAR FOREX & TRAVELS PVT LTD" />
+            <Field label={bank ? 'Bank name *' : 'Company name *'} className="sm:col-span-2">
+              <input required value={form.partyName} onChange={(e) => set({ partyName: e.target.value.toUpperCase() })} className={`${inputCls} uppercase`} placeholder={bank ? 'e.g. HDFC BANK LTD' : 'e.g. RAMESWAR FOREX & TRAVELS PVT LTD'} />
             </Field>
             <Field label="Party code">
               <input disabled={editing} value={form.partyCode} onChange={(e) => set({ partyCode: e.target.value.toUpperCase() })} className={`${inputCls} font-mono uppercase disabled:bg-slate-50`} placeholder="Auto (P0001)" />
             </Field>
-            <Field label="Party type *">
-              <select value={form.partyType} onChange={(e) => set({ partyType: e.target.value })} className={inputCls}>
-                {PARTY_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-              </select>
-            </Field>
+            {bank ? (
+              <>
+                <Field label="Branch *">
+                  <input required value={form.branchName} onChange={(e) => set({ branchName: e.target.value.toUpperCase() })} className={`${inputCls} uppercase`} placeholder="e.g. FORT, MUMBAI" />
+                </Field>
+                <Field label="IFSC *">
+                  <input required maxLength={11} pattern="[A-Z]{4}0[A-Z0-9]{6}" title="11 characters, e.g. HDFC0000060" value={form.ifsc} onChange={(e) => set({ ifsc: e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '') })} className={`${inputCls} font-mono uppercase`} placeholder="HDFC0000060" />
+                </Field>
+                <Field label="SWIFT / BIC">
+                  <input maxLength={11} value={form.swiftCode} onChange={(e) => set({ swiftCode: e.target.value.toUpperCase().replace(/[^0-9A-Z]/g, '') })} className={`${inputCls} font-mono uppercase`} placeholder="HDFCINBB" />
+                </Field>
+                <Field label="AD code">
+                  <input value={form.adCode} onChange={(e) => set({ adCode: e.target.value.toUpperCase() })} className={`${inputCls} font-mono uppercase`} placeholder="RBI AD code of the branch" />
+                </Field>
+              </>
+            ) : (
+              <Field label="Company type *">
+                <select value={form.partyType} onChange={(e) => set({ partyType: e.target.value })} className={inputCls}>
+                  {COMPANY_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                </select>
+              </Field>
+            )}
             <Field label="GSTIN / UIN">
               <input value={form.gstinUin} onChange={(e) => onGstin(e.target.value)} className={`${inputCls} font-mono uppercase`} placeholder="19AAKCR0064L1ZI" />
             </Field>
             <Field label="PAN">
               <input maxLength={10} value={form.panNumber} onChange={(e) => set({ panNumber: e.target.value.toUpperCase() })} className={`${inputCls} font-mono uppercase`} placeholder="ABCDE1234F" />
             </Field>
-            <Field label="RBI licence no.">
+            <Field label={bank ? 'AD licence no.' : 'RBI licence no.'}>
               <input value={form.rbiLicenseNo} onChange={(e) => set({ rbiLicenseNo: e.target.value.toUpperCase() })} className={`${inputCls} uppercase`} />
             </Field>
           </div>
@@ -132,14 +168,20 @@ export function PartyFormModal({ initial, onClose, onSaved }) {
             <Field label="PIN code"><input value={form.pinCode} onChange={(e) => set({ pinCode: e.target.value })} className={inputCls} /></Field>
           </div>
 
-          <div className="text-xs font-medium text-slate-500">Contact and bank</div>
+          <div className="text-xs font-medium text-slate-500">{bank ? 'Contact and our account with this bank' : 'Contact and bank'}</div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <Field label="Contact person"><input value={form.contactPerson} onChange={(e) => set({ contactPerson: e.target.value })} className={inputCls} /></Field>
+            <Field label={bank ? 'Relationship manager' : 'Contact person'}><input value={form.contactPerson} onChange={(e) => set({ contactPerson: e.target.value })} className={inputCls} /></Field>
             <Field label="Contact no."><input value={form.contactNo} onChange={(e) => set({ contactNo: e.target.value })} className={inputCls} /></Field>
             <Field label="Email"><input type="email" value={form.email} onChange={(e) => set({ email: e.target.value })} className={inputCls} /></Field>
-            <Field label="Bank name"><input value={form.bankName} onChange={(e) => set({ bankName: e.target.value })} className={inputCls} /></Field>
-            <Field label="Account no."><input value={form.bankAccountNo} onChange={(e) => set({ bankAccountNo: e.target.value })} className={inputCls} /></Field>
-            <Field label="IFSC"><input value={form.ifsc} onChange={(e) => set({ ifsc: e.target.value.toUpperCase() })} className={`${inputCls} uppercase`} /></Field>
+            {bank ? (
+              <Field label="Our account no. with this bank"><input value={form.bankAccountNo} onChange={(e) => set({ bankAccountNo: e.target.value })} className={`${inputCls} font-mono`} /></Field>
+            ) : (
+              <>
+                <Field label="Their bank name"><input value={form.bankName} onChange={(e) => set({ bankName: e.target.value })} className={inputCls} /></Field>
+                <Field label="Account no."><input value={form.bankAccountNo} onChange={(e) => set({ bankAccountNo: e.target.value })} className={inputCls} /></Field>
+                <Field label="IFSC"><input value={form.ifsc} onChange={(e) => set({ ifsc: e.target.value.toUpperCase() })} className={`${inputCls} uppercase`} /></Field>
+              </>
+            )}
             <Field label="Remarks" className="sm:col-span-2"><input value={form.remarks} onChange={(e) => set({ remarks: e.target.value })} className={inputCls} /></Field>
             <label className="flex items-center gap-2 text-xs text-slate-700 self-end pb-2">
               <input type="checkbox" checked={form.isActive} onChange={(e) => set({ isActive: e.target.checked })} /> Active
@@ -149,7 +191,7 @@ export function PartyFormModal({ initial, onClose, onSaved }) {
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={onClose} className="px-4 py-2 border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50">Cancel</button>
             <button type="submit" disabled={saving} className="px-4 py-2 bg-navy-800 hover:bg-navy-700 text-white font-medium rounded-lg disabled:opacity-60">
-              {saving ? 'Saving…' : editing ? 'Save changes' : 'Add party'}
+              {saving ? 'Saving…' : editing ? 'Save changes' : bank ? 'Add bank' : 'Add company'}
             </button>
           </div>
         </form>
@@ -184,16 +226,25 @@ export default function CorporatePartiesPage() {
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="page-title">Corporate Parties</h1>
-          <p className="text-xs text-slate-500">FFMCs, AD banks, RMCs and franchisees you buy currency from or sell it to.</p>
+          <h1 className="page-title">Banks &amp; Parties</h1>
+          <p className="text-xs text-slate-500">Banks and companies (FFMCs, RMCs, franchisees) you buy currency from or sell it to in bulk.</p>
         </div>
-        <button
-          type="button"
-          onClick={() => setEditing({})}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-navy-800 hover:bg-navy-700 text-white text-sm font-medium rounded-lg"
-        >
-          <Plus className="w-4 h-4" /> Add party
-        </button>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => setEditing({ partyType: 'AD_CAT_I' })}
+            className="inline-flex items-center gap-2 px-4 py-2 border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-sm font-medium rounded-lg"
+          >
+            <Landmark className="w-4 h-4" /> Add bank
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditing({})}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-navy-800 hover:bg-navy-700 text-white text-sm font-medium rounded-lg"
+          >
+            <Plus className="w-4 h-4" /> Add company
+          </button>
+        </div>
       </div>
 
       <div className="bg-white rounded-xl border border-slate-200 p-4">
@@ -224,7 +275,7 @@ export default function CorporatePartiesPage() {
                   <td colSpan={6}>
                     <div className="empty-state">
                       <div className="empty-icon"><Building2 className="w-5 h-5" /></div>
-                      <div className="empty-title">No corporate parties yet</div>
+                      <div className="empty-title">No banks or parties yet</div>
                       <div>Add the FFMCs and banks you deal with to bill them.</div>
                     </div>
                   </td>
@@ -237,7 +288,14 @@ export default function CorporatePartiesPage() {
                     <div className="text-[11px] font-mono text-slate-500">{p.partyCode}{p.isActive ? '' : ' · inactive'}</div>
                   </td>
                   <td className="py-3 pr-3">
-                    <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700">{partyTypeShort(p.partyType)}</span>
+                    {isBankType(p.partyType) ? (
+                      <>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800"><Landmark className="w-3 h-3" /> Bank</span>
+                        {(p.branchName || p.ifsc) && <div className="text-[11px] text-slate-500 mt-0.5">{[p.branchName, p.ifsc].filter(Boolean).join(' · ')}</div>}
+                      </>
+                    ) : (
+                      <span className="inline-flex px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700">{partyTypeShort(p.partyType)}</span>
+                    )}
                   </td>
                   <td className="py-3 pr-3 font-mono text-xs text-slate-700">
                     <div>{p.gstinUin || '—'}</div>
@@ -265,7 +323,7 @@ export default function CorporatePartiesPage() {
 
       {editing && (
         <PartyFormModal
-          initial={editing._id ? editing : null}
+          initial={editing}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);

@@ -83,7 +83,7 @@ export default function BillTemplatePage() {
               {data.templates.retail.map((t) => card('retail', t))}
             </section>
             <section className="space-y-3">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Corporate bills (Bill of Supply)</h2>
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Bulk purchase / sale (Purchase & Sell Memo)</h2>
               {data.templates.corporate.map((t) => card('corporate', t))}
             </section>
           </div>
