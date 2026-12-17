@@ -25,7 +25,9 @@ import {
   FilePlus2,
   PanelLeftClose,
   PanelLeftOpen,
-  History
+  History,
+  LayoutTemplate,
+  ChevronDown
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { InstallButton, OfflineBanner, UpdatePrompt } from '../pwa/PwaUi';
@@ -37,7 +39,6 @@ const navGroups = [
     items: [
       { to: '/', label: 'Overview', icon: LayoutDashboard },
       { to: '/bills', label: 'All Bills', icon: FileText },
-      { to: '/bills/backdated', label: 'Back-dated Bills', icon: History, permission: 'invoice.backdate' },
       { to: '/customers', label: 'Customers', icon: Users }
     ]
   },
@@ -70,6 +71,15 @@ const navGroups = [
     ]
   },
   {
+    // Folded away by default: tools used now and then.
+    title: 'Advanced',
+    collapsible: true,
+    items: [
+      { to: '/bills/backdated', label: 'Back-dated Bills', icon: History, permission: 'invoice.backdate' },
+      { to: '/advanced/bill-template', label: 'Bill Template', icon: LayoutTemplate }
+    ]
+  },
+  {
     title: 'Admin',
     items: [
       { to: '/staff', label: 'Users & Roles', icon: UserCog, permission: 'users.manage' },
@@ -99,7 +109,11 @@ const titles = {
   '/pdfs': 'PDF Documents',
   '/staff': 'Users & Roles',
   '/organisations': 'Organisations & Agencies',
-  '/settings': 'Settings'
+  '/settings': 'Settings',
+  '/bills/backdated': 'Back-dated Bills',
+  '/bills/backdated/new': 'Back-dated bill',
+  '/corporate/bills/backdated/new': 'Back-dated corporate bill',
+  '/advanced/bill-template': 'Bill Template'
 };
 const titleFor = (path) => titles[path] || (path.startsWith('/bills/') ? 'Bill' : 'HoldOnn');
 
@@ -187,6 +201,17 @@ export default function Layout() {
     if (search.trim()) navigate(`/bills?q=${encodeURIComponent(search.trim())}`);
   };
 
+  // Collapsible groups (Advanced) remember whether they are open, and open by themselves on one of their pages.
+  const [openGroups, setOpenGroups] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('navOpenGroups') || '{}'); } catch { return {}; }
+  });
+  const groupOpen = (g) => !g.collapsible || openGroups[g.title] || g.items.some((i) => location.pathname === i.to || location.pathname.startsWith(`${i.to}/`));
+  const toggleGroup = (title) => () => {
+    const g = navGroups.find((x) => x.title === title);
+    const next = { ...openGroups, [title]: !groupOpen(g) };
+    setOpenGroups(next);
+    localStorage.setItem('navOpenGroups', JSON.stringify(next));
+  };
   const groups = navGroups
     .map((g) => ({ ...g, items: g.items.filter((i) => !i.permission || can(i.permission)) }))
     .filter((g) => g.items.length);
@@ -288,8 +313,17 @@ export default function Layout() {
               {collapsed ? (
                 gi > 0 && <div className="mx-2 mb-2 border-t border-[#eef1f7]" />
               ) : (
-                <div className="px-2.5 mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">{g.title}</div>
+                g.collapsible ? (
+                  <button type="button" onClick={toggleGroup(g.title)} aria-expanded={groupOpen(g)} data-testid={`nav-group-${g.title.toLowerCase()}`}
+                    className="w-full flex items-center justify-between px-2.5 mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400 hover:text-navy-700">
+                    {g.title}
+                    <ChevronDown className={`w-3.5 h-3.5 transition-transform ${groupOpen(g) ? 'rotate-180' : ''}`} />
+                  </button>
+                ) : (
+                  <div className="px-2.5 mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">{g.title}</div>
+                )
               )}
+              {(collapsed || groupOpen(g)) && (
               <div className="space-y-px">
                 {g.items.map((item) => {
                   const Icon = item.icon;
@@ -321,6 +355,7 @@ export default function Layout() {
                   );
                 })}
               </div>
+              )}
             </div>
           ))}
         </nav>

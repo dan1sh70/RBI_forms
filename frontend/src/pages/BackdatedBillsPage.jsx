@@ -21,7 +21,7 @@ const ACTIONS = {
 
 // The back-dated bills section: make a late entry, and the late-entry register with its audit trail.
 export default function BackdatedBillsPage() {
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const { policy } = useBackdatePolicy();
   const now = new Date();
   const fyStartYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
@@ -41,7 +41,7 @@ export default function BackdatedBillsPage() {
   }, [from, to, on]);
 
   const blocker = backdateBlocker(policy);
-  const canMake = can('invoice.backdate');
+  const canMake = can('invoice.backdate') && policy?.allowedForUser !== false;
 
   const exportCsv = () => {
     const head = ['Bill no.', 'Bill date', 'Entered at', 'Entered by', 'Days late', 'Reason', 'Type', 'Branch', 'Customer / party', 'PAN', 'Currencies', 'Total INR', 'Status'];
@@ -84,7 +84,7 @@ export default function BackdatedBillsPage() {
         <div className={`flex flex-wrap items-center gap-x-6 gap-y-1 rounded-xl border px-4 py-3 text-sm ${blocker ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-slate-200 bg-white text-slate-700'}`} data-testid="backdate-policy">
           {blocker ? (
             <span className="inline-flex items-center gap-2"><AlertTriangle className="w-4 h-4 text-amber-600" /> {blocker}
-              {policy.allowedForUser && !policy.enabled && <Link to="/settings" className="font-semibold underline">Open Settings</Link>}
+              {policy.allowedForUser && !policy.enabled && user?.role === 'admin' && <Link to="/settings" className="font-semibold underline">Open Settings</Link>}
             </span>
           ) : (
             <>

@@ -7,7 +7,8 @@ export const ROLE_PERMISSIONS = {
     'invoice.issue': 'all',
     'invoice.issueHighRisk': 'all',
     'invoice.reverse': 'all',
-    'invoice.backdate': 'all', // admin only: back-dated (late entry) bills
+    'invoice.backdate': 'all', // back-dated (late entry) bills; a company can limit them to admins
+    'bills.template': 'all',
     'stock.transfer': 'all',
     'stock.opening': 'all',
     'day.close': 'all',
@@ -23,6 +24,7 @@ export const ROLE_PERMISSIONS = {
     'invoice.issue': 'own',
     'invoice.issueHighRisk': 'own',
     'invoice.reverse': 'own',
+    'invoice.backdate': 'own',
     'stock.transfer': 'own',
     'day.close': 'own',
     'day.reopen': 'own'
@@ -30,12 +32,14 @@ export const ROLE_PERMISSIONS = {
   staff: {
     'invoice.create': 'own',
     'invoice.issue': 'own',
+    'invoice.backdate': 'own',
     'stock.transfer': 'own',
     'day.close': 'own'
   },
   vendor: {
     'invoice.create': 'own',
-    'invoice.issue': 'own'
+    'invoice.issue': 'own',
+    'invoice.backdate': 'own'
   }
 };
 

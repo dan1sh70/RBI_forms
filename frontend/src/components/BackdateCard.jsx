@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { History, AlertTriangle } from 'lucide-react';
 import api from '../api/client';
+import { useAuth } from '../context/AuthContext';
 
 // The company's rules for back-dated bills, as the server sees them for this user.
 export function useBackdatePolicy(enabled = true) {
@@ -21,14 +22,16 @@ export const backdateReady = (policy) => Boolean(policy?.enabled && policy?.allo
 // Why a back-dated bill can't be made right now, or '' when it can.
 export const backdateBlocker = (policy) => {
   if (!policy) return '';
-  if (!policy.allowedForUser) return 'Only an administrator can make back-dated bills.';
-  if (!policy.enabled) return 'Back-dated bills are switched off for this company. Turn them on in Settings, Back-dated bills.';
+  if (!policy.allowedForUser) return policy.whoCan === 'admins' ? 'This company allows only administrators to make back-dated bills.' : 'Your role is not allowed to make back-dated bills.';
+  if (!policy.enabled) return 'Back-dated bills are switched off for this company. An administrator can turn them on in Settings, Back-dated bills.';
   if (!policy.windowOpen) return 'There is no earlier day left in the current financial year to back-date to.';
   return '';
 };
 
 /** The late-entry block at the top of a back-dated bill: deal date, time and the reason. */
 export default function BackdateCard({ policy, value, onChange, showErrors = false }) {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const blocker = backdateBlocker(policy);
   const minReason = policy?.minReasonLength || 10;
   const reasonShort = String(value.reason || '').trim().length < minReason;
@@ -49,7 +52,7 @@ export default function BackdateCard({ policy, value, onChange, showErrors = fal
       {blocker ? (
         <div className="flex items-center gap-2 rounded-lg bg-white border border-amber-200 px-3 py-2 text-sm text-amber-900" data-testid="backdate-blocked">
           <AlertTriangle className="w-4 h-4 text-amber-600" /> {blocker}
-          {policy && policy.allowedForUser && !policy.enabled && <Link to="/settings" className="ml-auto font-semibold underline">Settings</Link>}
+          {policy && policy.allowedForUser && !policy.enabled && isAdmin && <Link to="/settings" className="ml-auto font-semibold underline">Settings</Link>}
         </div>
       ) : policy && (
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-sm">

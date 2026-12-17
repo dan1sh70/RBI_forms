@@ -5,7 +5,7 @@ import { A4_WIDTH, A4_HEIGHT } from '../templates/pdfCoordinates.js';
 import CompanySettings from '../models/CompanySettings.js';
 import PdfDocument from '../models/PdfDocument.js';
 import Invoice from '../models/Invoice.js';
-import { PAGE_DRAWERS, embedBillFonts, drawStamp } from './billLayout.js';
+import { PAGE_DRAWERS, embedBillFonts, drawStamp, retailPage1Drawer } from './billLayout.js';
 
 const STORAGE_DIR = path.resolve(process.cwd(), process.env.STORAGE_PATH || './storage/pdfs');
 
@@ -54,7 +54,9 @@ export const generateInvoicePdf = async ({ invoice, user, selectedForms = ['page
   for (const key of formsToBuild) {
     const page = pdfDoc.addPage([A4_WIDTH, A4_HEIGHT]);
     const pageAnchors = corporate ? {} : anchors;
-    await PAGE_DRAWERS[key](pdfDoc, page, fonts, { invoice, company, lrsHistory, warnings, anchors: pageAnchors });
+    // Page 1 follows the company's chosen bill template (Advanced, Bill template).
+    const draw = key === 'page1' ? retailPage1Drawer(company) : PAGE_DRAWERS[key];
+    await draw(pdfDoc, page, fonts, { invoice, company, lrsHistory, warnings, anchors: pageAnchors });
     await drawStamp(pdfDoc, page, corporate ? 'page1' : key, company, pageAnchors, warnings);
   }
 

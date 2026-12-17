@@ -33,7 +33,8 @@ export const policyFromSettings = (settings, user, now = new Date()) => {
   const latest = addDays(today, -1);
   return {
     enabled: Boolean(b.enabled),
-    allowedForUser: can(user, 'invoice.backdate'),
+    whoCan: b.whoCan === 'admins' ? 'admins' : 'all',
+    allowedForUser: can(user, 'invoice.backdate') && (b.whoCan !== 'admins' || user?.role === 'admin'),
     maxDaysBack,
     numbering: b.numbering === 'separate' ? 'separate' : 'continue',
     today,
@@ -56,7 +57,9 @@ export const isPastDay = (date, now = new Date()) => toIstYmd(date) < toIstYmd(n
  */
 export const resolveBackdate = async ({ user, date, time = '', reason, now = new Date(), checkReason = true }) => {
   const policy = await getBackdatePolicy(user, now);
-  if (!policy.allowedForUser) throw new AppError('Only an administrator can make back-dated bills', 403);
+  if (!policy.allowedForUser) {
+    throw new AppError(policy.whoCan === 'admins' ? 'This company allows only administrators to make back-dated bills' : 'Your role is not allowed to make back-dated bills', 403);
+  }
   if (!policy.enabled) throw new AppError('Back-dated bills are switched off for this company. An admin can turn them on in Settings, Back-dated bills.', 403);
   const ymd = String(date || '').slice(0, 10);
   istDayStart(ymd); // validates the format

@@ -37,7 +37,13 @@ const companySettingsSchema = new mongoose.Schema(
       // 0 = back to the start of the current financial year; otherwise at most this many days back (still inside the current FY).
       maxDaysBack: { type: Number, default: 0, min: 0, max: 366 },
       // 'continue': next number in the year's normal series. 'separate': own late-entry series, e.g. INV/2026-27/L0001.
-      numbering: { type: String, enum: ['continue', 'separate'], default: 'continue' }
+      numbering: { type: String, enum: ['continue', 'separate'], default: 'continue' },
+      // 'all': every user may make them (in their own branch); 'admins': administrators only.
+      whoCan: { type: String, enum: ['all', 'admins'], default: 'all' }
+    },
+    // Printed bill layout (Advanced, Bill template). Corporate bills have one layout for now.
+    billTemplate: {
+      retail: { type: String, enum: ['classic', 'modern'], default: 'classic' }
     }
   },
   { timestamps: true }

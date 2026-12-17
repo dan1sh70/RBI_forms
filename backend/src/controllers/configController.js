@@ -141,8 +141,9 @@ export const updateCompanySettings = async (req, res, next) => {
     if (req.body.logo !== undefined) req.body.logo = await normaliseLogo(req.body.logo);
     if (req.body.stamp !== undefined) req.body.stamp = await normaliseStamp(req.body.stamp);
     let settings = await CompanySettings.findOne();
-    const bdKey = (b) => JSON.stringify({ enabled: Boolean(b?.enabled), maxDaysBack: Number(b?.maxDaysBack || 0), numbering: b?.numbering || 'continue' });
+    const bdKey = (b) => JSON.stringify({ enabled: Boolean(b?.enabled), maxDaysBack: Number(b?.maxDaysBack || 0), numbering: b?.numbering || 'continue', whoCan: b?.whoCan || 'all' });
     const bdBefore = bdKey(settings?.backdating);
+    const templateBefore = settings?.billTemplate?.retail || 'classic';
     if (!settings) {
       settings = await CompanySettings.create(req.body);
     } else {
@@ -151,9 +152,12 @@ export const updateCompanySettings = async (req, res, next) => {
     }
     await logAudit({ user: req.user, action: 'UPDATE_COMPANY_SETTINGS', resourceType: 'CompanySettings', resourceId: settings._id, req });
     // Switching back-dated bills on or off, or changing how far back, gets its own audit line.
+    if ((settings.billTemplate?.retail || 'classic') !== templateBefore) {
+      await logAudit({ user: req.user, action: 'UPDATE_BILL_TEMPLATE', resourceType: 'CompanySettings', resourceId: settings._id, details: { retail: settings.billTemplate.retail, was: templateBefore }, req });
+    }
     if (bdKey(settings.backdating) !== bdBefore) {
       const b = settings.backdating || {};
-      await logAudit({ user: req.user, action: 'UPDATE_BACKDATING_SETTINGS', resourceType: 'CompanySettings', resourceId: settings._id, details: { enabled: b.enabled, maxDaysBack: b.maxDaysBack, numbering: b.numbering }, req });
+      await logAudit({ user: req.user, action: 'UPDATE_BACKDATING_SETTINGS', resourceType: 'CompanySettings', resourceId: settings._id, details: { enabled: b.enabled, maxDaysBack: b.maxDaysBack, numbering: b.numbering, whoCan: b.whoCan }, req });
     }
     res.json({ success: true, settings });
   } catch (err) {

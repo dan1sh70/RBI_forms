@@ -40,15 +40,21 @@ test('window defaults to the current financial year and can be narrowed in days'
   // Days never reach past the start of the financial year
   const april = policyFromSettings({ backdating: { enabled: true, maxDaysBack: 30 } }, admin, new Date('2026-04-05T10:00:00+05:30'));
   assert.equal(april.earliest, '2026-04-01');
-  assert.equal(policyFromSettings({}, staff, NOW).allowedForUser, false);
+  assert.equal(policyFromSettings({}, staff, NOW).allowedForUser, true);
+  assert.equal(policyFromSettings({ backdating: { whoCan: 'admins' } }, staff, NOW).allowedForUser, false);
+  assert.equal(policyFromSettings({}, { role: 'nobody' }, NOW).allowedForUser, false);
 });
 
-test('only an admin, only when switched on, only with a reason and inside the window', async () => {
+test('only when switched on, by the allowed users, only with a reason and inside the window', async () => {
   await inT(() => CompanySettings.create({ backdating: { enabled: false } }));
   const ok = { date: '2026-12-12', reason: 'System down on 12 Dec, paper bill 0042', now: NOW };
   await assert.rejects(inT(() => resolveBackdate({ ...ok, user: admin })), /switched off/);
   await inT(() => CompanySettings.updateOne({}, { 'backdating.enabled': true }));
-  await assert.rejects(inT(() => resolveBackdate({ ...ok, user: staff })), /Only an administrator/);
+  // Every user may make them by default; a company can limit them to admins
+  await inT(() => resolveBackdate({ ...ok, user: staff }));
+  await inT(() => CompanySettings.updateOne({}, { 'backdating.whoCan': 'admins' }));
+  await assert.rejects(inT(() => resolveBackdate({ ...ok, user: staff })), /only administrators/);
+  await inT(() => resolveBackdate({ ...ok, user: admin }));
   await assert.rejects(inT(() => resolveBackdate({ ...ok, user: admin, reason: 'late' })), /reason/);
   await assert.rejects(inT(() => resolveBackdate({ ...ok, user: admin, date: '2026-12-17' })), /before today/);
   await assert.rejects(inT(() => resolveBackdate({ ...ok, user: admin, date: '2026-03-31' })), /financial year/);

@@ -667,7 +667,12 @@ const drawWatermark = async (pdfDoc, page, fonts, company, warnings) => {
 // It is a Bill of Supply: inter se sale/purchase of foreign currency amongst authorised dealers is GST-exempt.
 const SHADE = rgb(0.9, 0.92, 0.96);
 const MUTED = rgb(0.35, 0.38, 0.45);
-const drawBillOfSupply = async (pdfDoc, page, fonts, { invoice, company, warnings, anchors = {} }) => {
+/**
+ * The one-page cash memo layout. kind 'bos': the corporate Bill of Supply (GST-exempt dealer trade).
+ * kind 'tax': the same clean layout as a retail Tax Invoice (the "Modern" bill template), with GST.
+ */
+const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, warnings, anchors = {} }) => {
+  const tax = kind === 'tax';
   const p = new Painter(page, fonts, warnings);
   const party = invoice.partySnapshot || {};
   const cust = invoice.customerSnapshot || {};
@@ -709,7 +714,7 @@ const drawBillOfSupply = async (pdfDoc, page, fonts, { invoice, company, warning
   const contact = [company.contactNo && `Ph: ${company.contactNo}`, company.emailId && `Email: ${company.emailId}`].filter(Boolean).join('   |   ');
   if (contact) p.text(contact, cx, hy, { size: 7.5, align: 'center', maxWidth: 400 });
   p.line(X0, 98, X1, 98, 1.2);
-  p.text('BILL OF SUPPLY - CASH MEMO', 297.6, 110, { size: 12, bold: true, align: 'center' });
+  p.text(tax ? 'TAX INVOICE - CASH MEMO' : 'BILL OF SUPPLY - CASH MEMO', 297.6, 110, { size: 12, bold: true, align: 'center' });
   p.text(isSale ? '(Sale of foreign currency)' : '(Purchase of foreign currency)', 297.6, 122, { size: 7, align: 'center', color: MUTED });
   if (invoice.status === 'draft') p.text('DRAFT - NOT ISSUED', X1, 110, { size: 8, bold: true, align: 'right', color: rgb(0.75, 0.1, 0.1) });
   if (invoice.status === 'reversed') p.text('REVERSED', X1, 110, { size: 9, bold: true, align: 'right', color: rgb(0.75, 0.1, 0.1) });
@@ -751,7 +756,18 @@ const drawBillOfSupply = async (pdfDoc, page, fonts, { invoice, company, warning
     ['CIN', company.cinNo],
     ['SERVICE', invoice.descriptionOfService || 'Foreign Exchange Services']
   ].filter(([, v]) => v);
-  const rightRows = [
+  const rightRows = tax ? [
+    ['NAME', cust.fullName, 2, true],
+    ['PAN', cust.panNumber],
+    ['PASSPORT NO.', cust.passportNumber],
+    ['NATIONALITY', cust.nationality],
+    ['MOBILE', cust.mobile],
+    ['ADDRESS', cust.residentialAddress, 3],
+    ['STATE CODE', cust.stateCode],
+    ['GSTIN / UIN', cust.gstinUin],
+    ['PURPOSE', invoice.purposeOfVisit],
+    ['COUNTRY TO VISIT', invoice.countryToVisit]
+  ].filter(([, v], i) => i === 0 || v) : [
     ['PARTY NAME', party.partyName || cust.fullName, 2, true],
     ['PARTY CODE', party.partyCode],
     ['CONTACT PERSON', party.contactPerson || cust.fullName],
@@ -801,8 +817,10 @@ const drawBillOfSupply = async (pdfDoc, page, fonts, { invoice, company, warning
   const tx0 = 370;
   const charges = [
     ['Sub Total', invoice.grossInr ?? invoice.baseAmount],
-    ['Taxable Value', invoice.taxableValue || 0],
-    ['GST', invoice.totalTaxes || 0],
+    ['Taxable Value', (tax ? invoice.gstTaxableValue : invoice.taxableValue) || 0],
+    ...(tax && (invoice.taxes || []).length
+      ? invoice.taxes.map((t) => [`${t.code || t.name} @ ${t.percentage}%`, t.amount])
+      : [['GST', invoice.totalTaxes || 0]]),
     ['Service Charge', invoice.totalCommission || 0],
     ['Other Charges', invoice.totalOtherCharges || 0],
     ['TCS', invoice.tcs?.amount || 0],
@@ -874,7 +892,12 @@ const drawBillOfSupply = async (pdfDoc, page, fonts, { invoice, company, warning
   let ny = rEnd + 12;
   p.text('* Please count the amount received before leaving the counter. The company will not accept any liability for shortage thereafter.', X0, ny, { size: 6.6 });
   ny += 9;
-  p.text('Exempt supply: inter se sale / purchase of foreign currency amongst authorised dealers (Notification 12/2017-CT(Rate), Sl. No. 27).', X0, ny, { size: 6.6 });
+  p.text(
+    tax
+      ? 'GST is charged on the value of supply worked out under Rule 32(2)(b) of the CGST Rules, 2017.'
+      : 'Exempt supply: inter se sale / purchase of foreign currency amongst authorised dealers (Notification 12/2017-CT(Rate), Sl. No. 27).',
+    X0, ny, { size: 6.6 }
+  );
 
   // Signatures
   const sl = ny + 46;
@@ -901,8 +924,8 @@ const drawBillOfSupply = async (pdfDoc, page, fonts, { invoice, company, warning
           an.id || '1',
           upper(an.transType || invoice.transactionType),
           an.billDate || fmtDate(invoice.invoiceDate),
-          an.partyCode || party.partyCode,
-          an.panNumber || party.panNumber,
+          an.partyCode || (tax ? String(invoice.customerId || '').slice(-6).toUpperCase() : party.partyCode),
+          an.panNumber || (tax ? cust.panNumber : party.panNumber),
           an.branchCode || invoice.branchCode,
           an.billNumber || invoice.invoiceNumber,
           money(an.billAmount || invoice.grossInr),
@@ -912,8 +935,9 @@ const drawBillOfSupply = async (pdfDoc, page, fonts, { invoice, company, warning
     { size: 7 }
   );
   anchors.contentBottom = aEnd;
-  if (aEnd > PAGE_H - 20) warnings.push('Bill of supply page is very full');
+  if (aEnd > PAGE_H - 20) warnings.push(`${tax ? 'Tax invoice' : 'Bill of supply'} page is very full`);
 };
+const drawBillOfSupply = drawCashMemo('bos');
 
 const STAMP_SIZES = { small: 64, medium: 84, large: 108 };
 
@@ -972,5 +996,19 @@ export const PAGE_DRAWERS = {
   page2: drawFormA2,
   page3: async (pdfDoc, page, fonts, ctx) => drawAnnexure(page, fonts, ctx),
   page4: drawFema,
-  bos: drawBillOfSupply
+  bos: drawBillOfSupply,
+  memo: drawCashMemo('tax') // page 1 in the "Modern" retail bill template
 };
+
+// Bill templates a company can choose from (Advanced, Bill template). Page 1 of a retail bill changes;
+// Form A2, the Annexure and the FEMA declaration keep their fixed RBI layouts.
+export const BILL_TEMPLATES = {
+  retail: [
+    { id: 'classic', name: 'Classic', description: 'The full RBI-style Tax Invoice - Cash Memo, laid out like the pre-printed bill book.' },
+    { id: 'modern', name: 'Modern', description: 'A cleaner one-page cash memo with shaded tables, a logo watermark and GST shown line by line.' }
+  ],
+  corporate: [
+    { id: 'modern', name: 'Modern', description: 'Bill of Supply - Cash Memo for trades with other dealers (GST-exempt).' }
+  ]
+};
+export const retailPage1Drawer = (company) => (company?.billTemplate?.retail === 'modern' ? PAGE_DRAWERS.memo : PAGE_DRAWERS.page1);
