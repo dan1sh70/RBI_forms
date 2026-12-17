@@ -60,19 +60,43 @@ export default function PdfPreviewModal({ documentId, fileName, onClose }) {
 
   useEffect(() => {
     let active = true;
+    let task;
     setPdfDoc(null);
     setError('');
-    pdfjsLib
-      .getDocument({ url: fileUrl, withCredentials: true })
-      .promise.then((doc) => {
-        if (!active) return;
-        setPdfDoc(doc);
-        setNumPages(doc.numPages);
-        setCurrent(1);
-      })
-      .catch(() => active && setError('Could not open this PDF. Try Download instead.'));
+    // Fetch the file ourselves first, so a server error (signed out, database down, file
+    // missing) shows its real reason instead of a generic "could not open".
+    (async () => {
+      let res;
+      try {
+        res = await fetch(fileUrl, { credentials: 'include' });
+      } catch {
+        throw new Error('Could not reach the server. Check that the backend is running.');
+      }
+      if (!res.ok) {
+        let message = '';
+        try {
+          message = (await res.json())?.message || '';
+        } catch { /* not JSON */ }
+        if (res.status === 401) message = 'Your session has ended. Sign in again to view this bill.';
+        else if (/ECONNREFUSED|MongoServerSelectionError|buffering timed out/i.test(message)) {
+          message = 'The server cannot reach its database right now. Restart the backend and try again.';
+        }
+        throw new Error(message || `The server could not send this PDF (error ${res.status}).`);
+      }
+      const data = new Uint8Array(await res.arrayBuffer());
+      if (!active) return;
+      task = pdfjsLib.getDocument({ data });
+      const doc = await task.promise.catch(() => {
+        throw new Error('This file is not a readable PDF. Try Download instead.');
+      });
+      if (!active) return;
+      setPdfDoc(doc);
+      setNumPages(doc.numPages);
+      setCurrent(1);
+    })().catch((err) => active && setError(err.message || 'Could not open this PDF. Try Download instead.'));
     return () => {
       active = false;
+      task?.destroy();
     };
   }, [fileUrl]);
 
