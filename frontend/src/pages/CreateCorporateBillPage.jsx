@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Building2, Plus, Trash2, Send, Save, FileCheck2, Search, Edit3, Info, Calculator, Printer, CheckCircle2, Repeat2, ChevronDown, Keyboard, Clock } from 'lucide-react';
 import api from '../api/client';
-import CurrencyOptions from '../components/CurrencyOptions';
+import CurrencyPicker from '../components/CurrencyPicker';
 import SignaturePad from '../components/SignaturePad';
 import PdfPreviewModal from '../components/PdfPreviewModal';
 import { useAuth } from '../context/AuthContext';
@@ -502,9 +502,7 @@ function CorporateBillForm({ lastIssued, onNext }) {
                     return (
                       <tr key={idx} className="align-top">
                         <td className="py-1.5 pr-2 w-28" data-label="Currency">
-                          <select id={`corp-currency-${idx}`} data-next={`#corp-fe-${idx}`} value={l.currency} onChange={(e) => changeLineCurrency(idx, e.target.value)} className={inputCls}>
-                            <CurrencyOptions currencies={currencies} />
-                          </select>
+                          <CurrencyPicker id={`corp-currency-${idx}`} data-next={`#corp-fe-${idx}`} currencies={currencies} value={l.currency} onChange={(code) => changeLineCurrency(idx, code)} className={inputCls} />
                           <div className={`text-[10px] mt-0.5 ${isSale && stock < Number(l.foreignAmount || 0) ? 'text-rose-600' : 'text-slate-400'}`}>Stock {stock.toLocaleString('en-IN')}</div>
                         </td>
                         <td className="py-1.5 pr-2 w-28" data-label="EX">
