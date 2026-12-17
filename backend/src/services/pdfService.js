@@ -38,11 +38,6 @@ export const generateInvoicePdf = async ({ invoice, user, selectedForms = ['page
   const allowed = corporate ? ['bos'] : ['page1', 'page2', 'page3', 'page4'];
   const wanted = (Array.isArray(selectedForms) ? selectedForms : []).filter((k) => allowed.includes(k));
   const formsToBuild = wanted.length ? wanted : allowed;
-  let issuedByName = '';
-  if (corporate) {
-    const User = (await import('../models/User.js')).default;
-    issuedByName = (await User.findById(invoice.issuedBy || invoice.createdBy).select('name'))?.name || '';
-  }
 
   const pdfDoc = await PDFDocument.create();
   pdfDoc.setTitle(`${invoice.invoiceNumber || 'Draft bill'} - ${company.companyName || ''}`);
@@ -59,7 +54,7 @@ export const generateInvoicePdf = async ({ invoice, user, selectedForms = ['page
   for (const key of formsToBuild) {
     const page = pdfDoc.addPage([A4_WIDTH, A4_HEIGHT]);
     const pageAnchors = corporate ? {} : anchors;
-    await PAGE_DRAWERS[key](pdfDoc, page, fonts, { invoice, company, lrsHistory, warnings, anchors: pageAnchors, issuedByName });
+    await PAGE_DRAWERS[key](pdfDoc, page, fonts, { invoice, company, lrsHistory, warnings, anchors: pageAnchors });
     await drawStamp(pdfDoc, page, corporate ? 'page1' : key, company, pageAnchors, warnings);
   }
 
