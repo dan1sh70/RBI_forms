@@ -4,6 +4,7 @@ import { AppError } from '../utils/AppError.js';
 import { logAudit } from '../services/auditService.js';
 import { movementSummary, transactionRegister, salesToPurchaseRatio, toIstYmd } from '../services/reportService.js';
 import { toExcel, toPdf } from '../services/reportExport.js';
+import { FLM_REPORTS, flmTitle, buildFlmReport } from '../services/flmReports.js';
 import { closeDay, reopenDay } from '../services/dayCloseService.js';
 import { can, assertCan } from '../services/permissions.js';
 
@@ -62,7 +63,7 @@ export const flm1 = async (req, res, next) => {
     const data = await movementSummary({ from: date, to: date, branchCode, instrument });
     const closed = branchCode ? Boolean(await DayClose.exists({ branchCode, businessDate: date })) : null;
     if (req.query.export) {
-      const table = summaryTable(data, 'FLM 1 - Daily Summary and Balance Book', await companyLines([
+      const table = summaryTable(data, 'FLM 1 - Daily Sale Purchase Summary', await companyLines([
         `${instrumentLabel(instrument)}  |  As on: ${date}  |  Branch: ${data.branchCode}${closed ? '  |  Day closed' : ''}`
       ]));
       return send(res, table, req.query.export, `FLM1_${data.branchCode}_${date}`);
@@ -84,12 +85,33 @@ export const flm8 = async (req, res, next) => {
     const instrument = req.query.instrument || 'CN';
     const data = await movementSummary({ from, to, branchCode: branchFor(req), instrument });
     if (req.query.export) {
-      const table = summaryTable(data, 'FLM 8 - Consolidated Summary Statement of Purchases and Sales of Foreign Currency Notes', await companyLines([
+      const table = summaryTable(data, 'FLM 8 - Monthly Sale Purchase Summary', await companyLines([
         `For the month of ${month} (${from} to ${to})  |  Branch: ${data.branchCode}  |  Due to RBI by the 10th of the following month`
       ]));
       return send(res, table, req.query.export, `FLM8_${data.branchCode}_${month}`);
     }
     res.json({ success: true, report: { ...data, month } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Every FLM report under its exact name.
+export const flmCatalog = (req, res) => {
+  res.json({ success: true, reports: FLM_REPORTS.map((r) => ({ ...r, title: flmTitle(r) })) });
+};
+
+export const flmReport = async (req, res, next) => {
+  try {
+    const report = await buildFlmReport(req.params.id, req.query, branchFor(req));
+    const { periodLine, ...table } = report.table;
+    if (req.query.export) {
+      const out = { ...table, subtitle: await companyLines([periodLine]) };
+      const stamp = report.from === report.to ? report.from : `${report.from}_${report.to}`;
+      const base = `${(report.def.code || 'FLM').replace(/\s+/g, '')}_${report.def.name.replace(/[^A-Za-z0-9]+/g, '_')}_${report.branchCode}_${stamp}`;
+      return send(res, out, req.query.export, base);
+    }
+    res.json({ success: true, report: { id: report.def.id, from: report.from, to: report.to, branchCode: report.branchCode, periodLine, ...table } });
   } catch (err) {
     next(err);
   }

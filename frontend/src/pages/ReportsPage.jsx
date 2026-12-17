@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Download, FileSpreadsheet, Lock, Unlock, RefreshCw } from 'lucide-react';
+import { Download, FileSpreadsheet, Lock, Unlock, RefreshCw, Printer } from 'lucide-react';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
@@ -8,9 +8,8 @@ const istToday = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0
 const fmt = (n) => (typeof n === 'number' ? n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : n ?? '');
 
 const TABS = [
-  { id: 'flm1', label: 'FLM 1 Daily Summary' },
+  { id: 'flm', label: 'FLM Reports' },
   { id: 'register', label: 'Purchase & Sales Registers' },
-  { id: 'flm8', label: 'FLM 8 Monthly' },
   { id: 'ratio', label: '75% Sales Ratio' },
   { id: 'dayclose', label: 'Day-End Close' }
 ];
@@ -23,29 +22,62 @@ const INSTRUMENTS = [
 
 const inputCls = 'px-3 py-2 text-sm border border-slate-200 rounded-lg';
 
-// FLM 1 and FLM 8 share a layout: particulars down the side, one column per currency.
-function SummaryGrid({ report }) {
-  if (!report.currencies.length) return <div className="empty-state auto">No stock movement in this period.</div>;
+// Every RBI FLM report, under its exact name (the server holds the same list and builds each one).
+const FLM_LIST = [
+  { id: 'flm1', code: 'FLM 1', name: 'Daily Sale Purchase Summary', period: 'day', instrumentPick: true },
+  { id: 'flm2', code: 'FLM 2', name: 'Encashed TC Balance', period: 'day' },
+  { id: 'flm3', code: 'FLM 3', name: 'Public Purchase', period: 'range' },
+  { id: 'flm4', code: 'FLM 4', name: 'Bulk Purchase', period: 'range' },
+  { id: 'flm5', code: 'FLM 5', name: 'Retail Sale Details of Passenger', period: 'range' },
+  { id: 'flm6', code: 'FLM 6', name: 'Bulk Sale', period: 'range' },
+  { id: 'flm7', code: 'FLM 7', name: 'Surrender Statement', period: 'range' },
+  { id: 'flm8', code: 'FLM 8', name: 'Monthly Sale Purchase Summary', period: 'month', instrumentPick: true },
+  { id: 'flm8n', code: 'FLM 8', name: 'Monthly CN Summary (New Format)', period: 'month' },
+  { id: 'flm9', code: 'FLM 9', name: 'Quarterly CN Summary (New Format)', period: 'quarter' },
+  { id: 'aboveusd', code: '', name: 'Transactions Above USD', period: 'range', usdPick: true }
+];
+const istQuarter = () => {
+  const d = istToday();
+  return `${d.slice(0, 4)}-Q${Math.floor((Number(d.slice(5, 7)) - 1) / 3) + 1}`;
+};
+const quarterOptions = () => {
+  const y = Number(istToday().slice(0, 4));
+  const out = [];
+  for (let yy = y + 1; yy >= y - 3; yy -= 1) for (let q = 4; q >= 1; q -= 1) out.push({ id: `${yy}-Q${q}`, label: `${yy} Q${q} (${['Jan-Mar', 'Apr-Jun', 'Jul-Sep', 'Oct-Dec'][q - 1]})` });
+  return out;
+};
+
+// One generic table for every FLM report: the same columns the PDF and Excel carry.
+function FlmTable({ report }) {
+  if (!report.rows.length) return <div className="empty-state auto">Nothing to report for this period.</div>;
+  const cell = (c, v) => (c.number ? fmt(v) : v ?? '');
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm">
+      <table className="w-full text-xs">
         <thead>
-          <tr className="text-left text-xs font-medium text-slate-500 border-b border-slate-200">
-            <th className="pb-2 pr-4">Particulars</th>
-            {report.currencies.map((c) => (
-              <th key={c} className="pb-2 text-right pr-2">{c}</th>
+          <tr className="text-left font-medium text-slate-500 border-b border-slate-200">
+            {report.columns.map((c) => (
+              <th key={c.key + c.label} className={`pb-2 pr-3 align-bottom ${c.number || c.align === 'right' ? 'text-right' : ''}`}>{c.label}</th>
             ))}
           </tr>
         </thead>
         <tbody className="divide-y divide-[#eef1f7]">
-          {report.rows.map((r) => (
-            <tr key={r.key} className={r.total ? 'font-semibold bg-slate-50' : ''}>
-              <td className="py-1.5 pr-4 text-slate-700">{r.label}</td>
-              {report.currencies.map((c) => (
-                <td key={c} className="py-1.5 text-right pr-2 tabular-nums">{fmt(report.columns[c][r.key])}</td>
+          {report.rows.map((r, i) => (
+            <tr key={i} className={`${r._bold ? 'font-semibold bg-slate-50' : ''} ${r.status === 'reversed' ? 'text-slate-400 line-through' : ''}`}>
+              {report.columns.map((c) => (
+                <td key={c.key + c.label} className={`py-1.5 pr-3 ${c.number || c.align === 'right' ? 'text-right tabular-nums' : ''} ${c.key === 'billNo' ? 'text-teal-700' : ''}`}>
+                  {cell(c, r[c.key])}
+                </td>
               ))}
             </tr>
           ))}
+          {report.totalsRow && (
+            <tr className="font-semibold bg-slate-50">
+              {report.columns.map((c) => (
+                <td key={c.key + c.label} className={`py-1.5 pr-3 ${c.number ? 'text-right tabular-nums' : ''}`}>{cell(c, report.totalsRow[c.key])}</td>
+              ))}
+            </tr>
+          )}
         </tbody>
       </table>
     </div>
@@ -55,7 +87,11 @@ function SummaryGrid({ report }) {
 export default function ReportsPage() {
   const { user, can } = useAuth();
   const isAdmin = user?.role === 'admin';
-  const [tab, setTab] = useState('flm1');
+  const [tab, setTab] = useState('flm');
+  const [flmId, setFlmId] = useState('flm1');
+  const flmDef = FLM_LIST.find((f) => f.id === flmId);
+  const [quarter, setQuarter] = useState(istQuarter());
+  const [minUsd, setMinUsd] = useState('10000');
   const [branchCode, setBranchCode] = useState(isAdmin ? '' : user?.branchCode || '');
   const [date, setDate] = useState(istToday());
   const [month, setMonth] = useState(istToday().slice(0, 7));
@@ -67,7 +103,8 @@ export default function ReportsPage() {
   const [regFormat, setRegFormat] = useState('detail');
   const [loaded, setLoaded] = useState({ tab: null, report: null });
   // Only show a report on the tab it was loaded for, so switching tabs never renders the wrong shape.
-  const report = loaded.tab === tab ? loaded.report : null;
+  const viewKey = tab === 'flm' ? `flm:${flmId}` : tab;
+  const report = loaded.tab === viewKey ? loaded.report : null;
   const [ratioTouched, setRatioTouched] = useState(false);
   const [loading, setLoading] = useState(false);
   const [closes, setCloses] = useState([]);
@@ -75,14 +112,20 @@ export default function ReportsPage() {
 
   const params = () => {
     const p = { branchCode };
-    if (tab === 'flm1') Object.assign(p, { date, instrument });
-    if (tab === 'flm8') Object.assign(p, { month, instrument });
+    if (tab === 'flm') {
+      if (flmDef.period === 'day') p.date = date;
+      if (flmDef.period === 'month') p.month = month;
+      if (flmDef.period === 'quarter') p.quarter = quarter;
+      if (flmDef.period === 'range') Object.assign(p, { from, to });
+      if (flmDef.instrumentPick) p.instrument = instrument;
+      if (flmDef.usdPick) p.minUsd = minUsd;
+    }
     if (tab === 'register') Object.assign(p, { from, to, type: regType, party: regParty, format: regFormat });
     // First view of the ratio tab: let the server pick the current quarter.
     if (tab === 'ratio' && ratioTouched) Object.assign(p, { from, to });
     return p;
   };
-  const path = { flm1: '/reports/flm1', flm8: '/reports/flm8', register: '/reports/register', ratio: '/reports/sales-purchase-ratio' }[tab];
+  const path = { flm: `/reports/flm/${flmId}`, register: '/reports/register', ratio: '/reports/sales-purchase-ratio' }[tab];
 
   const load = async () => {
     if (tab === 'dayclose') {
@@ -93,7 +136,7 @@ export default function ReportsPage() {
     setLoading(true);
     try {
       const { data } = await api.get(path, { params: params() });
-      setLoaded({ tab, report: data.report });
+      setLoaded({ tab: viewKey, report: data.report });
       if (tab === 'ratio') {
         setFrom(data.report.from);
         setTo(data.report.to);
@@ -108,7 +151,23 @@ export default function ReportsPage() {
 
   useEffect(() => {
     load();
-  }, [tab]);
+  }, [tab, flmId]);
+
+  // Print: open the RBI-format PDF in a new tab and bring up the print dialog there.
+  const print = async () => {
+    const w = window.open('', '_blank');
+    try {
+      const res = await api.get(path, { params: { ...params(), export: 'pdf' }, responseType: 'blob' });
+      const url = URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
+      if (w) {
+        w.location.href = url;
+        w.onload = () => w.print();
+      } else window.open(url, '_blank');
+    } catch {
+      w?.close();
+      toast.error('Could not open the report for printing');
+    }
+  };
 
   const download = async (type) => {
     try {
@@ -195,18 +254,35 @@ export default function ReportsPage() {
         ))}
       </div>
 
+      {tab === 'flm' && (
+        <div className="bg-white rounded-xl border border-slate-200 p-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1">
+          {FLM_LIST.map((f) => (
+            <button
+              key={f.id}
+              onClick={() => setFlmId(f.id)}
+              className={`text-left px-3 py-2 rounded-lg text-sm ${flmId === f.id ? 'bg-navy-800 text-white' : 'hover:bg-slate-50 text-slate-700'}`}
+            >
+              {f.code && <span className="font-semibold mr-1.5">{f.code}</span>}
+              {f.name}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-4">
         <div className="flex flex-wrap items-end gap-3">
           {branchInput}
-          {tab === 'flm1' && labelled('As on', <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} />)}
-          {tab === 'flm8' && labelled('Month', <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className={inputCls} />)}
-          {(tab === 'register' || tab === 'ratio') && (
+          {tab === 'flm' && flmDef.period === 'day' && labelled('As on', <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} />)}
+          {tab === 'flm' && flmDef.period === 'month' && labelled('Month', <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className={inputCls} />)}
+          {tab === 'flm' && flmDef.period === 'quarter' && labelled('Quarter', select(quarter, setQuarter, quarterOptions()))}
+          {tab === 'flm' && flmDef.usdPick && labelled('USD and above', <input type="number" min="1" value={minUsd} onChange={(e) => setMinUsd(e.target.value)} className={`${inputCls} w-32`} />)}
+          {(tab === 'register' || tab === 'ratio' || (tab === 'flm' && flmDef.period === 'range')) && (
             <>
               {labelled('From', <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={inputCls} />)}
               {labelled('To', <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={inputCls} />)}
             </>
           )}
-          {(tab === 'flm1' || tab === 'flm8') && labelled('Instrument', select(instrument, setInstrument, INSTRUMENTS))}
+          {tab === 'flm' && flmDef.instrumentPick && labelled('Instrument', select(instrument, setInstrument, INSTRUMENTS))}
           {tab === 'register' && (
             <>
               {labelled('Register', select(regType, setRegType, [{ id: 'Sale', label: 'Sales' }, { id: 'Purchase', label: 'Purchases' }]))}
@@ -233,25 +309,20 @@ export default function ReportsPage() {
               <button onClick={() => download('pdf')} className="inline-flex items-center gap-1.5 px-3 py-2 text-sm border border-slate-200 rounded-lg">
                 <Download className="w-4 h-4 text-rose-700" /> PDF
               </button>
+              <button onClick={print} className="inline-flex items-center gap-1.5 px-3 py-2 text-sm border border-slate-200 rounded-lg">
+                <Printer className="w-4 h-4 text-slate-600" /> Print
+              </button>
             </>
           )}
         </div>
 
-        {tab === 'flm1' && report && (
+        {tab === 'flm' && report && (
           <>
-            <div className="text-xs text-slate-500">
-              Daily Summary and Balance Book (Annex IV) · {report.branchCode === 'ALL' ? 'All branches' : report.branchCode} · {report.from}
-              {report.dayClosed && <span className="ml-2 px-2 py-0.5 rounded-full bg-navy-800 hover:bg-navy-700 text-white">Day closed</span>}
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">{report.title}</h2>
+              <div className="text-xs text-slate-500">{report.periodLine}</div>
             </div>
-            <SummaryGrid report={report} />
-          </>
-        )}
-        {tab === 'flm8' && report && (
-          <>
-            <div className="text-xs text-slate-500">
-              Monthly consolidated statement for {report.month}. FFMCs submit this to RBI through APConnect by the 10th of the next month.
-            </div>
-            <SummaryGrid report={report} />
+            <FlmTable report={report} />
           </>
         )}
 

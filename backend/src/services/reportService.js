@@ -46,7 +46,14 @@ export const SUMMARY_ROWS = [
 ];
 
 const r2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
-const emptyColumn = () => Object.fromEntries(SUMMARY_ROWS.map((r) => [r.key, 0]));
+// purchaseInr / saleInr ride along for the new-format FLM 8 / FLM 9 (INR value of the period's deals).
+const emptyColumn = () => ({ ...Object.fromEntries(SUMMARY_ROWS.map((r) => [r.key, 0])), purchaseInr: 0, saleInr: 0 });
+const PURCHASE_LINES = new Set(['purchasePublic', 'purchaseAdMc', 'purchaseImport']);
+const SALE_LINES = new Set(['salePublic', 'saleAdFfmc', 'saleExport']);
+const addInr = (c, line, inr) => {
+  if (PURCHASE_LINES.has(line)) c.purchaseInr += inr;
+  if (SALE_LINES.has(line)) c.saleInr += inr;
+};
 
 /**
  * Currency-wise movement summary for a period: the engine behind FLM 1 (one day) and
@@ -93,10 +100,14 @@ export const movementSummary = async ({ from, to, branchCode = null, instrument 
       if (!line) continue;
       // A reversal moves stock the opposite way to the original, so it reduces that line.
       c[line] -= e.qtyIn + e.qtyOut;
+      addInr(c, line, -(e.inrValue || 0));
       continue;
     }
     const line = SUMMARY_LINE[e.category];
-    if (line) c[line] += e.qtyIn + e.qtyOut;
+    if (line) {
+      c[line] += e.qtyIn + e.qtyOut;
+      addInr(c, line, e.inrValue || 0);
+    }
   }
 
   for (const c of Object.values(columns)) {
@@ -120,13 +131,15 @@ const PURCHASE_COUNTERPARTIES = {
   dealers: ['ad_ffmc', 'rmc', 'franchisee', 'foreign_correspondent']
 };
 
-export const transactionRegister = async ({ from, to, branchCode = null, transactionType = 'Sale', party = 'public', instruments = null, format = 'detail' }) => {
+export const transactionRegister = async ({ from, to, branchCode = null, transactionType = 'Sale', party = 'public', instruments = null, format = 'detail', minUsd = null }) => {
   const match = {
-    transactionType,
     status: { $in: ['issued', 'reversed'] },
-    invoiceDate: { $gte: istDayStart(from), $lt: istDayEnd(to) },
-    counterpartyType: { $in: PURCHASE_COUNTERPARTIES[party] || PURCHASE_COUNTERPARTIES.public }
+    invoiceDate: { $gte: istDayStart(from), $lt: istDayEnd(to) }
   };
+  // transactionType / party 'all' widen the register (used by the "Transactions above USD" listing).
+  if (transactionType !== 'all') match.transactionType = transactionType;
+  if (party !== 'all') match.counterpartyType = { $in: PURCHASE_COUNTERPARTIES[party] || PURCHASE_COUNTERPARTIES.public };
+  if (minUsd !== null) match.usdEquivalent = { $gte: Number(minUsd) };
   if (branchCode) match.branchCode = String(branchCode).toUpperCase();
   const invoices = await Invoice.find(match).sort({ invoiceDate: 1, invoiceNumber: 1 }).populate('customerId').lean();
 
@@ -141,6 +154,8 @@ export const transactionRegister = async ({ from, to, branchCode = null, transac
         billNo: inv.invoiceNumber,
         branchCode: inv.branchCode,
         status: inv.status,
+        transactionType: inv.transactionType,
+        usdEquivalent: inv.usdEquivalent || 0,
         name: snap.fullName,
         address: snap.residentialAddress,
         pan: snap.panNumber,
@@ -150,6 +165,8 @@ export const transactionRegister = async ({ from, to, branchCode = null, transac
         purposeCode: inv.formA2?.purposeCode || '',
         purpose: inv.purposeOfVisit || inv.formA2?.purposeDescription || '',
         durationDays: inv.formA2?.durationDays || '',
+        ticketNo: inv.formA2?.airlineTicketNo || '',
+        dateOfTravel: inv.formA2?.dateOfTravel || '',
         counterpartyType: inv.counterpartyType,
         currency: item.currency,
         instrument: item.instrument || 'CN',
