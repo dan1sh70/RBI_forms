@@ -17,6 +17,13 @@ import {
   listSuperadmins,
   createSuperadmin
 } from '../controllers/platformController.js';
+import {
+  listOrganisations,
+  createOrganisation,
+  updateOrganisation,
+  listOrganisationEmployees,
+  createOrganisationEmployee
+} from '../controllers/organisationController.js';
 
 // The superadmin portal: companies, subscriptions, plans and the platform audit log.
 const router = Router();
@@ -32,6 +39,11 @@ router.post('/tenants/:id/activate', activateTenant);
 router.post('/tenants/:id/subscription', updateSubscription);
 router.post('/tenants/:id/users', createTenantUser);
 router.put('/tenants/:id/users/:userId', updateTenantUser);
+router.get('/organisations', listOrganisations);
+router.post('/organisations', createOrganisation);
+router.put('/organisations/:id', updateOrganisation);
+router.get('/organisations/:id/employees', listOrganisationEmployees);
+router.post('/organisations/:id/employees', createOrganisationEmployee);
 router.get('/plans', listPlans);
 router.post('/plans', upsertPlan);
 router.put('/plans/:id', upsertPlan);

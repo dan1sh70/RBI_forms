@@ -8,19 +8,19 @@ import Invoice from '../models/Invoice.js';
 import AuditLog from '../models/AuditLog.js';
 import { AppError } from '../utils/AppError.js';
 import { logAudit } from '../services/auditService.js';
-import { addDays, addMonths, endOfDay, provisionTenant, tenantSummary } from '../services/tenantService.js';
+import { addDays, addMonths, applyCustomPlan, applyPlan, assertUserSeat, customLimits, customPrice, endOfDay, provisionTenant, tenantSummary } from '../services/tenantService.js';
 
 // Everything here is the superadmin's portal: it works across all companies.
 
-const oid = (id) => {
+export const oid = (id) => {
   if (!mongoose.isValidObjectId(id)) throw new AppError('Invalid id', 400);
   return new mongoose.Types.ObjectId(String(id));
 };
 
-const audit = (req, action, tenant, details = {}) =>
+export const audit = (req, action, tenant, details = {}) =>
   logAudit({ user: req.user, action, resourceType: 'Tenant', resourceId: tenant._id, details: { tenantId: String(tenant._id), company: tenant.name, ...details }, req, tenantId: null });
 
-const findTenant = async (id) => {
+export const findTenant = async (id) => {
   const tenant = await Tenant.findById(oid(id));
   if (!tenant) throw new AppError('Company not found', 404);
   return tenant;
@@ -28,7 +28,7 @@ const findTenant = async (id) => {
 
 const COMPANY_USER_ROLES = ['admin', 'manager', 'staff', 'vendor'];
 
-const strongEnough = (pw) => typeof pw === 'string' && pw.length >= 8;
+export const strongEnough = (pw) => typeof pw === 'string' && pw.length >= 8;
 
 /** Rows for the companies table: subscription state, usage and activity, per company. */
 const withStats = async (tenants) => {
@@ -135,7 +135,8 @@ export const createTenant = async (req, res, next) => {
     const code = String(b.code).trim().toUpperCase();
     if (await Tenant.exists({ code })) return next(new AppError(`Company code ${code} is taken`, 409));
 
-    const plan = b.planId ? await Plan.findById(oid(b.planId)) : null;
+    const custom = b.planId === 'custom';
+    const plan = b.planId && !custom ? await Plan.findById(oid(b.planId)) : null;
     const start = b.startDate ? new Date(b.startDate) : new Date();
     const type = b.subscriptionType === 'paid' ? 'paid' : 'trial';
     let endDate;
@@ -154,10 +155,13 @@ export const createTenant = async (req, res, next) => {
       planId: plan?._id || null,
       planName: plan?.name || 'Custom',
       subscription: { type, startDate: start, endDate },
-      limits: {
-        maxUsers: Number(b.maxUsers || plan?.maxUsers || 5),
-        maxBranches: Number(b.maxBranches || plan?.maxBranches || 1)
-      },
+      limits: custom
+        ? customLimits(b)
+        : {
+            maxUsers: Number(b.maxUsers || plan?.maxUsers || 5),
+            maxBranches: Number(b.maxBranches || plan?.maxBranches || 1)
+          },
+      customPriceInr: custom ? customPrice(b.priceInr) : 0,
       renewals: [
         {
           byName: req.user.name,
@@ -197,23 +201,27 @@ export const createTenant = async (req, res, next) => {
 export const updateTenant = async (req, res, next) => {
   try {
     const tenant = await findTenant(req.params.id);
-    const before = { planName: tenant.planName, limits: { maxUsers: tenant.limits.maxUsers, maxBranches: tenant.limits.maxBranches } };
+    const before = { planName: tenant.planName, limits: { ...tenant.toObject().limits }, priceInr: tenant.customPriceInr };
     for (const k of ['name', 'contactName', 'contactEmail', 'contactPhone', 'city', 'gstinNo', 'notes']) {
       if (req.body[k] !== undefined) tenant[k] = req.body[k];
     }
-    if (req.body.planId !== undefined) {
+    if (req.body.planId === 'custom') {
+      applyCustomPlan(tenant, req.body);
+    } else if (req.body.planId !== undefined) {
       const plan = req.body.planId ? await Plan.findById(oid(req.body.planId)) : null;
       tenant.planId = plan?._id || null;
       tenant.planName = plan?.name || 'Custom';
-      if (plan && req.body.applyPlanLimits !== false) {
-        tenant.limits.maxUsers = plan.maxUsers;
-        tenant.limits.maxBranches = plan.maxBranches;
+      if (plan) {
+        tenant.limits.maxUsersPerBranch = 0;
+        tenant.customPriceInr = 0;
       }
+      if (plan && req.body.applyPlanLimits !== false) applyPlan(tenant, plan);
     }
-    if (req.body.maxUsers !== undefined) tenant.limits.maxUsers = Math.max(1, Number(req.body.maxUsers));
-    if (req.body.maxBranches !== undefined) tenant.limits.maxBranches = Math.max(1, Number(req.body.maxBranches));
+    const ownLimits = req.body.planId !== 'custom'; // a custom plan works its totals out itself
+    if (ownLimits && req.body.maxUsers !== undefined) tenant.limits.maxUsers = Math.max(1, Number(req.body.maxUsers));
+    if (ownLimits && req.body.maxBranches !== undefined) tenant.limits.maxBranches = Math.max(1, Number(req.body.maxBranches));
     await tenant.save();
-    await audit(req, 'UPDATE_COMPANY', tenant, { before, after: { planName: tenant.planName, limits: tenant.limits } });
+    await audit(req, 'UPDATE_COMPANY', tenant, { before, after: { planName: tenant.planName, limits: { ...tenant.toObject().limits }, priceInr: tenant.customPriceInr } });
     res.json({ success: true, tenant: tenantSummary(tenant) });
   } catch (err) {
     next(err);
@@ -272,14 +280,11 @@ export const updateSubscription = async (req, res, next) => {
     if (type === 'paid' && tenant.subscription.type === 'trial') tenant.subscription.startDate = new Date();
     tenant.subscription.type = type;
     tenant.subscription.endDate = toDate;
-    if (b.planId) {
+    if (b.planId === 'custom') {
+      applyCustomPlan(tenant, b);
+    } else if (b.planId) {
       const plan = await Plan.findById(oid(b.planId));
-      if (plan) {
-        tenant.planId = plan._id;
-        tenant.planName = plan.name;
-        tenant.limits.maxUsers = plan.maxUsers;
-        tenant.limits.maxBranches = plan.maxBranches;
-      }
+      if (plan) applyPlan(tenant, plan);
     }
     tenant.renewals.push({
       byName: req.user.name,
@@ -307,9 +312,18 @@ export const createTenantUser = async (req, res, next) => {
     if (!name || !email || !password) return next(new AppError('Name, email and password are required', 400));
     if (!COMPANY_USER_ROLES.includes(role)) return next(new AppError('Unknown role', 400));
     if (!strongEnough(password)) return next(new AppError('Password must be at least 8 characters', 400));
-    const active = await User.countDocuments({ tenantId: tenant._id, isActive: true });
-    if (active >= tenant.limits.maxUsers) return next(new AppError(`${tenant.name} is at its limit of ${tenant.limits.maxUsers} active users. Raise the limit first.`, 400));
-    const branch = branchCode || (await Branch.findOne({ tenantId: tenant._id, isActive: true }).sort({ createdAt: 1 }))?.code || 'HO-01';
+    const branches = await Branch.find({ tenantId: tenant._id, isActive: true }).sort({ createdAt: 1 }).select('code');
+    let branch = branchCode || branches[0]?.code || 'HO-01';
+    // No branch asked for: use the first one that still has room on the plan.
+    if (!branchCode && tenant.limits.maxUsersPerBranch) {
+      for (const { code } of branches) {
+        if ((await User.countDocuments({ tenantId: tenant._id, isActive: true, branchCode: code })) < tenant.limits.maxUsersPerBranch) {
+          branch = code;
+          break;
+        }
+      }
+    }
+    await assertUserSeat(branch, { tenantId: tenant._id, who: 'platform' });
     const user = await User.create({ name, email: String(email).toLowerCase(), password, role, branchCode: branch, tenantId: tenant._id });
     await audit(req, 'CREATE_COMPANY_USER', tenant, { email: user.email, role });
     res.status(201).json({ success: true, user: { _id: user._id, name: user.name, email: user.email, role: user.role } });
@@ -326,10 +340,7 @@ export const updateTenantUser = async (req, res, next) => {
     const changes = {};
     if (req.body.isActive !== undefined) {
       const on = req.body.isActive === true || req.body.isActive === 'true';
-      if (on && !user.isActive) {
-        const active = await User.countDocuments({ tenantId: tenant._id, isActive: true });
-        if (active >= tenant.limits.maxUsers) return next(new AppError(`${tenant.name} is at its limit of ${tenant.limits.maxUsers} active users. Raise the limit first.`, 400));
-      }
+      if (on && !user.isActive) await assertUserSeat(user.branchCode, { tenantId: tenant._id, who: 'platform' });
       user.isActive = on;
       changes.isActive = on;
     }

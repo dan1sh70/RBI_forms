@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
-  LayoutDashboard, Building2, Layers, ScrollText, ShieldCheck, LogOut, Plus, Search,
+  LayoutDashboard, Building2, Layers, ScrollText, ShieldCheck, LogOut, Plus, Search, Network,
   ChevronRight, PanelLeftClose, PanelLeftOpen, Menu, X
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -15,6 +15,7 @@ const navGroups = [
     items: [
       { to: '/platform', label: 'Overview', icon: LayoutDashboard, end: true },
       { to: '/platform/companies', label: 'Companies', icon: Building2 },
+      { to: '/platform/organisations', label: 'Organisations', icon: Network },
       { to: '/platform/plans', label: 'Plans', icon: Layers }
     ]
   },
@@ -31,6 +32,8 @@ const titles = {
   '/platform': 'Overview',
   '/platform/companies': 'Companies',
   [NEW_COMPANY]: 'New company',
+  '/platform/organisations': 'Organisations & Agencies',
+  '/platform/organisations/new': 'New organisation',
   '/platform/plans': 'Plans',
   '/platform/audit': 'Audit log',
   '/platform/admins': 'Superadmins'

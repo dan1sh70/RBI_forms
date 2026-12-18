@@ -40,8 +40,10 @@ const tenantSchema = new mongoose.Schema(
     },
     limits: {
       maxUsers: { type: Number, default: 5, min: 1 },
-      maxBranches: { type: Number, default: 1, min: 1 }
+      maxBranches: { type: Number, default: 1, min: 1 },
+      maxUsersPerBranch: { type: Number, default: 0, min: 0 } // custom plans; 0 = no limit per branch
     },
+    customPriceInr: { type: Number, default: 0, min: 0 }, // agreed price of a custom plan
     renewals: { type: [renewalSchema], default: [] },
     notes: { type: String, default: '' },
     isDefault: { type: Boolean, default: false }, // the company the pre-existing data was moved into

@@ -1,11 +1,4 @@
 import { Router } from 'express';
-import {
-  listOrganisations,
-  createOrganisation,
-  updateOrganisation,
-  listOrganisationEmployees,
-  createOrganisationEmployee
-} from '../controllers/organisationController.js';
 import { protect, authorize, companyUsersOnly } from '../middleware/auth.js';
 import { requirePermission } from '../services/permissions.js';
 import { lookupByPan, scanKyc, lastBillForCustomer, listCustomers, getCustomer, createCustomer, updateCustomer } from '../controllers/customerController.js';
@@ -134,13 +127,6 @@ router.post('/forms/submissions', createFormSubmission);
 // Payments
 router.get('/payments', listPayments);
 router.post('/payments', createPayment);
-
-// Organisations / Agencies
-router.get('/organisations', authorize('admin', 'agency_admin'), listOrganisations);
-router.post('/organisations', authorize('admin'), createOrganisation);
-router.put('/organisations/:id', authorize('admin', 'agency_admin'), updateOrganisation);
-router.get('/organisations/:id/employees', authorize('admin', 'agency_admin'), listOrganisationEmployees);
-router.post('/organisations/:id/employees', authorize('admin', 'agency_admin'), createOrganisationEmployee);
 
 // Configs
 router.get('/taxes', listTaxes);

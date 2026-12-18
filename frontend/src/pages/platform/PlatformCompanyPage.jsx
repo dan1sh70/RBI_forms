@@ -4,7 +4,7 @@ import toast from 'react-hot-toast';
 import { ArrowLeft, Ban, CalendarPlus, CalendarClock, KeyRound, Pencil, PlayCircle, UserPlus } from 'lucide-react';
 import api from '../../api/client';
 import {
-  StateBadge, DaysLeft, Usage, Field, Modal, inputCls, btnPrimary, btnGhost, btnDanger,
+  CustomPlanFields, customPlanValues, StateBadge, DaysLeft, Usage, Field, Modal, inputCls, btnPrimary, btnGhost, btnDanger,
   fmtDate, fmtDateTime, fmtInr, toInputDate, actionLabel, describeDetails
 } from './ui';
 
@@ -95,6 +95,18 @@ export default function PlatformCompanyPage() {
           <div className="mt-5 pt-4 border-t border-[#eef1f7] flex flex-wrap gap-8">
             <Usage label="Active users" used={t.usage.users} max={t.limits.maxUsers} />
             <Usage label="Active branches" used={t.usage.branches} max={t.limits.maxBranches} />
+            {t.limits.maxUsersPerBranch > 0 && (
+              <div>
+                <div className="text-[11.5px] text-slate-500 mb-1">Employees per branch</div>
+                <div className="font-semibold text-navy-800 tabular-nums">up to {t.limits.maxUsersPerBranch}</div>
+              </div>
+            )}
+            {t.customPriceInr > 0 && (
+              <div>
+                <div className="text-[11.5px] text-slate-500 mb-1">Custom price</div>
+                <div className="font-semibold text-navy-800 tabular-nums">{fmtInr(t.customPriceInr)}</div>
+              </div>
+            )}
             <div>
               <div className="text-[11.5px] text-slate-500 mb-1">Bills issued</div>
               <div className="font-semibold text-navy-800 tabular-nums">{t.invoiceCount}</div>
@@ -228,7 +240,7 @@ export default function PlatformCompanyPage() {
 
 function RenewModal({ t, plans, busy, onClose, onSave }) {
   const plan = plans.find((p) => String(p._id) === String(t.planId));
-  const [f, setF] = useState({ months: String(plan?.billingCycleMonths || 12), days: '', planId: t.planId || '', amountInr: plan ? String(plan.priceInr) : '', reference: '', note: '', subscriptionType: 'paid' });
+  const [f, setF] = useState({ months: String(plan?.billingCycleMonths || 12), days: '', planId: t.planId || (t.limits.maxUsersPerBranch ? 'custom' : ''), ...customPlanValues(t), amountInr: plan ? String(plan.priceInr) : t.customPriceInr ? String(t.customPriceInr) : '', reference: '', note: '', subscriptionType: 'paid' });
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const end = t.subscription.endDate && new Date(t.subscription.endDate) > new Date() ? new Date(t.subscription.endDate) : new Date();
   const preview = new Date(end);
@@ -242,7 +254,9 @@ function RenewModal({ t, plans, busy, onClose, onSave }) {
         <Field label="Add days"><input type="number" min={0} className={inputCls} value={f.days} onChange={set('days')} /></Field>
         <Field label="Plan">
           <select className={inputCls} value={f.planId} onChange={set('planId')}>
+            {!t.planId && !t.limits.maxUsersPerBranch && <option value="">Keep current limits</option>}
             {plans.map((p) => <option key={p._id} value={p._id}>{p.name} · {p.maxUsers} users · {p.maxBranches} br.</option>)}
+            <option value="custom">Custom</option>
           </select>
         </Field>
         <Field label="Type">
@@ -254,6 +268,7 @@ function RenewModal({ t, plans, busy, onClose, onSave }) {
         <Field label="Amount received (₹)"><input type="number" min={0} className={inputCls} value={f.amountInr} onChange={set('amountInr')} /></Field>
         <Field label="Payment reference"><input className={inputCls} placeholder="NEFT / UPI / cheque" value={f.reference} onChange={set('reference')} /></Field>
       </div>
+      {f.planId === 'custom' && <CustomPlanFields f={f} set={set} />}
       <Field label="Note"><input className={inputCls} value={f.note} onChange={set('note')} /></Field>
       <div className="rounded-lg bg-navy-50 px-3 py-2 text-sm text-navy-800">New end date: <span className="font-semibold">{fmtDate(preview)}</span></div>
     </Modal>
@@ -287,8 +302,9 @@ function SuspendModal({ t, busy, onClose, onSave }) {
 function EditModal({ t, plans, busy, onClose, onSave }) {
   const [f, setF] = useState({
     name: t.name, contactName: t.contactName, contactEmail: t.contactEmail, contactPhone: t.contactPhone, city: t.city, gstinNo: t.gstinNo, notes: t.notes,
-    planId: t.planId || '', maxUsers: t.limits.maxUsers, maxBranches: t.limits.maxBranches
+    planId: t.planId || (t.limits.maxUsersPerBranch ? 'custom' : ''), priceInr: '', maxUsersPerBranch: '', ...customPlanValues(t), maxUsers: t.limits.maxUsers, maxBranches: t.limits.maxBranches
   });
+  const custom = f.planId === 'custom';
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const pickPlan = (e) => {
     const p = plans.find((x) => x._id === e.target.value);
@@ -304,13 +320,20 @@ function EditModal({ t, plans, busy, onClose, onSave }) {
         <Field label="City"><input className={inputCls} value={f.city} onChange={set('city')} /></Field>
         <Field label="Plan">
           <select className={inputCls} value={f.planId} onChange={pickPlan}>
-            <option value="">Custom</option>
+            {!t.planId && !t.limits.maxUsersPerBranch && <option value="">Keep current limits</option>}
             {plans.map((p) => <option key={p._id} value={p._id}>{p.name}</option>)}
+            <option value="custom">Custom</option>
           </select>
         </Field>
         <Field label="GSTIN"><input className={inputCls} value={f.gstinNo} onChange={set('gstinNo')} /></Field>
-        <Field label="Max active users"><input type="number" min={1} className={inputCls} value={f.maxUsers} onChange={set('maxUsers')} /></Field>
-        <Field label="Max active branches"><input type="number" min={1} className={inputCls} value={f.maxBranches} onChange={set('maxBranches')} /></Field>
+        {custom ? (
+          <div className="col-span-2"><CustomPlanFields f={f} set={set} /></div>
+        ) : (
+          <>
+            <Field label="Max active users"><input type="number" min={1} className={inputCls} value={f.maxUsers} onChange={set('maxUsers')} /></Field>
+            <Field label="Max active branches"><input type="number" min={1} className={inputCls} value={f.maxBranches} onChange={set('maxBranches')} /></Field>
+          </>
+        )}
         <Field label="Internal notes" className="col-span-2"><textarea rows={2} className={`${inputCls} h-auto py-2`} value={f.notes} onChange={set('notes')} /></Field>
       </div>
     </Modal>

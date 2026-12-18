@@ -10,6 +10,8 @@ const PlatformOverviewPage = lazy(() => import('./pages/platform/PlatformOvervie
 const PlatformCompaniesPage = lazy(() => import('./pages/platform/PlatformCompaniesPage'));
 const PlatformCompanyPage = lazy(() => import('./pages/platform/PlatformCompanyPage'));
 const PlatformNewCompanyPage = lazy(() => import('./pages/platform/PlatformNewCompanyPage'));
+const PlatformOrganisationsPage = lazy(() => import('./pages/platform/PlatformOrganisationsPage'));
+const PlatformNewOrganisationPage = lazy(() => import('./pages/platform/PlatformNewOrganisationPage'));
 const PlatformPlansPage = lazy(() => import('./pages/platform/PlatformPlansPage'));
 const PlatformAuditPage = lazy(() => import('./pages/platform/PlatformAuditPage'));
 const PlatformAdminsPage = lazy(() => import('./pages/platform/PlatformAdminsPage'));
@@ -25,8 +27,6 @@ const StaffPage = lazy(() => import('./pages/StaffPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const StockPage = lazy(() => import('./pages/StockPage'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage'));
-const OrganisationsPage = lazy(() => import('./pages/OrganisationsPage'));
-const OrganisationCreatePage = lazy(() => import('./pages/OrganisationCreatePage'));
 const CustomerFormPage = lazy(() => import('./pages/CustomerFormPage'));
 const TaxInvoiceFormPage = lazy(() => import('./pages/TaxInvoiceFormPage'));
 const FormA2Page = lazy(() => import('./pages/FormA2Page'));
@@ -87,6 +87,8 @@ export default function App() {
             <Route path="companies" element={<PlatformCompaniesPage />} />
             <Route path="companies/new" element={<PlatformNewCompanyPage />} />
             <Route path="companies/:id" element={<PlatformCompanyPage />} />
+            <Route path="organisations" element={<PlatformOrganisationsPage />} />
+            <Route path="organisations/new" element={<PlatformNewOrganisationPage />} />
             <Route path="plans" element={<PlatformPlansPage />} />
             <Route path="audit" element={<PlatformAuditPage />} />
             <Route path="admins" element={<PlatformAdminsPage />} />
@@ -124,8 +126,8 @@ export default function App() {
             <Route path="pdfs" element={<PdfDocumentsPage />} />
             <Route path="payments" element={<PaymentsPage />} />
             <Route path="staff" element={<StaffPage />} />
-            <Route path="organisations" element={<OrganisationsPage />} />
-            <Route path="organisations/new" element={<OrganisationCreatePage />} />
+            {/* Organisations moved to the superadmin portal; old links go home. */}
+            <Route path="organisations/*" element={<Navigate to="/" replace />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>
         </Routes>

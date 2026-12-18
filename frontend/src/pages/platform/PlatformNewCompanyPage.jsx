@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { ArrowLeft } from 'lucide-react';
 import api from '../../api/client';
-import { Field, inputCls, btnPrimary, btnGhost, fmtInr, fmtDate } from './ui';
+import { CustomPlanFields, Field, inputCls, btnPrimary, btnGhost, fmtInr, fmtDate } from './ui';
 
 const codeFrom = (name) =>
   name
@@ -20,7 +20,7 @@ export default function PlatformNewCompanyPage() {
   const [f, setF] = useState({
     name: '', code: '', city: '', gstinNo: '', contactPhone: '',
     adminName: '', adminEmail: '', adminPassword: '',
-    planId: '', subscriptionType: 'trial', trialDays: '', months: '', amountInr: '', reference: '', notes: ''
+    planId: '', maxBranches: '', maxUsersPerBranch: '', priceInr: '', subscriptionType: 'trial', trialDays: '', months: '', amountInr: '', reference: '', notes: ''
   });
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
 
@@ -28,10 +28,12 @@ export default function PlatformNewCompanyPage() {
     api.get('/platform/plans').then((r) => {
       const active = r.data.items.filter((p) => p.isActive);
       setPlans(active);
-      if (active[0]) setF((x) => ({ ...x, planId: active[0]._id }));
+      // Don't undo a choice made while the plans were still loading.
+      if (active[0]) setF((x) => ({ ...x, planId: x.planId || active[0]._id }));
     });
   }, []);
 
+  const custom = f.planId === 'custom';
   const plan = plans.find((p) => p._id === f.planId);
   const endsOn = useMemo(() => {
     const d = new Date();
@@ -93,7 +95,7 @@ export default function PlatformNewCompanyPage() {
 
       <section className="card p-5 space-y-4">
         <h2 className="step-title"><span className="step-num">3</span> Plan and subscription</h2>
-        <div className="grid sm:grid-cols-3 gap-3">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {plans.map((p) => (
             <button type="button" key={p._id} onClick={() => setF((x) => ({ ...x, planId: p._id }))}
               className={`text-left rounded-xl border p-4 transition-colors ${f.planId === p._id ? 'border-navy-700 bg-navy-50 ring-1 ring-navy-700' : 'border-slate-200 hover:border-navy-300'}`}>
@@ -102,7 +104,14 @@ export default function PlatformNewCompanyPage() {
               <div className="text-xs text-slate-600 mt-2">{p.maxUsers} users · {p.maxBranches} branch{p.maxBranches === 1 ? '' : 'es'}</div>
             </button>
           ))}
+          <button type="button" data-testid="plan-custom" onClick={() => setF((x) => ({ ...x, planId: 'custom' }))}
+            className={`text-left rounded-xl border p-4 transition-colors ${custom ? 'border-navy-700 bg-navy-50 ring-1 ring-navy-700' : 'border-dashed border-slate-300 hover:border-navy-300'}`}>
+            <div className="font-semibold text-navy-800">Custom</div>
+            <div className="text-xs text-slate-500 mt-0.5">Your own price</div>
+            <div className="text-xs text-slate-600 mt-2">Set branches and employees</div>
+          </button>
         </div>
+        {custom && <CustomPlanFields f={f} set={set} />}
         <div className="segmented">
           <button type="button" className={`segmented-item ${f.subscriptionType === 'trial' ? 'is-active' : ''}`} onClick={() => setF((x) => ({ ...x, subscriptionType: 'trial' }))}>Free trial</button>
           <button type="button" className={`segmented-item ${f.subscriptionType === 'paid' ? 'is-active' : ''}`} onClick={() => setF((x) => ({ ...x, subscriptionType: 'paid' }))}>Paid subscription</button>
@@ -113,7 +122,7 @@ export default function PlatformNewCompanyPage() {
           ) : (
             <>
               <Field label="Months"><input type="number" min={1} className={inputCls} placeholder={String(plan?.billingCycleMonths ?? 12)} value={f.months} onChange={set('months')} /></Field>
-              <Field label="Amount received (₹)"><input type="number" min={0} className={inputCls} placeholder={String(plan?.priceInr ?? '')} value={f.amountInr} onChange={set('amountInr')} /></Field>
+              <Field label="Amount received (₹)"><input type="number" min={0} className={inputCls} placeholder={String((custom ? f.priceInr : plan?.priceInr) ?? '')} value={f.amountInr} onChange={set('amountInr')} /></Field>
               <Field label="Payment reference"><input className={inputCls} placeholder="NEFT / UPI / cheque no." value={f.reference} onChange={set('reference')} /></Field>
             </>
           )}

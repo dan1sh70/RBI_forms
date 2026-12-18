@@ -3,7 +3,7 @@ import FinancialYearLock from '../models/FinancialYearLock.js';
 import { AppError } from '../utils/AppError.js';
 import { logAudit } from '../services/auditService.js';
 import { getFinancialYear } from '../services/invoiceNumberService.js';
-import { assertWithinLimit } from '../services/tenantService.js';
+import { assertBranchLimit } from '../services/tenantService.js';
 
 export const listBranches = async (req, res, next) => {
   try {
@@ -27,12 +27,12 @@ export const upsertBranch = async (req, res, next) => {
     if (req.params.id) {
       if (data.isActive === true || data.isActive === 'true') {
         const current = await Branch.findById(req.params.id);
-        if (current && !current.isActive) await assertWithinLimit('branches');
+        if (current && !current.isActive) await assertBranchLimit();
       }
       branch = await Branch.findByIdAndUpdate(req.params.id, data, { new: true, runValidators: true });
       if (!branch) return next(new AppError('Branch not found', 404));
     } else {
-      if (data.isActive !== false) await assertWithinLimit('branches');
+      if (data.isActive !== false) await assertBranchLimit();
       branch = await Branch.create({ code, ...data });
     }
     await logAudit({ user: req.user, action: req.params.id ? 'UPDATE_BRANCH' : 'CREATE_BRANCH', resourceType: 'Branch', resourceId: branch._id, details: { code: branch.code }, req });

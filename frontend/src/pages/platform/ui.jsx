@@ -62,6 +62,30 @@ export function Usage({ used, max, label }) {
   );
 }
 
+/** The limits and price of a custom plan; total logins are worked out from them. */
+export function CustomPlanFields({ f, set, className = 'grid grid-cols-1 sm:grid-cols-3 gap-3' }) {
+  const total = Number(f.maxBranches || 0) * Number(f.maxUsersPerBranch || 0);
+  return (
+    <div className="rounded-xl border border-[#dfe5f3] bg-[#f8f9fd] p-4 space-y-3" data-testid="custom-plan">
+      <div className={className}>
+        <Field label="Branches"><input required type="number" min={1} step={1} className={`${inputCls} bg-white`} placeholder="e.g. 4" value={f.maxBranches} onChange={set('maxBranches')} /></Field>
+        <Field label="Employees per branch"><input required type="number" min={1} step={1} className={`${inputCls} bg-white`} placeholder="e.g. 6" value={f.maxUsersPerBranch} onChange={set('maxUsersPerBranch')} /></Field>
+        <Field label="Price (₹)"><input type="number" min={0} className={`${inputCls} bg-white`} placeholder="e.g. 45000" value={f.priceInr} onChange={set('priceInr')} /></Field>
+      </div>
+      <p className="text-xs text-slate-600">
+        {total > 0 ? <>Up to <span className="font-semibold text-navy-800">{total} active logins</span> in all. </> : null}
+        Every active login counts as an employee of its branch, including the administrator.
+      </p>
+    </div>
+  );
+}
+
+/** Form values for a company's custom plan, empty when it is on a ready-made one. */
+export const customPlanValues = (t) => {
+  const on = t.limits.maxUsersPerBranch > 0;
+  return { maxBranches: on ? t.limits.maxBranches : '', maxUsersPerBranch: on ? t.limits.maxUsersPerBranch : '', priceInr: on ? t.customPriceInr || '' : '' };
+};
+
 export function Modal({ title, onClose, children, footer }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50" onMouseDown={onClose}>
@@ -85,6 +109,9 @@ export const ACTION_LABELS = {
   UPDATE_SUBSCRIPTION: 'Changed subscription',
   CREATE_COMPANY_USER: 'Added user',
   UPDATE_COMPANY_USER: 'Updated user',
+  CREATE_ORGANISATION: 'Created organisation',
+  UPDATE_ORGANISATION: 'Updated organisation',
+  CREATE_ORG_EMPLOYEE: 'Added agency employee',
   CREATE_PLAN: 'Created plan',
   UPDATE_PLAN: 'Updated plan',
   CREATE_SUPERADMIN: 'Added superadmin',
@@ -97,6 +124,7 @@ export const actionLabel = (a) => ACTION_LABELS[a] || a.replace(/_/g, ' ').toLow
 export const describeDetails = (log) => {
   const d = log.details || {};
   const parts = [];
+  if (d.organisation) parts.push(d.organisation);
   if (d.email) parts.push(d.email);
   if (d.role) parts.push(`role ${d.role}`);
   if (d.isActive !== undefined) parts.push(d.isActive ? 'activated' : 'deactivated');
@@ -106,7 +134,7 @@ export const describeDetails = (log) => {
   if (d.amountInr) parts.push(fmtInr(d.amountInr));
   if (d.reference) parts.push(`ref ${d.reference}`);
   if (d.plan) parts.push(`plan ${d.plan}`);
-  if (d.after?.planName) parts.push(`plan ${d.after.planName}, ${d.after.limits?.maxUsers} users, ${d.after.limits?.maxBranches} branches`);
+  if (d.after?.planName) parts.push(`plan ${d.after.planName}, ${d.after.limits?.maxUsers} users, ${d.after.limits?.maxBranches} branches${d.after.limits?.maxUsersPerBranch ? `, ${d.after.limits.maxUsersPerBranch} per branch` : ''}`);
   if (d.name && log.resourceType === 'Plan') parts.push(d.name);
   return parts.join(' · ');
 };

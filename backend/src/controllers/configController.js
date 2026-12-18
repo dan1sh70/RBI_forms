@@ -6,9 +6,10 @@ import Payment from '../models/Payment.js';
 import AuditLog from '../models/AuditLog.js';
 import { AppError } from '../utils/AppError.js';
 import { logAudit } from '../services/auditService.js';
-import { assertWithinLimit } from '../services/tenantService.js';
+import { assertUserSeat } from '../services/tenantService.js';
 
-const COMPANY_ROLES = ['admin', 'manager', 'staff', 'vendor', 'agency_admin'];
+// Agency owners (agency_admin) are set up in the superadmin portal, with their organisation.
+const COMPANY_ROLES = ['admin', 'manager', 'staff', 'vendor'];
 
 // --- Taxes ---
 export const listTaxes = async (req, res, next) => {
@@ -113,7 +114,7 @@ export const getCompanySettings = async (req, res, next) => {
 };
 
 // The logo is stored as a small PNG (max 600 x 240) so bills stay light.
-const normaliseLogo = async (logo) => {
+export const normaliseLogo = async (logo) => {
   if (logo === '' || logo === null) return '';
   const m = String(logo).match(/^data:image\/(png|jpe?g|webp);base64,(.+)$/);
   if (!m) throw new AppError('The logo must be a PNG, JPG or WebP image', 400);
@@ -183,7 +184,7 @@ export const createStaff = async (req, res, next) => {
   try {
     const { name, email, password, role, branchCode, allowedBranches, counterCode } = req.body;
     if (role && !COMPANY_ROLES.includes(role)) return next(new AppError('Unknown role', 400));
-    await assertWithinLimit('users');
+    await assertUserSeat(branchCode);
     const user = await User.create({ name, email, password, role, branchCode, allowedBranches: normaliseBranches(allowedBranches), counterCode });
     await logAudit({ user: req.user, action: 'CREATE_STAFF', resourceType: 'User', resourceId: user._id, details: { email: user.email, role: user.role }, req });
     res.status(201).json({
@@ -200,10 +201,13 @@ export const updateStaffStatus = async (req, res, next) => {
     const updates = {};
     for (const k of ['isActive', 'role', 'branchCode', 'counterCode']) if (req.body[k] !== undefined) updates[k] = req.body[k];
     if (req.body.allowedBranches !== undefined) updates.allowedBranches = normaliseBranches(req.body.allowedBranches);
-    if (updates.role && !COMPANY_ROLES.includes(updates.role)) return next(new AppError('Unknown role', 400));
-    if (updates.isActive === true || updates.isActive === 'true') {
-      const current = await User.findById(req.params.id);
-      if (current && !current.isActive) await assertWithinLimit('users');
+    const current = await User.findById(req.params.id);
+    if (updates.role && updates.role !== current?.role && !COMPANY_ROLES.includes(updates.role)) return next(new AppError('Unknown role', 400));
+    if (current) {
+      const willBeActive = updates.isActive === undefined ? current.isActive : updates.isActive === true || updates.isActive === 'true';
+      const branch = String(updates.branchCode || current.branchCode).trim().toUpperCase();
+      // Switching a user on, or moving them to another branch, takes a seat there.
+      if (willBeActive && (!current.isActive || branch !== current.branchCode)) await assertUserSeat(branch, { exceptUserId: current._id });
     }
     if (String(req.params.id) === String(req.user._id) && (updates.role && updates.role !== 'admin' || updates.isActive === false)) {
       return next(new AppError('You cannot remove your own admin access', 400));
