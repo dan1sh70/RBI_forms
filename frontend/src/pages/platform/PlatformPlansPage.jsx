@@ -34,7 +34,7 @@ export default function PlatformPlansPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="page-title">Plans</h1>
-          <p className="text-sm text-slate-500 mt-1">What you sell. A company keeps the limits it was given, so editing a plan only affects companies put on it afterwards.</p>
+          <p className="text-sm text-slate-500">What you sell. A company keeps the limits it was given, so editing a plan only affects companies put on it afterwards.</p>
         </div>
         <button className={btnPrimary} onClick={() => setEditing({ ...blank })}><Plus className="w-4 h-4" /> New plan</button>
       </div>
@@ -56,7 +56,7 @@ export default function PlatformPlansPage() {
               <li>Up to <b>{p.maxBranches}</b> branch{p.maxBranches === 1 ? '' : 'es'}</li>
               <li>{p.trialDays}-day free trial</li>
             </ul>
-            <div className="mt-4 pt-3 border-t border-slate-100 text-xs text-slate-500">
+            <div className="mt-4 pt-3 border-t border-[#eef1f7] text-xs text-slate-500">
               {p.companyCount} compan{p.companyCount === 1 ? 'y' : 'ies'} on this plan{!p.isActive && ' · not offered'}
             </div>
           </div>

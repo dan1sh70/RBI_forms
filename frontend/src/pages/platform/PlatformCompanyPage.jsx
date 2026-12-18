@@ -54,7 +54,7 @@ export default function PlatformCompanyPage() {
               <h1 className="page-title !mb-0">{t.name}</h1>
               <StateBadge state={state} />
             </div>
-            <p className="text-sm text-slate-500 mt-1">
+            <p className="text-sm text-slate-500">
               <span className="font-mono font-semibold text-navy-800">{t.code}</span>
               {t.city ? ` · ${t.city}` : ''} · customer since {fmtDate(t.createdAt)}
             </p>
@@ -73,10 +73,10 @@ export default function PlatformCompanyPage() {
         </div>
       </div>
 
-      <div className="grid lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <section className="card p-5 lg:col-span-2">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="font-semibold text-navy-800">Subscription</h2>
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h2 className="text-[15px] font-semibold text-navy-800">Subscription</h2>
             <div className="flex gap-2">
               <button className={btnGhost} onClick={() => setModal('set')}><CalendarClock className="w-4 h-4" /> Set end date</button>
               <button className={btnPrimary} onClick={() => setModal('renew')} data-testid="renew-button"><CalendarPlus className="w-4 h-4" /> Renew / extend</button>
@@ -92,7 +92,7 @@ export default function PlatformCompanyPage() {
               <dd className="text-xs"><DaysLeft access={t.access} endDate={t.subscription.endDate} /></dd>
             </div>
           </dl>
-          <div className="mt-5 pt-4 border-t border-slate-100 flex flex-wrap gap-8">
+          <div className="mt-5 pt-4 border-t border-[#eef1f7] flex flex-wrap gap-8">
             <Usage label="Active users" used={t.usage.users} max={t.limits.maxUsers} />
             <Usage label="Active branches" used={t.usage.branches} max={t.limits.maxBranches} />
             <div>
@@ -107,7 +107,7 @@ export default function PlatformCompanyPage() {
         </section>
 
         <section className="card p-5">
-          <h2 className="font-semibold text-navy-800 mb-3">Contact</h2>
+          <h2 className="text-[15px] font-semibold text-navy-800 mb-3">Contact</h2>
           <dl className="space-y-2 text-sm">
             <div><dt className="text-xs text-slate-500">Name</dt><dd className="text-navy-800">{t.contactName || '—'}</dd></div>
             <div><dt className="text-xs text-slate-500">Email</dt><dd className="text-navy-800 break-all">{t.contactEmail || '—'}</dd></div>
@@ -119,23 +119,23 @@ export default function PlatformCompanyPage() {
       </div>
 
       <section className="card overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
-          <h2 className="font-semibold text-navy-800">Users ({data.users.length})</h2>
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[#eef1f7]">
+          <h2 className="text-[15px] font-semibold text-navy-800">Users ({data.users.length})</h2>
           <button className={btnGhost} onClick={() => setModal('user')}><UserPlus className="w-4 h-4" /> Add user</button>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-[11px] uppercase tracking-wider text-slate-500 bg-[#f8f9fc]">
-                <th className="px-5 py-2.5 font-semibold">Name</th>
-                <th className="px-3 py-2.5 font-semibold">Role</th>
-                <th className="px-3 py-2.5 font-semibold">Branch</th>
-                <th className="px-3 py-2.5 font-semibold">Last sign-in</th>
-                <th className="px-3 py-2.5 font-semibold">Access</th>
+              <tr className="text-left bg-[#f8f9fd]">
+                <th className="px-5 py-2.5">Name</th>
+                <th className="px-3 py-2.5">Role</th>
+                <th className="px-3 py-2.5">Branch</th>
+                <th className="px-3 py-2.5">Last sign-in</th>
+                <th className="px-3 py-2.5">Access</th>
                 <th className="px-5 py-2.5" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-[#eef1f7]">
               {data.users.map((u) => (
                 <tr key={u._id} className={u.isActive ? '' : 'opacity-60'}>
                   <td className="px-5 py-3">
@@ -175,9 +175,9 @@ export default function PlatformCompanyPage() {
         </div>
       </section>
 
-      <div className="grid lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <section className="card p-5">
-          <h2 className="font-semibold text-navy-800 mb-3">Subscription history</h2>
+          <h2 className="text-[15px] font-semibold text-navy-800 mb-3">Subscription history</h2>
           <div className="space-y-3">
             {t.renewals.length === 0 && <div className="text-sm text-slate-500">No changes recorded yet.</div>}
             {t.renewals.map((r) => (
@@ -200,7 +200,7 @@ export default function PlatformCompanyPage() {
         </section>
         <section className="card p-5">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="font-semibold text-navy-800">Recent activity</h2>
+            <h2 className="text-[15px] font-semibold text-navy-800">Recent activity</h2>
             <Link to={`/platform/audit?tenantId=${id}`} className="text-xs font-semibold text-teal-700">Full audit log</Link>
           </div>
           <div className="space-y-2.5 max-h-[420px] overflow-y-auto">

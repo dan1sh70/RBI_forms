@@ -20,7 +20,7 @@ export default function PlatformAuditPage() {
     <div className="space-y-5">
       <div>
         <h1 className="page-title">Audit log</h1>
-        <p className="text-sm text-slate-500 mt-1">Every change made in this portal, and each company's own activity.</p>
+        <p className="text-sm text-slate-500">Every change made in this portal, and each company's own activity.</p>
       </div>
       <div className="flex flex-wrap gap-3 items-center">
         <select value={tenantId} onChange={(e) => setParams(e.target.value ? { tenantId: e.target.value } : { scope })} className="h-10 px-3 border border-slate-200 rounded-lg text-sm bg-white min-w-[240px]">
@@ -34,22 +34,22 @@ export default function PlatformAuditPage() {
           </div>
         )}
       </div>
-      <div className="card overflow-hidden">
+      <div className="card overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-left text-[11px] uppercase tracking-wider text-slate-500 bg-[#f8f9fc] border-b border-slate-100">
-              <th className="px-5 py-3 font-semibold">When</th>
-              <th className="px-3 py-3 font-semibold">Who</th>
-              <th className="px-3 py-3 font-semibold">What</th>
-              <th className="px-3 py-3 font-semibold">Company</th>
-              <th className="px-5 py-3 font-semibold">Details</th>
+            <tr className="text-left bg-[#f8f9fd] border-b border-[#eef1f7]">
+              <th className="px-5 py-3">When</th>
+              <th className="px-3 py-3">Who</th>
+              <th className="px-3 py-3">What</th>
+              <th className="px-3 py-3">Company</th>
+              <th className="px-5 py-3">Details</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-[#eef1f7]">
             {items === null && <tr><td colSpan={5} className="px-5 py-4"><div className="skeleton h-5" /></td></tr>}
             {items?.length === 0 && <tr><td colSpan={5} className="px-5 py-10 text-center text-slate-500">Nothing recorded yet.</td></tr>}
             {items?.map((l) => (
-              <tr key={l._id}>
+              <tr key={l._id} className="hover:bg-[#f6f8fe]">
                 <td className="px-5 py-3 whitespace-nowrap text-slate-600 text-xs">{fmtDateTime(l.createdAt)}</td>
                 <td className="px-3 py-3 text-navy-800">{l.userName}</td>
                 <td className="px-3 py-3 font-medium text-navy-800">{actionLabel(l.action)}</td>

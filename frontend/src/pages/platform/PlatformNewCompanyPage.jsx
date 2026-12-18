@@ -64,7 +64,7 @@ export default function PlatformNewCompanyPage() {
           <ArrowLeft className="w-3.5 h-3.5" /> Companies
         </Link>
         <h1 className="page-title">New company</h1>
-        <p className="text-sm text-slate-500 mt-1">Creates the company with its own empty books, a Head Office branch, all currencies and an administrator login.</p>
+        <p className="text-sm text-slate-500">Creates the company with its own empty books, a Head Office branch, all currencies and an administrator login.</p>
       </div>
 
       <section className="card p-5 space-y-4">

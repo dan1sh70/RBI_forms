@@ -25,9 +25,9 @@ export default function PlatformAdminsPage() {
     <div className="space-y-5 max-w-3xl">
       <div>
         <h1 className="page-title">Superadmins</h1>
-        <p className="text-sm text-slate-500 mt-1">People on your team who can open this portal and manage every company.</p>
+        <p className="text-sm text-slate-500">People on your team who can open this portal and manage every company.</p>
       </div>
-      <div className="card divide-y divide-slate-100">
+      <div className="card divide-y divide-[#eef1f7]">
         {items.map((u) => (
           <div key={u._id} className="flex items-center gap-3 px-5 py-3">
             <div className="w-9 h-9 rounded-full bg-navy-800 text-white flex items-center justify-center text-xs font-bold">{u.name.split(' ').map((p) => p[0]).join('').slice(0, 2)}</div>
@@ -40,7 +40,7 @@ export default function PlatformAdminsPage() {
         ))}
       </div>
       <form onSubmit={submit} className="card p-5 space-y-3">
-        <h2 className="font-semibold text-navy-800">Add a superadmin</h2>
+        <h2 className="text-[15px] font-semibold text-navy-800">Add a superadmin</h2>
         <div className="grid sm:grid-cols-3 gap-3">
           <Field label="Full name"><input required className={inputCls} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
           <Field label="Email"><input required type="email" className={inputCls} value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>

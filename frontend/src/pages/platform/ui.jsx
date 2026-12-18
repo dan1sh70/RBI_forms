@@ -1,4 +1,5 @@
-// Small shared pieces for the superadmin portal.
+// Small shared pieces for the superadmin portal, in the company app's look.
+import { X } from 'lucide-react';
 
 export const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 export const fmtDateTime = (d) =>
@@ -6,22 +7,21 @@ export const fmtDateTime = (d) =>
 export const fmtInr = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
 export const toInputDate = (d) => (d ? new Date(d).toISOString().slice(0, 10) : '');
 
-export const inputCls = 'w-full h-10 px-3 border border-slate-200 rounded-lg text-sm bg-white focus:outline-none focus:border-navy-400';
-export const btnPrimary = 'inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg bg-navy-800 hover:bg-navy-700 text-white text-sm font-semibold disabled:opacity-50';
-export const btnGhost = 'inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50';
-export const btnDanger = 'inline-flex items-center justify-center gap-2 h-10 px-4 rounded-lg border border-red-200 bg-white text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50';
+export const inputCls = 'w-full h-10 px-3 border border-slate-200 text-sm';
+export const btnPrimary = 'inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl whitespace-nowrap bg-navy-800 hover:bg-navy-700 text-white text-sm font-semibold disabled:opacity-50';
+export const btnGhost = 'inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl whitespace-nowrap border border-[#dfe5f3] bg-white text-sm font-semibold text-navy-800 hover:bg-[#f6f8fe] disabled:opacity-50';
+export const btnDanger = 'inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl whitespace-nowrap border border-rose-200 bg-white text-sm font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-50';
 
 const STATE_STYLE = {
-  active: ['Active', 'bg-emerald-50 text-emerald-700 ring-emerald-600/20'],
-  trial: ['Trial', 'bg-sky-50 text-sky-700 ring-sky-600/20'],
-  expired: ['Expired', 'bg-red-50 text-red-700 ring-red-600/20'],
-  suspended: ['Suspended', 'bg-slate-100 text-slate-700 ring-slate-500/30']
+  active: ['Active', 'bg-emerald-50 text-emerald-700 ring-emerald-600/10'],
+  trial: ['Trial', 'bg-teal-50 text-teal-700 ring-teal-600/10'],
+  expired: ['Expired', 'bg-rose-50 text-rose-700 ring-rose-600/10'],
+  suspended: ['Suspended', 'bg-slate-100 text-slate-700 ring-slate-500/10']
 };
 
 export function StateBadge({ state }) {
-  const [label, cls] = STATE_STYLE[state] || [state, 'bg-slate-50 text-slate-600 ring-slate-500/20'];
-  return <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11.5px] font-semibold ring-1 ring-inset ${cls}`}>
-    <span className="w-1.5 h-1.5 rounded-full bg-current opacity-70" />
+  const [label, cls] = STATE_STYLE[state] || [state, 'bg-slate-50 text-slate-600 ring-slate-500/10'];
+  return <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium ring-1 ring-inset ${cls}`}>
     {label}
   </span>;
 }
@@ -31,8 +31,8 @@ export function DaysLeft({ access, endDate }) {
   if (!endDate) return <span className="text-slate-500">No end date</span>;
   const d = access?.daysLeft;
   if (d === null || d === undefined) return null;
-  if (d < 0) return <span className="text-red-600 font-medium">Ended {Math.abs(d)} day{Math.abs(d) === 1 ? '' : 's'} ago</span>;
-  const cls = d <= 7 ? 'text-red-600 font-semibold' : d <= 30 ? 'text-amber-700 font-medium' : 'text-slate-600';
+  if (d < 0) return <span className="text-rose-600 font-medium">Ended {Math.abs(d)} day{Math.abs(d) === 1 ? '' : 's'} ago</span>;
+  const cls = d <= 7 ? 'text-rose-600 font-semibold' : d <= 30 ? 'text-amber-700 font-medium' : 'text-slate-600';
   return <span className={cls}>{d} day{d === 1 ? '' : 's'} left</span>;
 }
 
@@ -64,10 +64,11 @@ export function Usage({ used, max, label }) {
 
 export function Modal({ title, onClose, children, footer }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy-950/40 sheet-fade" onMouseDown={onClose}>
-      <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl pop-in" onMouseDown={(e) => e.stopPropagation()}>
-        <div className="px-6 pt-5 pb-3 border-b border-slate-100">
-          <h2 className="text-base font-bold text-navy-800">{title}</h2>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50" onMouseDown={onClose}>
+      <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto bg-white rounded-2xl" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="px-6 pt-5 pb-3 border-b border-[#eef1f7] flex items-center justify-between gap-3">
+          <h2 className="text-lg font-bold text-navy-800">{title}</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-700"><X className="w-5 h-5" /></button>
         </div>
         <div className="px-6 py-4 space-y-3">{children}</div>
         {footer && <div className="px-6 pb-5 pt-1 flex justify-end gap-2">{footer}</div>}
@@ -109,3 +110,20 @@ export const describeDetails = (log) => {
   if (d.name && log.resourceType === 'Plan') parts.push(d.name);
   return parts.join(' · ');
 };
+
+/** Number tile with the coloured top rule, as on the company dashboard. */
+export function Kpi({ icon: Icon, tone, accent, label, value, sub, loading }) {
+  return (
+    <>
+      <span aria-hidden="true" className={`absolute inset-x-0 top-0 h-[3px] bg-gradient-to-r ${accent} to-transparent`} />
+      <div className={`w-9 h-9 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center shrink-0 ${tone}`}>
+        <Icon className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
+      </div>
+      <div className="min-w-0">
+        <div className="eyebrow leading-snug">{label}</div>
+        {loading ? <div className="skeleton h-7 w-16 mt-1.5" /> : <div className="text-xl sm:text-[26px] font-bold text-navy-800 mt-1 tabular-nums tracking-tight truncate">{value}</div>}
+        {sub && <div className="text-[11px] text-slate-500 mt-0.5">{sub}</div>}
+      </div>
+    </>
+  );
+}
