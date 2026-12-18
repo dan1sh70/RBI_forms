@@ -1,22 +1,23 @@
-import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import Tenant from '../models/Tenant.js';
 import { accessOf } from '../models/Tenant.js';
 import { AppError } from '../utils/AppError.js';
 import { runUnscoped, runWithTenant } from '../tenancy/context.js';
 import { blockedMessage } from '../services/tenantService.js';
+import { readToken, verifyToken } from '../services/tokenService.js';
 
 const loadUser = async (req) => {
-  const token = req.cookies?.token || (req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.split(' ')[1] : null);
+  const token = readToken(req);
   if (!token) throw new AppError('Authentication required', 401);
   let decoded;
   try {
-    decoded = jwt.verify(token, process.env.JWT_SECRET || 'dev_secret_key_change_in_prod');
+    decoded = verifyToken(token);
   } catch {
     throw new AppError('Invalid or expired token', 401);
   }
   const user = await User.findById(decoded.id);
   if (!user || !user.isActive) throw new AppError('User account not found or inactive', 401);
+  if ((decoded.v || 0) !== (user.tokenVersion || 0)) throw new AppError('You have been signed out. Please sign in again.', 401);
   return user;
 };
 
@@ -24,12 +25,16 @@ const loadUser = async (req) => {
  * Signs the user in for this request and limits every query to their company.
  * A company that is suspended or whose subscription has run out gets a clear message
  * (with a code the app uses to show the "access paused" screen) instead of data.
- * With { allowBlocked: true } (who-am-I, sign out) the request goes through anyway.
+ * Someone with a temporary password must choose their own first.
+ * With { allowBlocked: true } (who-am-I, sign out, change password) the request goes through anyway.
  */
 const makeProtect = ({ allowBlocked = false } = {}) => async (req, res, next) => {
   try {
     const user = await loadUser(req);
     req.user = user;
+    if (user.mustChangePassword && !allowBlocked) {
+      return next(new AppError('Choose your own password to continue', 403, null, 'PASSWORD_CHANGE_REQUIRED'));
+    }
     if (user.role === 'superadmin') return runUnscoped(() => next());
 
     const tenant = user.tenantId ? await Tenant.findById(user.tenantId) : null;

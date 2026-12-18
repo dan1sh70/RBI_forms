@@ -15,8 +15,9 @@ services:
       PORT: 5000
       NODE_ENV: production
       MONGODB_URI: mongodb://mongo:27017/rbi_forex_billing
-      JWT_SECRET: change_this_to_a_strong_64_char_secret_in_production
-      JWT_EXPIRES_IN: 7d
+      # Empty: the server makes a private key and keeps it in the database.
+      JWT_SECRET: ${JWT_SECRET:-}
+      APP_URL: ${APP_URL:-}
       CLIENT_URL: http://localhost
       STORAGE_DRIVER: local
       STORAGE_PATH: /app/storage/pdfs

@@ -92,6 +92,7 @@ export const createOrganisation = async (req, res, next) => {
       name: b.ownerName,
       email: ownerEmail,
       password: b.ownerPassword,
+      mustChangePassword: true,
       role: 'agency_admin',
       organisationId: org._id,
       branchCode: code
@@ -158,6 +159,7 @@ export const createOrganisationEmployee = async (req, res, next) => {
       name,
       email: loginEmail,
       password,
+      mustChangePassword: true,
       role: role === 'vendor' ? 'vendor' : 'staff',
       organisationId: org._id,
       branchCode: org.code

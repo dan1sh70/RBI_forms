@@ -15,7 +15,8 @@ import {
   upsertPlan,
   listPlatformAudit,
   listSuperadmins,
-  createSuperadmin
+  createSuperadmin,
+  updateSuperadmin
 } from '../controllers/platformController.js';
 import {
   listOrganisations,
@@ -50,5 +51,6 @@ router.put('/plans/:id', upsertPlan);
 router.get('/audit-logs', listPlatformAudit);
 router.get('/superadmins', listSuperadmins);
 router.post('/superadmins', createSuperadmin);
+router.put('/superadmins/:id', updateSuperadmin);
 
 export default router;

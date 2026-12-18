@@ -8,6 +8,7 @@ import Invoice from '../models/Invoice.js';
 import AuditLog from '../models/AuditLog.js';
 import { AppError } from '../utils/AppError.js';
 import { logAudit } from '../services/auditService.js';
+import { assertPassword } from '../services/accountSecurity.js';
 import { addDays, addMonths, applyCustomPlan, applyPlan, assertUserSeat, customLimits, customPrice, endOfDay, provisionTenant, tenantSummary } from '../services/tenantService.js';
 
 // Everything here is the superadmin's portal: it works across all companies.
@@ -324,7 +325,7 @@ export const createTenantUser = async (req, res, next) => {
       }
     }
     await assertUserSeat(branch, { tenantId: tenant._id, who: 'platform' });
-    const user = await User.create({ name, email: String(email).toLowerCase(), password, role, branchCode: branch, tenantId: tenant._id });
+    const user = await User.create({ name, email: String(email).toLowerCase(), password, mustChangePassword: true, role, branchCode: branch, tenantId: tenant._id });
     await audit(req, 'CREATE_COMPANY_USER', tenant, { email: user.email, role });
     res.status(201).json({ success: true, user: { _id: user._id, name: user.name, email: user.email, role: user.role } });
   } catch (err) {
@@ -352,6 +353,7 @@ export const updateTenantUser = async (req, res, next) => {
     if (req.body.password) {
       if (!strongEnough(req.body.password)) return next(new AppError('Password must be at least 8 characters', 400));
       user.password = req.body.password;
+      user.mustChangePassword = true;
       changes.passwordReset = true;
     }
     await user.save();
@@ -414,7 +416,7 @@ export const listPlatformAudit = async (req, res, next) => {
 // --- Other superadmins ---
 export const listSuperadmins = async (req, res, next) => {
   try {
-    res.json({ success: true, items: await User.find({ role: 'superadmin' }).select('name email isActive lastLoginAt createdAt') });
+    res.json({ success: true, items: await User.find({ role: 'superadmin' }).select('name email isActive lastLoginAt createdAt twoFactorEnabled mustChangePassword lockedUntil').sort({ createdAt: 1 }) });
   } catch (err) {
     next(err);
   }
@@ -423,10 +425,43 @@ export const listSuperadmins = async (req, res, next) => {
 export const createSuperadmin = async (req, res, next) => {
   try {
     const { name, email, password } = req.body || {};
-    if (!name || !email || !strongEnough(password)) return next(new AppError('Name, email and a password of at least 8 characters are required', 400));
-    const user = await User.create({ name, email: String(email).toLowerCase(), password, role: 'superadmin', tenantId: null, branchCode: 'HQ' });
+    if (!name || !email || !password) return next(new AppError('Name, email and password are required', 400));
+    assertPassword(password, 'superadmin');
+    const user = await User.create({ name, email: String(email).toLowerCase(), password, mustChangePassword: true, role: 'superadmin', tenantId: null, branchCode: 'HQ' });
     await logAudit({ user: req.user, action: 'CREATE_SUPERADMIN', resourceType: 'User', resourceId: user._id, details: { email: user.email }, req, tenantId: null });
     res.status(201).json({ success: true, user: { _id: user._id, name: user.name, email: user.email } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/** Deactivate or re-activate another superadmin, give them a new password, or turn off their two-step sign-in. */
+export const updateSuperadmin = async (req, res, next) => {
+  try {
+    const user = await User.findOne({ _id: oid(req.params.id), role: 'superadmin' });
+    if (!user) return next(new AppError('Superadmin not found', 404));
+    // Also means there is always at least one active superadmin left: the one doing this.
+    if (String(user._id) === String(req.user._id)) return next(new AppError('Use My security to change your own sign-in', 400));
+    const { isActive, password, resetTwoFactor } = req.body || {};
+    const changes = {};
+    if (typeof isActive === 'boolean' && isActive !== user.isActive) {
+      user.isActive = isActive;
+      user.tokenVersion = (user.tokenVersion || 0) + 1;
+      changes.isActive = isActive;
+    }
+    if (password) {
+      assertPassword(password, 'superadmin');
+      user.set({ password, mustChangePassword: true });
+      changes.passwordReset = true;
+    }
+    if (resetTwoFactor === true) {
+      user.set({ twoFactorEnabled: false, twoFactorSecret: '', recoveryCodes: [], tokenVersion: (user.tokenVersion || 0) + 1 });
+      changes.twoStepOff = true;
+    }
+    if (!Object.keys(changes).length) return next(new AppError('Nothing to change', 400));
+    await user.save({ validateBeforeSave: false });
+    await logAudit({ user: req.user, action: 'UPDATE_SUPERADMIN', resourceType: 'User', resourceId: user._id, details: { email: user.email, ...changes }, req, tenantId: null });
+    res.json({ success: true });
   } catch (err) {
     next(err);
   }

@@ -363,7 +363,7 @@ function ResetModal({ u, busy, onClose, onSave }) {
   const [password, setPassword] = useState('');
   return (
     <Modal title={`Reset password for ${u.name}`} onClose={onClose} footer={<><button className={btnGhost} onClick={onClose}>Cancel</button><button className={btnPrimary} disabled={busy || password.length < 8} onClick={() => onSave(password)}>Set password</button></>}>
-      <p className="text-sm text-slate-600">Give the new password to {u.email} directly. It works straight away.</p>
+      <p className="text-sm text-slate-600">Give the new password to {u.email} directly. They are signed out everywhere and choose their own password when they next sign in.</p>
       <Field label="New password" hint="At least 8 characters"><input autoFocus className={inputCls} value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
     </Modal>
   );

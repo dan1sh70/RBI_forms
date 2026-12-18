@@ -21,16 +21,17 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     fetchMe();
     // A call came back "subscription expired / company suspended": reload who we are,
-    // so the app shows the access-paused screen straight away.
+    // so the app shows the right screen (access paused, choose a password, or sign in) straight away.
     const onBlocked = () => fetchMe();
     window.addEventListener('holdonn:blocked', onBlocked);
     return () => window.removeEventListener('holdonn:blocked', onBlocked);
   }, []);
 
-  const login = async (email, password) => {
-    const { data } = await api.post('/auth/login', { email, password });
-    setUser(data.user);
-    return data.user;
+  // Gives { twoFactorRequired: true } when the app code is still needed.
+  const login = async (email, password, code) => {
+    const { data } = await api.post('/auth/login', { email, password, code });
+    if (data.user) setUser(data.user);
+    return data;
   };
 
   // Move to another branch / counter; everything after this works in the new branch.

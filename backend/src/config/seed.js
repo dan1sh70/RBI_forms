@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import mongoose from 'mongoose';
 import User from '../models/User.js';
 import CurrencyConfig from '../models/CurrencyConfig.js';
@@ -16,7 +17,6 @@ import { currentTenantId, runWithTenant } from '../tenancy/context.js';
 import { ISO_4217_CURRENCIES } from './iso4217.js';
 
 export const SUPERADMIN_EMAIL = process.env.SUPERADMIN_EMAIL || 'superadmin@holdonn.in';
-const SUPERADMIN_PASSWORD = process.env.SUPERADMIN_PASSWORD || 'SuperAdmin@123';
 
 /** Every model whose rows belong to one company. */
 export const tenantModels = () =>
@@ -67,8 +67,10 @@ export const migrateToTenants = async () => {
 
 export const ensureSuperadmin = async () => {
   if (await User.exists({ role: 'superadmin' })) return;
-  await User.create({ name: 'HoldOnn Superadmin', email: SUPERADMIN_EMAIL, password: SUPERADMIN_PASSWORD, role: 'superadmin', tenantId: null, branchCode: 'HQ' });
-  console.log(`Superadmin created: ${SUPERADMIN_EMAIL}`);
+  // Without a password in the settings, a random one is made and shown once in the server log.
+  const password = process.env.SUPERADMIN_PASSWORD || crypto.randomBytes(9).toString('base64url');
+  await User.create({ name: 'HoldOnn Superadmin', email: SUPERADMIN_EMAIL, password, mustChangePassword: true, role: 'superadmin', tenantId: null, branchCode: 'HQ' });
+  console.log(`Superadmin created: ${SUPERADMIN_EMAIL}${process.env.SUPERADMIN_PASSWORD ? '' : `, one-time password: ${password}`}`);
 };
 
 /**

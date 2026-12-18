@@ -1,4 +1,3 @@
-import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import { AppError } from '../utils/AppError.js';
 import { logAudit } from '../services/auditService.js';
@@ -6,6 +5,8 @@ import Branch from '../models/Branch.js';
 import { permissionsFor, can, ROLE_LABELS } from '../services/permissions.js';
 import Tenant, { accessOf } from '../models/Tenant.js';
 import { blockedMessage, tenantSummary } from '../services/tenantService.js';
+import { setLoginCookie } from '../services/tokenService.js';
+import { LOCK_MINUTES, countWrongAttempt, isPublishedPassword, lockedError, lockedMinutes, useSecondStep } from '../services/accountSecurity.js';
 
 const publicUser = (user, tenant = null) => ({
   id: user._id,
@@ -18,35 +19,45 @@ const publicUser = (user, tenant = null) => ({
   allowedBranches: user.allowedBranches || [],
   permissions: permissionsFor(user),
   isSuperadmin: user.role === 'superadmin',
+  mustChangePassword: !!user.mustChangePassword,
+  twoFactorEnabled: !!user.twoFactorEnabled,
   tenant: tenantSummary(tenant)
 });
 
-const signToken = (id) =>
-  jwt.sign({ id }, process.env.JWT_SECRET || 'dev_secret_key_change_in_prod', {
-    expiresIn: process.env.JWT_EXPIRES_IN || '7d'
+// Wrong sign-ins are kept in the audit log, with the address they came from.
+const logFailure = (req, email, reason, user = null) =>
+  logAudit({
+    user: user || { name: String(email).slice(0, 100) },
+    action: 'LOGIN_FAILED',
+    resourceType: 'User',
+    resourceId: user?._id || '',
+    details: { email: String(email).slice(0, 100), reason },
+    req,
+    tenantId: user?.tenantId || null
   });
-
-const sendTokenCookie = (req, res, token) => {
-  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
-  res.cookie('token', token, {
-    httpOnly: true,
-    secure: isHttps,
-    sameSite: 'lax',
-    maxAge: 7 * 24 * 60 * 60 * 1000
-  });
-};
 
 export const login = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
-    if (!email || !password) {
+    const { email, password, code } = req.body || {};
+    if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
       return next(new AppError('Email and password are required', 400));
     }
 
-    const user = await User.findOne({ email: email.toLowerCase() }).select('+password');
-    if (!user || !(await user.comparePassword(password))) {
+    const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+password');
+    if (!user) {
+      await logFailure(req, email, 'unknown email');
       return next(new AppError('Invalid email or password', 401));
     }
+    // While locked, not even the right password is checked.
+    const mins = lockedMinutes(user);
+    if (mins) return next(lockedError(mins));
+
+    const refuse = async (reason, message) => {
+      const locked = await countWrongAttempt(user);
+      await logFailure(req, email, locked ? `${reason}, locked for ${LOCK_MINUTES} minutes` : reason, user);
+      return next(locked ? lockedError(LOCK_MINUTES) : new AppError(message, 401));
+    };
+    if (!(await user.comparePassword(password))) return refuse('wrong password', 'Invalid email or password');
 
     if (!user.isActive) {
       return next(new AppError('Account is deactivated. Contact administrator.', 403));
@@ -62,13 +73,19 @@ export const login = async (req, res, next) => {
       }
     }
 
-    user.lastLoginAt = new Date();
+    let via = '';
+    if (user.twoFactorEnabled) {
+      if (!code) return res.json({ success: true, twoFactorRequired: true });
+      via = await useSecondStep(user._id, code);
+      if (!via) return refuse('wrong two-step code', 'That code is not right, or was already used');
+    }
+
+    user.set({ lastLoginAt: new Date(), failedLogins: 0, lockedUntil: null });
+    if (user.role === 'superadmin' && isPublishedPassword(password)) user.mustChangePassword = true;
     await user.save({ validateBeforeSave: false });
+    setLoginCookie(req, res, user);
 
-    const token = signToken(user._id);
-    sendTokenCookie(req, res, token);
-
-    await logAudit({ user, action: 'LOGIN', resourceType: 'User', resourceId: user._id, req, tenantId: user.tenantId || null });
+    await logAudit({ user, action: 'LOGIN', resourceType: 'User', resourceId: user._id, details: via === 'recovery' ? { recoveryCode: true } : {}, req, tenantId: user.tenantId || null });
 
     res.json({ success: true, user: publicUser(user, tenant) });
   } catch (err) {

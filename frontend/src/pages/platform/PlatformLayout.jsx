@@ -2,7 +2,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, Building2, Layers, ScrollText, ShieldCheck, LogOut, Plus, Search, Network,
-  ChevronRight, PanelLeftClose, PanelLeftOpen, Menu, X
+  ChevronRight, KeyRound, PanelLeftClose, PanelLeftOpen, Menu, X
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { InstallButton, OfflineBanner, UpdatePrompt } from '../../pwa/PwaUi';
@@ -23,7 +23,8 @@ const navGroups = [
     title: 'Control',
     items: [
       { to: '/platform/audit', label: 'Audit log', icon: ScrollText },
-      { to: '/platform/admins', label: 'Superadmins', icon: ShieldCheck }
+      { to: '/platform/admins', label: 'Superadmins', icon: ShieldCheck },
+      { to: '/platform/security', label: 'My security', icon: KeyRound }
     ]
   }
 ];
@@ -36,7 +37,8 @@ const titles = {
   '/platform/organisations/new': 'New organisation',
   '/platform/plans': 'Plans',
   '/platform/audit': 'Audit log',
-  '/platform/admins': 'Superadmins'
+  '/platform/admins': 'Superadmins',
+  '/platform/security': 'My security'
 };
 
 const tabs = [
@@ -205,6 +207,11 @@ export default function PlatformLayout() {
           </div>
         </header>
         <OfflineBanner />
+        {!user?.twoFactorEnabled && path !== '/platform/security' && (
+          <div data-testid="two-step-banner" className="px-4 py-2 text-center text-[12.5px] font-medium border-b bg-amber-50 text-amber-900 border-amber-100">
+            Two-step sign-in is off for your login. <NavLink to="/platform/security" className="font-semibold underline">Turn it on</NavLink>
+          </div>
+        )}
 
         <main className="flex-1 w-full max-w-[1600px] mx-auto px-4 sm:px-6 pt-4 lg:pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-8">
           <div key={location.pathname} className="page-enter">

@@ -15,7 +15,20 @@ const userSchema = new mongoose.Schema(
     allowedBranches: { type: [String], default: [] },
     counterCode: { type: String, default: 'C1', trim: true, uppercase: true },
     isActive: { type: Boolean, default: true },
-    lastLoginAt: { type: Date }
+    lastLoginAt: { type: Date },
+    // --- Sign-in security (see services/accountSecurity.js) ---
+    // Set when someone else chose the password: the user must pick their own before anything else.
+    mustChangePassword: { type: Boolean, default: false },
+    // Part of every login; raising it signs the user out on all devices.
+    tokenVersion: { type: Number, default: 0 },
+    failedLogins: { type: Number, default: 0 },
+    lockedUntil: { type: Date, default: null },
+    resetTokenHash: { type: String, select: false, index: { sparse: true } },
+    resetTokenExpires: { type: Date, select: false },
+    twoFactorEnabled: { type: Boolean, default: false },
+    twoFactorSecret: { type: String, select: false },
+    twoFactorLastStep: { type: Number, default: 0 },
+    recoveryCodes: { type: [String], default: undefined, select: false }
   },
   { timestamps: true }
 );
@@ -24,6 +37,10 @@ userSchema.pre('save', async function (next) {
   if (!this.isModified('password')) return next();
   const salt = await bcrypt.genSalt(12);
   this.password = await bcrypt.hash(this.password, salt);
+  // A new password ends every old login, reset link and lock.
+  if (!this.isNew) {
+    this.set({ tokenVersion: (this.tokenVersion || 0) + 1, failedLogins: 0, lockedUntil: null, resetTokenHash: undefined, resetTokenExpires: undefined });
+  }
   next();
 });
 

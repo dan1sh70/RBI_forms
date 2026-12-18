@@ -26,6 +26,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   History,
+  KeyRound,
   LayoutTemplate,
   ChevronDown
 } from 'lucide-react';
@@ -379,12 +380,15 @@ export default function Layout() {
               {initials}
             </div>
             {!collapsed && (
-              <div className="flex-1 min-w-0">
+              <NavLink to="/security" title="My security: password and devices" className="flex-1 min-w-0 hover:underline">
                 <div className="text-[13px] font-semibold text-navy-800 truncate">{user?.name}</div>
                 <div className="text-[11px] text-slate-500 truncate">
                   {user?.roleLabel || user?.role} · {user?.branchCode}
                 </div>
-              </div>
+              </NavLink>
+            )}
+            {collapsed && (
+              <NavLink to="/security" title="My security" aria-label="My security" className="p-2 rounded-lg text-slate-400 hover:text-navy-800 hover:bg-navy-50"><KeyRound className="w-4 h-4" /></NavLink>
             )}
             <button onClick={logout} title="Sign out" aria-label="Sign out" className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-white">
               <LogOut className="w-4 h-4" />
@@ -572,6 +576,10 @@ export default function Layout() {
                   </div>
                 </div>
               ))}
+              <NavLink to="/security" className="w-full flex items-center justify-center gap-2 h-12 rounded-2xl bg-white border border-[#e8ecf5] text-navy-800 text-sm font-semibold">
+                <KeyRound className="w-4 h-4" />
+                My security
+              </NavLink>
               <button
                 onClick={logout}
                 className="w-full flex items-center justify-center gap-2 h-12 rounded-2xl bg-rose-50 text-rose-700 text-sm font-semibold"

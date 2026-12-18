@@ -51,6 +51,13 @@ const getTransporter = () => {
   return transporter;
 };
 
+/** A plain message from HoldOnn itself, such as a password link. */
+export const sendSystemEmail = async ({ to, subject, text }) => {
+  const keys = missing(EMAIL_SETTINGS);
+  if (keys.length) throw notConfigured('Email', keys);
+  await getTransporter().sendMail({ from: process.env.SMTP_FROM, to, subject, text });
+};
+
 export const sendInvoiceEmail = async ({ invoice, company, to, pdfBytes, fileName }) => {
   const keys = missing(EMAIL_SETTINGS);
   if (keys.length) throw notConfigured('Email', keys);

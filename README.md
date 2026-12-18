@@ -84,4 +84,15 @@ to their end show a banner in the company's app.
 
 On first start the data that already existed becomes the first company (code `DEFAULT`,
 no end date) and a superadmin is created from `SUPERADMIN_EMAIL` / `SUPERADMIN_PASSWORD`
-(default `superadmin@holdonn.in` / `SuperAdmin@123`; change it after signing in).
+(without a password set, a random one is printed once in the server log). It must be changed
+at the first sign-in.
+
+### Sign-in security
+
+- Anyone can change their password or sign out other devices from "My security". Passwords set
+  by a superadmin are temporary: the user picks their own at first sign-in.
+- "Forgot password" emails a 30-minute link. It needs the SMTP settings and `APP_URL`.
+- Superadmins can turn on two-step sign-in with an authenticator app, and get ten recovery codes.
+- Five wrong attempts lock an account for 15 minutes. Failed sign-ins are in the audit log.
+- A superadmin can deactivate another one, reset their password or turn off their two-step sign-in.
+- If no superadmin can sign in: `npm run superadmin:reset -- email@example.com` on the server.

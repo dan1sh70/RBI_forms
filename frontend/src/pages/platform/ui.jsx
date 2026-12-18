@@ -115,6 +115,15 @@ export const ACTION_LABELS = {
   CREATE_PLAN: 'Created plan',
   UPDATE_PLAN: 'Updated plan',
   CREATE_SUPERADMIN: 'Added superadmin',
+  UPDATE_SUPERADMIN: 'Updated superadmin',
+  RESET_SUPERADMIN_ON_SERVER: 'Superadmin reset on the server',
+  CHANGE_PASSWORD: 'Changed own password',
+  FORGOT_PASSWORD: 'Asked for a password link',
+  RESET_OWN_PASSWORD: 'Reset own password by email',
+  SIGN_OUT_EVERYWHERE: 'Signed out other devices',
+  ENABLE_TWO_STEP: 'Turned on two-step sign-in',
+  DISABLE_TWO_STEP: 'Turned off two-step sign-in',
+  LOGIN_FAILED: 'Failed sign-in',
   LOGIN: 'Signed in',
   LOGOUT: 'Signed out'
 };
@@ -129,6 +138,8 @@ export const describeDetails = (log) => {
   if (d.role) parts.push(`role ${d.role}`);
   if (d.isActive !== undefined) parts.push(d.isActive ? 'activated' : 'deactivated');
   if (d.passwordReset) parts.push('password reset');
+  if (d.twoStepOff) parts.push('two-step sign-in turned off');
+  if (d.recoveryCode) parts.push('with a recovery code');
   if (d.reason) parts.push(`reason: ${d.reason}`);
   if (d.to !== undefined) parts.push(`until ${d.to ? fmtDate(d.to) : 'no end date'}`);
   if (d.amountInr) parts.push(fmtInr(d.amountInr));
@@ -136,6 +147,7 @@ export const describeDetails = (log) => {
   if (d.plan) parts.push(`plan ${d.plan}`);
   if (d.after?.planName) parts.push(`plan ${d.after.planName}, ${d.after.limits?.maxUsers} users, ${d.after.limits?.maxBranches} branches${d.after.limits?.maxUsersPerBranch ? `, ${d.after.limits.maxUsersPerBranch} per branch` : ''}`);
   if (d.name && log.resourceType === 'Plan') parts.push(d.name);
+  if (log.ipAddress && /LOGIN|PASSWORD|TWO_STEP/.test(log.action)) parts.push(`from ${log.ipAddress.replace('::ffff:', '')}`);
   return parts.join(' · ');
 };
 

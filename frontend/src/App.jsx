@@ -5,6 +5,8 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import Layout from './components/Layout';
 import LoginPage from './pages/LoginPage';
 import AccessPaused from './components/AccessPaused';
+import { ChooseOwnPassword, ForgotPasswordPage, ResetPasswordPage } from './pages/PasswordPages';
+const SecurityPage = lazy(() => import('./pages/SecurityPage'));
 const PlatformLayout = lazy(() => import('./pages/platform/PlatformLayout'));
 const PlatformOverviewPage = lazy(() => import('./pages/platform/PlatformOverviewPage'));
 const PlatformCompaniesPage = lazy(() => import('./pages/platform/PlatformCompaniesPage'));
@@ -50,6 +52,7 @@ const PlatformRoute = ({ children }) => {
   if (loading) return <Splash />;
   if (!user) return <Navigate to="/login" replace />;
   if (!user.isSuperadmin) return <Navigate to="/" replace />;
+  if (user.mustChangePassword) return <ChooseOwnPassword />;
   return <Suspense fallback={<Splash />}>{children}</Suspense>;
 };
 
@@ -57,6 +60,7 @@ const ProtectedRoute = ({ children }) => {
   const { user, loading } = useAuth();
   if (!loading && user?.isSuperadmin) return <Navigate to="/platform" replace />;
   if (!loading && user?.tenant?.blocked) return <AccessPaused />;
+  if (!loading && user?.mustChangePassword) return <ChooseOwnPassword />;
   if (loading) {
     return (
       <div className="min-h-dvh flex flex-col items-center justify-center gap-4 bg-[#f5f7fc]">
@@ -75,6 +79,8 @@ export default function App() {
         <Toaster position="top-center" toastOptions={{ style: { borderRadius: 12, fontSize: 14 } }} />
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route
             path="/platform"
             element={
@@ -92,6 +98,7 @@ export default function App() {
             <Route path="plans" element={<PlatformPlansPage />} />
             <Route path="audit" element={<PlatformAuditPage />} />
             <Route path="admins" element={<PlatformAdminsPage />} />
+            <Route path="security" element={<SecurityPage />} />
           </Route>
           <Route
             path="/"
@@ -129,6 +136,7 @@ export default function App() {
             {/* Organisations moved to the superadmin portal; old links go home. */}
             <Route path="organisations/*" element={<Navigate to="/" replace />} />
             <Route path="settings" element={<SettingsPage />} />
+            <Route path="security" element={<SecurityPage />} />
           </Route>
         </Routes>
       </BrowserRouter>

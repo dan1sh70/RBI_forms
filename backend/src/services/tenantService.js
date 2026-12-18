@@ -169,6 +169,7 @@ export const provisionTenant = async (tenant, { adminName, adminEmail, adminPass
       name: adminName,
       email: String(adminEmail).toLowerCase(),
       password: adminPassword,
+      mustChangePassword: true,
       role: 'admin',
       branchCode: code
     });

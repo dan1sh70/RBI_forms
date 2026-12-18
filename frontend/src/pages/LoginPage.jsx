@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Lock, Mail, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -14,6 +14,8 @@ export default function LoginPage() {
   const emailRef = useRef(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [needCode, setNeedCode] = useState(false);
+  const [code, setCode] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [blocked, setBlocked] = useState('');
 
@@ -22,13 +24,18 @@ export default function LoginPage() {
     setSubmitting(true);
     setBlocked('');
     try {
-      const u = await login(email, password);
+      const { user: u, twoFactorRequired } = await login(email, password, needCode ? code : undefined);
+      if (twoFactorRequired) {
+        setNeedCode(true);
+        return;
+      }
       toast.success('Welcome back to HoldOnn');
       navigate(u?.isSuperadmin ? '/platform' : '/');
     } catch (err) {
       const data = err.response?.data || {};
       if (['SUBSCRIPTION_EXPIRED', 'COMPANY_SUSPENDED', 'COMPANY_NOT_FOUND'].includes(data.code)) setBlocked(data.message);
       else toast.error(data.message || 'Login failed');
+      setCode('');
     } finally {
       setSubmitting(false);
     }
@@ -94,7 +101,26 @@ export default function LoginPage() {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
+            {needCode && (
+              <div>
+                <label htmlFor="login-code" className="block text-xs font-medium text-slate-700 mb-1.5">Code from your authenticator app</label>
+                <input
+                  id="login-code"
+                  autoFocus
+                  required
+                  autoComplete="one-time-code"
+                  placeholder="6-digit code"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  className="w-full px-3 h-12 text-sm font-mono tracking-widest border border-slate-300 rounded-xl"
+                />
+                <p className="mt-2 text-xs text-slate-500">
+                  Lost your phone? Type one of your recovery codes instead.{' '}
+                  <button type="button" className="font-semibold text-teal-700 hover:underline" onClick={() => { setNeedCode(false); setCode(''); setPassword(''); }}>Use another account</button>
+                </p>
+              </div>
+            )}
+            <div className={needCode ? 'hidden' : ''}>
               <label htmlFor="login-email" className="block text-xs font-medium text-slate-700 mb-1.5">Email address</label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -112,8 +138,11 @@ export default function LoginPage() {
               </div>
             </div>
 
-            <div>
-              <label htmlFor="login-password" className="block text-xs font-medium text-slate-700 mb-1.5">Password</label>
+            <div className={needCode ? 'hidden' : ''}>
+              <div className="flex items-center justify-between mb-1.5">
+                <label htmlFor="login-password" className="block text-xs font-medium text-slate-700">Password</label>
+                <Link to="/forgot-password" className="text-xs font-semibold text-teal-700 hover:underline">Forgot password?</Link>
+              </div>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
