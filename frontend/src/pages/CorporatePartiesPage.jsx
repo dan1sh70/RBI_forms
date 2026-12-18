@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Search, Building2, Landmark, Edit3, X, FilePlus2, Plus } from 'lucide-react';
 import Pagination, { usePaging } from '../components/Pagination';
-import StateSelect, { GST_STATES } from '../components/StateSelect';
+import StateSelect, { GST_STATES, StateCodeSelect } from '../components/StateSelect';
 import api from '../api/client';
 
 export const PARTY_TYPES = [
@@ -172,7 +172,7 @@ export function PartyFormModal({ initial, onClose, onSaved }) {
             </Field>
             <Field label="City"><input value={form.city} onChange={(e) => set({ city: e.target.value })} className={inputCls} /></Field>
             <Field label="State"><StateSelect data-testid="party-state" value={form.state} foreign={form.partyType === 'FOREIGN_CORRESPONDENT'} onChange={set} className={inputCls} /></Field>
-            <Field label="GST state code"><input value={form.stateCode} onChange={(e) => set({ stateCode: e.target.value })} className={inputCls} placeholder="e.g. 19" /></Field>
+            <Field label="GST state code"><StateCodeSelect data-testid="party-state-code" value={form.stateCode} foreign={form.partyType === 'FOREIGN_CORRESPONDENT'} onChange={set} className={inputCls} /></Field>
             <Field label="PIN code"><input value={form.pinCode} onChange={(e) => set({ pinCode: e.target.value })} className={inputCls} /></Field>
           </div>
 

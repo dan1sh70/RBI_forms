@@ -4,7 +4,7 @@ import { Search, FileCheck2, Save, Send, Plus, Trash2, ScanLine, Loader2, Repeat
 import api from '../api/client';
 import CurrencyPicker from '../components/CurrencyPicker';
 import SignaturePad from '../components/SignaturePad';
-import StateSelect from '../components/StateSelect';
+import StateSelect, { StateCodeSelect } from '../components/StateSelect';
 import PdfPreviewModal from '../components/PdfPreviewModal';
 import { useAuth } from '../context/AuthContext';
 import BackdateCard, { useBackdatePolicy, backdateProblem, backdateReady } from '../components/BackdateCard';
@@ -814,7 +814,7 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
                   <Field label="State"><StateSelect data-testid="kyc-state" value={customer.state} foreign={!/^(india)?$/i.test((customer.country || '').trim())} onChange={(p) => setCust({ ...p, residentialAddress: '' })} className={inputCls} /></Field>
                   <Field label="PIN code"><input id="kyc-pin" inputMode="numeric" maxLength={6} value={customer.pinCode || ''} onChange={(e) => setCust({ pinCode: e.target.value, residentialAddress: '' })} className={`${inputCls} ${customer.pinCode?.length >= 6 && (customer.country || 'India') === 'India' && !PIN_RE.test(customer.pinCode) ? errCls : ''}`} /></Field>
                   <Field label="Country"><input value={customer.country || ''} onChange={(e) => setCust({ country: e.target.value, residentialAddress: '' })} className={inputCls} /></Field>
-                  <Field label="GST state code"><input value={customer.stateCode || ''} onChange={(e) => setCust({ stateCode: e.target.value })} className={inputCls} placeholder="e.g. 19" /></Field>
+                  <Field label="GST state code"><StateCodeSelect data-testid="kyc-state-code" value={customer.stateCode} foreign={!/^(india)?$/i.test((customer.country || '').trim())} onChange={(p) => setCust('state' in p ? { ...p, residentialAddress: '' } : p)} className={inputCls} /></Field>
                   <Field label="GSTIN / UIN"><input value={customer.gstinUin || ''} onChange={(e) => setCust({ gstinUin: e.target.value.toUpperCase() })} className={inputCls} /></Field>
                 </div>
 
