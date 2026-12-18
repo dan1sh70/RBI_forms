@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { Search, Building2, Landmark, Edit3, X, FilePlus2, Plus } from 'lucide-react';
 import Pagination, { usePaging } from '../components/Pagination';
+import StateSelect, { GST_STATES } from '../components/StateSelect';
 import api from '../api/client';
 
 export const PARTY_TYPES = [
@@ -32,16 +33,6 @@ export const bulkTypeFor = (transactionType, partyType) =>
 export const isBankType = (id) => id === 'AD_CAT_I';
 const COMPANY_TYPES = PARTY_TYPES.filter((t) => !isBankType(t.id));
 export const partyTypeShort = (id) => PARTY_TYPES.find((t) => t.id === id)?.short || id;
-
-// GST state codes, used to fill the state from the GSTIN.
-export const GST_STATES = {
-  '01': 'Jammu & Kashmir', '02': 'Himachal Pradesh', '03': 'Punjab', '04': 'Chandigarh', '05': 'Uttarakhand', '06': 'Haryana',
-  '07': 'Delhi', '08': 'Rajasthan', '09': 'Uttar Pradesh', 10: 'Bihar', 11: 'Sikkim', 12: 'Arunachal Pradesh', 13: 'Nagaland',
-  14: 'Manipur', 15: 'Mizoram', 16: 'Tripura', 17: 'Meghalaya', 18: 'Assam', 19: 'West Bengal', 20: 'Jharkhand', 21: 'Odisha',
-  22: 'Chhattisgarh', 23: 'Madhya Pradesh', 24: 'Gujarat', 26: 'Dadra & Nagar Haveli and Daman & Diu', 27: 'Maharashtra',
-  29: 'Karnataka', 30: 'Goa', 31: 'Lakshadweep', 32: 'Kerala', 33: 'Tamil Nadu', 34: 'Puducherry', 35: 'Andaman & Nicobar Islands',
-  36: 'Telangana', 37: 'Andhra Pradesh', 38: 'Ladakh'
-};
 
 const emptyParty = {
   partyCode: '',
@@ -180,7 +171,7 @@ export function PartyFormModal({ initial, onClose, onSaved }) {
               <input required value={form.address} onChange={(e) => set({ address: e.target.value })} className={inputCls} placeholder="Building, floor, street" />
             </Field>
             <Field label="City"><input value={form.city} onChange={(e) => set({ city: e.target.value })} className={inputCls} /></Field>
-            <Field label="State"><input value={form.state} onChange={(e) => set({ state: e.target.value })} className={inputCls} /></Field>
+            <Field label="State"><StateSelect data-testid="party-state" value={form.state} foreign={form.partyType === 'FOREIGN_CORRESPONDENT'} onChange={set} className={inputCls} /></Field>
             <Field label="GST state code"><input value={form.stateCode} onChange={(e) => set({ stateCode: e.target.value })} className={inputCls} placeholder="e.g. 19" /></Field>
             <Field label="PIN code"><input value={form.pinCode} onChange={(e) => set({ pinCode: e.target.value })} className={inputCls} /></Field>
           </div>
