@@ -1,14 +1,13 @@
 import fs from 'fs';
-import Invoice from '../models/Invoice.js';
 import PdfDocument from '../models/PdfDocument.js';
 import { AppError } from '../utils/AppError.js';
 import { generateInvoicePdf } from '../services/pdfService.js';
+import { branchFilter, findInvoiceFor } from '../services/branchScope.js';
 import { logAudit } from '../services/auditService.js';
 
 export const generateForInvoice = async (req, res, next) => {
   try {
-    const invoice = await Invoice.findById(req.params.invoiceId);
-    if (!invoice) return next(new AppError('Invoice not found', 404));
+    const invoice = await findInvoiceFor(req.user, req.params.invoiceId);
 
     const selectedForms = req.body?.selectedForms;
     const { docRecord } = await generateInvoicePdf({ invoice, user: req.user, selectedForms });
@@ -32,7 +31,7 @@ export const generateForInvoice = async (req, res, next) => {
 
 export const listPdfDocuments = async (req, res, next) => {
   try {
-    const items = await PdfDocument.find()
+    const items = await PdfDocument.find(branchFilter(req.user))
       .sort({ createdAt: -1 })
       .limit(100)
       .populate('customerId', 'fullName panNumber')
@@ -45,8 +44,18 @@ export const listPdfDocuments = async (req, res, next) => {
 
 export const streamPdfDocument = async (req, res, next) => {
   try {
-    const doc = await PdfDocument.findById(req.params.id);
+    const doc = await PdfDocument.findOne({ _id: req.params.id, ...branchFilter(req.user) });
     if (!doc) return next(new AppError('PDF document not found', 404));
+    // PDFs used to be stored by bill number alone, so two companies could share one file name.
+    // If that happened to this one, make it again from its own bill rather than show the other's.
+    const shared = await PdfDocument.collection.countDocuments({ storageKey: doc.storageKey, tenantId: { $ne: doc.tenantId } }, { limit: 1 });
+    if (shared) {
+      const invoice = await findInvoiceFor(req.user, doc.invoiceId);
+      const { pdfBytes } = await generateInvoicePdf({ invoice, user: req.user });
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `inline; filename="${doc.fileName}"`);
+      return res.end(Buffer.from(pdfBytes));
+    }
     if (!fs.existsSync(doc.storageKey)) {
       return next(new AppError('PDF file missing from storage', 404));
     }
@@ -64,8 +73,7 @@ export const sendInvoice = async (req, res, next) => {
   try {
     const { channel, to: toRaw } = req.body || {};
     if (!['email', 'whatsapp'].includes(channel)) return next(new AppError('Choose email or WhatsApp', 400));
-    const invoice = await Invoice.findById(req.params.invoiceId);
-    if (!invoice) return next(new AppError('Invoice not found', 404));
+    const invoice = await findInvoiceFor(req.user, req.params.invoiceId);
     if (invoice.status !== 'issued') return next(new AppError('Only issued bills can be sent to the customer', 400));
     const to = String(toRaw || (channel === 'email' ? invoice.customerSnapshot?.email : invoice.customerSnapshot?.mobile) || '').trim();
     if (!to) return next(new AppError(`No ${channel === 'email' ? 'email address' : 'mobile number'} for this customer`, 400));

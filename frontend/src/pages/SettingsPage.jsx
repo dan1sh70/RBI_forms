@@ -7,6 +7,7 @@ import CurrencySettings from '../components/CurrencySettings';
 
 export default function SettingsPage() {
   const { user } = useAuth();
+  const limits = user?.tenant?.limits;
   const [tab, setTab] = useState('company');
   const [company, setCompany] = useState({});
   const [currencies, setCurrencies] = useState([]);
@@ -194,6 +195,11 @@ export default function SettingsPage() {
       {tab === 'branches' && (
         <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-4 overflow-x-auto">
           <p className="text-xs text-slate-500">Bills, stock and reports are kept per branch. Counters are the desks inside a branch, e.g. C1, C2.</p>
+          {isAdmin && limits && (
+            <p className="text-sm text-slate-700" data-testid="branch-usage">
+              <span className="font-semibold text-navy-800">{branches.filter((b) => b.isActive).length} of {limits.maxBranches}</span> branches in your subscription are in use. Add people to a branch under Users &amp; Roles.
+            </p>
+          )}
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left border-b border-[#eef1f7]">

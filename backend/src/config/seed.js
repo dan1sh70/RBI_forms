@@ -11,6 +11,7 @@ import Tenant from '../models/Tenant.js';
 import Plan from '../models/Plan.js';
 import { DEFAULT_TCS_RULES } from '../services/forexCalc.js';
 import { ensureDefaultPlans } from '../services/tenantService.js';
+import { backfillBranches } from '../services/branchScope.js';
 import { currentTenantId, runWithTenant } from '../tenancy/context.js';
 import { ISO_4217_CURRENCIES } from './iso4217.js';
 
@@ -27,6 +28,7 @@ export const seedDefaults = async () => {
   await ensureSuperadmin();
   for (const tenant of await Tenant.find()) {
     await runWithTenant(tenant._id, () => seedTenantDefaults({ demo: String(tenant._id) === String(defaultTenant?._id) && defaultTenant.wasCreated }));
+    await runWithTenant(tenant._id, backfillBranches);
   }
   await syncTenantIndexes();
 };

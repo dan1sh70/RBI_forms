@@ -1,6 +1,7 @@
 import FormTemplate from '../models/FormTemplate.js';
 import FormSubmission from '../models/FormSubmission.js';
 import { AppError } from '../utils/AppError.js';
+import { branchFilter, findCustomerFor, findInvoiceFor } from '../services/branchScope.js';
 import { logAudit } from '../services/auditService.js';
 
 export const listFormTemplates = async (req, res, next) => {
@@ -64,7 +65,7 @@ export const updateFormTemplate = async (req, res, next) => {
 
 export const listFormSubmissions = async (req, res, next) => {
   try {
-    const items = await FormSubmission.find()
+    const items = await FormSubmission.find(branchFilter(req.user))
       .sort({ createdAt: -1 })
       .limit(100)
       .populate('formTemplateId', 'name version')
@@ -83,12 +84,15 @@ export const createFormSubmission = async (req, res, next) => {
       return next(new AppError('Form template not found or inactive', 404));
     }
 
+    if (req.body.customerId) await findCustomerFor(req.user, req.body.customerId);
+    const invoice = req.body.invoiceId ? await findInvoiceFor(req.user, req.body.invoiceId) : null;
     const submission = await FormSubmission.create({
       formTemplateId: template._id,
       formVersion: template.version,
       customerId: req.body.customerId || undefined,
       invoiceId: req.body.invoiceId || undefined,
       data: req.body.data || {},
+      branchCode: invoice?.branchCode || req.user.branchCode,
       submittedBy: req.user._id
     });
 

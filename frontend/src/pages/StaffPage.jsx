@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { UserPlus } from 'lucide-react';
 import api from '../api/client';
+import { useAuth } from '../context/AuthContext';
 
 const ROLES = [
   { id: 'staff', label: 'Counter Staff', help: 'Creates and issues bills, transfers stock and closes the day at their branch.' },
@@ -14,6 +15,8 @@ const inputCls = 'px-3 py-2 border border-slate-200 rounded-lg';
 const emptyForm = (branch = '') => ({ name: '', email: '', password: '', role: 'staff', branchCode: branch, allowedBranches: '' });
 
 export default function StaffPage() {
+  const { user } = useAuth();
+  const limits = user?.tenant?.limits;
   const [staff, setStaff] = useState([]);
   const [branches, setBranches] = useState([]);
   const [form, setForm] = useState(emptyForm());
@@ -28,7 +31,8 @@ export default function StaffPage() {
     api.get('/branches').then((r) => {
       const items = r.data.items || [];
       setBranches(items);
-      if (items[0]) setForm((f) => ({ ...f, branchCode: f.branchCode || items[0].code }));
+      const first = items.find((b) => b.isActive);
+      if (first) setForm((f) => ({ ...f, branchCode: f.branchCode || first.code }));
     });
   }, []);
 
@@ -37,7 +41,7 @@ export default function StaffPage() {
     try {
       await api.post('/staff', form);
       toast.success('User created');
-      setForm(emptyForm(branches[0]?.code));
+      setForm(emptyForm(form.branchCode));
       load();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to create user');
@@ -59,10 +63,14 @@ export default function StaffPage() {
     }
   };
 
+  const active = staff.filter((u) => u.isActive);
+  const perBranch = limits?.maxUsersPerBranch || 0;
+  const usedAt = (code) => active.filter((u) => u.branchCode === code).length;
+
   const branchSelect = (value, onChange) => (
     <select value={value} onChange={(e) => onChange(e.target.value)} className={inputCls}>
-      {branches.map((b) => (
-        <option key={b._id} value={b.code}>{b.code} {b.name !== b.code ? `· ${b.name}` : ''}</option>
+      {branches.filter((b) => b.isActive || b.code === value).map((b) => (
+        <option key={b._id} value={b.code}>{b.code} {b.name !== b.code ? `· ${b.name}` : ''}{perBranch ? ` (${usedAt(b.code)}/${perBranch})` : ''}</option>
       ))}
     </select>
   );
@@ -71,8 +79,28 @@ export default function StaffPage() {
     <div className="space-y-6">
       <div>
         <h1 className="page-title">Users, Roles &amp; Branch Access</h1>
-        <p className="text-xs text-slate-500">Each user works at one branch at a time and can switch to the other branches you allow.</p>
+        <p className="text-xs text-slate-500">Each user works at one branch at a time and can switch to the other branches you allow. Only administrators see every branch; everyone else sees only the branch they are working at.</p>
       </div>
+
+      {limits && (
+        <div className="bg-white rounded-xl border border-slate-200 px-5 py-4 text-sm space-y-3" data-testid="user-usage">
+          <p className="text-slate-700">
+            <span className="font-semibold text-navy-800">{active.length} of {limits.maxUsers}</span> active users in your subscription are in use
+            {perBranch ? <>, up to <span className="font-semibold text-navy-800">{perBranch} per branch</span></> : null}.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {branches.filter((b) => b.isActive).map((b) => {
+              const n = usedAt(b.code);
+              const full = perBranch > 0 && n >= perBranch;
+              return (
+                <span key={b._id} className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs ring-1 ring-inset ${full ? 'bg-amber-50 text-amber-800 ring-amber-600/20' : 'bg-slate-50 text-slate-700 ring-slate-500/10'}`}>
+                  <span className="font-semibold">{b.code}</span> {n}{perBranch ? `/${perBranch}` : ''}{full ? ' full' : ''}
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <form onSubmit={handleCreate} className="bg-white rounded-xl border border-slate-200 p-5 space-y-3 text-sm">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

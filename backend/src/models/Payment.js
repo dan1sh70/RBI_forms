@@ -16,6 +16,7 @@ const paymentSchema = new mongoose.Schema(
     paymentDate: { type: Date, default: Date.now },
     status: { type: String, enum: ['pending', 'completed', 'failed', 'refunded'], default: 'completed' },
     notes: { type: String, default: '' },
+    branchCode: { type: String, uppercase: true, trim: true, index: true },
     recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }
   },
   { timestamps: true }

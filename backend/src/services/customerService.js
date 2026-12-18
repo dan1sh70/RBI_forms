@@ -7,9 +7,9 @@ export const findCustomerByPan = async (panNumber) => {
   return Customer.findOne({ panNumber: normalized });
 };
 
-export const searchCustomers = async ({ q = '', page = 1, limit = 20 }) => {
+export const searchCustomers = async ({ q = '', page = 1, limit = 20, scope = {} }) => {
   const pg = paging({ page, limit }, 20);
-  const filter = {};
+  const filter = { ...scope };
   if (q.trim()) {
     // Escape the text so a search such as "(" can't break the query.
     const regex = new RegExp(q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');

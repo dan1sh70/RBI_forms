@@ -44,6 +44,8 @@ const customerSchema = new mongoose.Schema(
     tcsExemptionRemarks: { type: String, trim: true, default: '' },
     riskCategory: { type: String, enum: ['LOW', 'MEDIUM', 'HIGH'], default: 'LOW' },
     kycVerified: { type: Boolean, default: false },
+    // Branches that serve this customer; their staff see the customer in their list.
+    branchCodes: { type: [String], default: undefined, index: true },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
   },

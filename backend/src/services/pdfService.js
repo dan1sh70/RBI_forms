@@ -71,13 +71,17 @@ export const generateInvoicePdf = async ({ invoice, user, selectedForms = ['page
   const pdfBytes = await pdfDoc.save();
   const safeInv = (invoice.invoiceNumber || `DRAFT-${invoice._id}`).replace(/[/\\]/g, '_');
   const fileName = `${safeInv}.pdf`;
-  const storageKey = path.join(STORAGE_DIR, fileName);
+  // Bill numbers repeat between companies, so each company's files sit in a folder of their own.
+  const folder = path.join(STORAGE_DIR, String(invoice.tenantId || 'shared'));
+  fs.mkdirSync(folder, { recursive: true });
+  const storageKey = path.join(folder, fileName);
   fs.writeFileSync(storageKey, pdfBytes);
 
   const docRecord = await PdfDocument.create({
     invoiceId: invoice._id,
     invoiceNumber: invoice.invoiceNumber || 'DRAFT',
     customerId: invoice.customerId || undefined,
+    branchCode: invoice.branchCode,
     fileName,
     storageKey,
     fileSize: pdfBytes.length,

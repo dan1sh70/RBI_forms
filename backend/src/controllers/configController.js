@@ -6,6 +6,9 @@ import Payment from '../models/Payment.js';
 import AuditLog from '../models/AuditLog.js';
 import { AppError } from '../utils/AppError.js';
 import { logAudit } from '../services/auditService.js';
+import { assertBranchExists } from '../services/branchService.js';
+import { branchFilter, findInvoiceFor, seesAllBranches } from '../services/branchScope.js';
+import { getBalances } from '../services/stockService.js';
 import { assertUserSeat } from '../services/tenantService.js';
 
 // Agency owners (agency_admin) are set up in the superadmin portal, with their organisation.
@@ -42,7 +45,11 @@ export const upsertTax = async (req, res, next) => {
 export const listCurrencies = async (req, res, next) => {
   try {
     const currencies = await CurrencyConfig.find().sort({ code: 1 });
-    res.json({ success: true, items: currencies });
+    if (seesAllBranches(req.user)) return res.json({ success: true, items: currencies });
+    // stockBalance is the whole company's stock: show branch users their own branch's instead.
+    const own = {};
+    for (const b of await getBalances({ branchCode: req.user.branchCode })) own[b.currencyCode] = (own[b.currencyCode] || 0) + b.balance;
+    res.json({ success: true, items: currencies.map((c) => ({ ...c.toObject(), stockBalance: Math.round((own[c.code] || 0) * 100) / 100 })) });
   } catch (err) {
     next(err);
   }
@@ -184,6 +191,7 @@ export const createStaff = async (req, res, next) => {
   try {
     const { name, email, password, role, branchCode, allowedBranches, counterCode } = req.body;
     if (role && !COMPANY_ROLES.includes(role)) return next(new AppError('Unknown role', 400));
+    if (branchCode) await assertBranchExists(branchCode);
     await assertUserSeat(branchCode);
     const user = await User.create({ name, email, password, role, branchCode, allowedBranches: normaliseBranches(allowedBranches), counterCode });
     await logAudit({ user: req.user, action: 'CREATE_STAFF', resourceType: 'User', resourceId: user._id, details: { email: user.email, role: user.role }, req });
@@ -206,6 +214,7 @@ export const updateStaffStatus = async (req, res, next) => {
     if (current) {
       const willBeActive = updates.isActive === undefined ? current.isActive : updates.isActive === true || updates.isActive === 'true';
       const branch = String(updates.branchCode || current.branchCode).trim().toUpperCase();
+      if (branch !== current.branchCode) await assertBranchExists(branch);
       // Switching a user on, or moving them to another branch, takes a seat there.
       if (willBeActive && (!current.isActive || branch !== current.branchCode)) await assertUserSeat(branch, { exceptUserId: current._id });
     }
@@ -224,7 +233,7 @@ export const updateStaffStatus = async (req, res, next) => {
 // --- Payments ---
 export const listPayments = async (req, res, next) => {
   try {
-    const items = await Payment.find()
+    const items = await Payment.find(branchFilter(req.user))
       .sort({ createdAt: -1 })
       .limit(100)
       .populate('invoiceId', 'invoiceNumber totalInvoiceValue')
@@ -238,7 +247,8 @@ export const listPayments = async (req, res, next) => {
 
 export const createPayment = async (req, res, next) => {
   try {
-    const payment = await Payment.create({ ...req.body, recordedBy: req.user._id });
+    const invoice = await findInvoiceFor(req.user, req.body.invoiceId);
+    const payment = await Payment.create({ ...req.body, tenantId: undefined, branchCode: invoice.branchCode, recordedBy: req.user._id });
     await logAudit({ user: req.user, action: 'RECORD_PAYMENT', resourceType: 'Payment', resourceId: payment._id, details: { amount: payment.amount }, req });
     res.status(201).json({ success: true, payment });
   } catch (err) {

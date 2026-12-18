@@ -15,6 +15,7 @@ import { assertDayOpen } from '../services/dayCloseService.js';
 import { assertFyOpen } from '../services/fyLockService.js';
 import { assertBranchExists } from '../services/branchService.js';
 import { assertCan, can } from '../services/permissions.js';
+import { branchFilter, customerFilter, findCustomerFor, findInvoiceFor, linkCustomerToBranch } from '../services/branchScope.js';
 import { checkCompliance } from '../services/complianceService.js';
 import { generateEinvoice, cancelEinvoice } from '../services/einvoiceService.js';
 import { resolveBackdate, isPastDay, assertStockAvailableOn } from '../services/backdateService.js';
@@ -330,7 +331,7 @@ const issue = async (invoice, user, compliance = { blocks: [] }) => {
 export const previewInvoice = async (req, res, next) => {
   try {
     const customer = req.body.customerId
-      ? await Customer.findById(req.body.customerId)
+      ? await findCustomerFor(req.user, req.body.customerId)
       : req.body.panNumber
         ? await Customer.findOne({ panNumber: String(req.body.panNumber).toUpperCase() })
         : null;
@@ -346,8 +347,7 @@ export const previewInvoice = async (req, res, next) => {
 export const createInvoice = async (req, res, next) => {
   try {
     const party = await loadParty(req.body.partyId);
-    const customer = party ? null : await Customer.findById(req.body.customerId);
-    if (!party && !customer) return next(new AppError('Customer not found', 404));
+    const customer = party ? null : await findCustomerFor(req.user, req.body.customerId);
     if (party && !party.isActive) return next(new AppError('This party is inactive. Activate it in the party master first.', 400));
 
     assertCan(req.user, 'invoice.create');
@@ -377,6 +377,7 @@ export const createInvoice = async (req, res, next) => {
     } else {
       await invoice.save();
     }
+    if (customer) await linkCustomerToBranch(customer._id, invoice.branchCode);
 
     await logAudit({
       user: req.user,
@@ -403,8 +404,7 @@ export const createInvoice = async (req, res, next) => {
 
 export const updateDraftInvoice = async (req, res, next) => {
   try {
-    const invoice = await Invoice.findById(req.params.id);
-    if (!invoice) return next(new AppError('Invoice not found', 404));
+    const invoice = await findInvoiceFor(req.user, req.params.id);
     if (invoice.status !== 'draft') {
       return next(new AppError('Only draft bills can be edited. Reverse an issued bill instead.', 400));
     }
@@ -437,8 +437,7 @@ export const updateDraftInvoice = async (req, res, next) => {
 
 export const issueInvoice = async (req, res, next) => {
   try {
-    const invoice = await Invoice.findById(req.params.id);
-    if (!invoice) return next(new AppError('Invoice not found', 404));
+    const invoice = await findInvoiceFor(req.user, req.params.id);
     if (invoice.status === 'issued') return res.json({ success: true, invoice });
     if (invoice.status !== 'draft') return next(new AppError(`A ${invoice.status} bill cannot be issued`, 400));
 
@@ -506,8 +505,7 @@ export const reverseInvoice = async (req, res, next) => {
   try {
     const reason = String(req.body.reason || '').trim();
     if (reason.length < 3) return next(new AppError('Give a reason for the reversal', 400));
-    const invoice = await Invoice.findById(req.params.id);
-    if (!invoice) return next(new AppError('Invoice not found', 404));
+    const invoice = await findInvoiceFor(req.user, req.params.id);
     if (invoice.status !== 'issued') return next(new AppError('Only issued bills can be reversed', 400));
     assertCan(req.user, 'invoice.reverse', invoice.branchCode);
     await assertFyOpen(invoice.invoiceDate); // the bill's own year must still be open
@@ -535,8 +533,7 @@ export const reverseInvoice = async (req, res, next) => {
 // Generate (or retry) the GST e-invoice for an issued B2B bill.
 export const retryEinvoice = async (req, res, next) => {
   try {
-    const invoice = await Invoice.findById(req.params.id);
-    if (!invoice) return next(new AppError('Invoice not found', 404));
+    const invoice = await findInvoiceFor(req.user, req.params.id);
     if (invoice.status !== 'issued') return next(new AppError('Only issued bills get an e-invoice', 400));
     if (invoice.billKind === 'bill_of_supply') return next(new AppError('A Bill of Supply is GST-exempt and needs no e-invoice', 400));
     assertCan(req.user, 'invoice.issue', invoice.branchCode);
@@ -553,8 +550,7 @@ export const retryEinvoice = async (req, res, next) => {
 
 export const cancelDraftInvoice = async (req, res, next) => {
   try {
-    const invoice = await Invoice.findById(req.params.id);
-    if (!invoice) return next(new AppError('Invoice not found', 404));
+    const invoice = await findInvoiceFor(req.user, req.params.id);
     if (invoice.status !== 'draft') return next(new AppError('Only drafts can be cancelled. Reverse an issued bill instead.', 400));
     invoice.status = 'cancelled';
     await invoice.save();
@@ -579,6 +575,7 @@ export const listInvoices = async (req, res, next) => {
       if (createdBy) filter.createdBy = createdBy;
     } else {
       filter.createdBy = req.user._id;
+      filter.branchCode = req.user.branchCode;
     }
     if (customerId) filter.customerId = customerId;
     if (req.query.partyId) filter.partyId = req.query.partyId;
@@ -640,7 +637,7 @@ export const listInvoices = async (req, res, next) => {
 
 export const getInvoice = async (req, res, next) => {
   try {
-    const invoice = await Invoice.findById(req.params.id)
+    const invoice = await Invoice.findOne({ _id: req.params.id, ...branchFilter(req.user) })
       .populate('customerId')
       .populate('partyId')
       .populate('createdBy', 'name email')
@@ -683,7 +680,7 @@ export const getDashboardStats = async (req, res, next) => {
       Invoice.countDocuments({ ...scope, status: 'draft' }),
       Invoice.find(scope).sort({ createdAt: -1 }).limit(6),
       CurrencyConfig.find({ isActive: true }).sort({ code: 1 }),
-      Customer.countDocuments({ kycVerified: false }),
+      Customer.countDocuments({ ...(branchCode ? { branchCodes: branchCode } : customerFilter(req.user)), kycVerified: false }),
       getBalances(branchCode ? { branchCode } : {}),
       Invoice.countDocuments({ ...scope, 'einvoice.status': 'failed' }),
       branchCode ? isDayClosed(branchCode, new Date()) : Promise.resolve(null)
@@ -730,7 +727,8 @@ export const getDashboardStats = async (req, res, next) => {
       lowStock: stock.filter((s) => s.low).map((s) => s.code),
       trend,
       recentInvoices,
-      currencies
+      // stockBalance is the whole company's; the branch's own stock is in `stock`.
+      currencies: currencies.map((c) => (all ? c : { ...c.toObject(), stockBalance: undefined }))
     });
   } catch (err) {
     next(err);

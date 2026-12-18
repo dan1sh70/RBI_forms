@@ -9,6 +9,7 @@ const formSubmissionSchema = new mongoose.Schema(
     invoiceId: { type: mongoose.Schema.Types.ObjectId, ref: 'Invoice' },
     data: { type: mongoose.Schema.Types.Mixed, required: true },
     status: { type: String, enum: ['submitted', 'reviewed', 'archived'], default: 'submitted' },
+    branchCode: { type: String, uppercase: true, trim: true, index: true },
     submittedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }
   },
   { timestamps: true }

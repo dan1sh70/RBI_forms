@@ -2,6 +2,7 @@ import Customer from '../models/Customer.js';
 import { AppError } from '../utils/AppError.js';
 import { findCustomerByPan, searchCustomers } from '../services/customerService.js';
 import { logAudit } from '../services/auditService.js';
+import { branchFilter, customerFilter, findCustomerFor, linkCustomerToBranch, seesAllBranches } from '../services/branchScope.js';
 import { isValidPan, ageOn } from '../services/forexCalc.js';
 
 // KYC checks for the Add New Pax screen. Returns a message, or null when the data is fine.
@@ -31,12 +32,20 @@ const composeAddress = (c) =>
     .filter(Boolean)
     .join(', ');
 
+// Fields the app sets itself, never the form.
+const withoutSystemFields = ({ _id, tenantId, branchCodes, createdBy, updatedBy, ...rest } = {}) => rest;
+
+// The full PAN finds a customer of any branch, because LRS and TCS limits run per PAN across the
+// company. The customer then joins this branch's list, and the audit log records it.
 export const lookupByPan = async (req, res, next) => {
   try {
     const { pan } = req.params;
     const customer = await findCustomerByPan(pan);
     if (!customer) {
       return res.json({ success: true, found: false, customer: null });
+    }
+    if (!seesAllBranches(req.user) && (await linkCustomerToBranch(customer._id, req.user.branchCode))) {
+      await logAudit({ user: req.user, action: 'LINK_CUSTOMER_BRANCH', resourceType: 'Customer', resourceId: customer._id, details: { panNumber: customer.panNumber, branchCode: req.user.branchCode }, req });
     }
     res.json({ success: true, found: true, customer });
   } catch (err) {
@@ -47,7 +56,7 @@ export const lookupByPan = async (req, res, next) => {
 export const listCustomers = async (req, res, next) => {
   try {
     const { q = '', page = 1, limit = 20 } = req.query;
-    const data = await searchCustomers({ q, page, limit });
+    const data = await searchCustomers({ q, page, limit, scope: customerFilter(req.user) });
     res.json({ success: true, ...data });
   } catch (err) {
     next(err);
@@ -56,8 +65,7 @@ export const listCustomers = async (req, res, next) => {
 
 export const getCustomer = async (req, res, next) => {
   try {
-    const customer = await Customer.findById(req.params.id);
-    if (!customer) return next(new AppError('Customer not found', 404));
+    const customer = await findCustomerFor(req.user, req.params.id);
     res.json({ success: true, customer });
   } catch (err) {
     next(err);
@@ -67,7 +75,8 @@ export const getCustomer = async (req, res, next) => {
 export const createCustomer = async (req, res, next) => {
   try {
     const payload = {
-      ...req.body,
+      ...withoutSystemFields(req.body),
+      branchCodes: [req.user.branchCode],
       panNumber: String(req.body.panNumber || '').trim().toUpperCase(),
       createdBy: req.user._id,
       updatedBy: req.user._id
@@ -92,10 +101,9 @@ export const createCustomer = async (req, res, next) => {
 
 export const updateCustomer = async (req, res, next) => {
   try {
-    const customer = await Customer.findById(req.params.id);
-    if (!customer) return next(new AppError('Customer not found', 404));
+    const customer = await findCustomerFor(req.user, req.params.id);
 
-    const updates = { ...req.body, updatedBy: req.user._id };
+    const updates = { ...withoutSystemFields(req.body), updatedBy: req.user._id };
     if (updates.panNumber) {
       updates.panNumber = String(updates.panNumber).trim().toUpperCase();
     }
@@ -139,11 +147,11 @@ export const scanKyc = async (req, res, next) => {
   }
 };
 
-// The customer's most recent bill (any branch), so the counter can repeat it in one click.
+// The customer's most recent bill (in a branch the user may see), so the counter can repeat it in one click.
 export const lastBillForCustomer = async (req, res, next) => {
   try {
     const { default: Invoice } = await import('../models/Invoice.js');
-    const inv = await Invoice.findOne({ customerId: req.params.id, status: { $in: ['issued', 'reversed', 'draft'] } })
+    const inv = await Invoice.findOne({ customerId: req.params.id, ...branchFilter(req.user), status: { $in: ['issued', 'reversed', 'draft'] } })
       .sort({ invoiceDate: -1, createdAt: -1 })
       .select('invoiceNumber invoiceDate status transactionType counterpartyType items countryToVisit purposeOfVisit formA2 annexure payment paidByName paidByPan educationLoan entity totalInvoiceValue');
     res.json({ success: true, invoice: inv || null });

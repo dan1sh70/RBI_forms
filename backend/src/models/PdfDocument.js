@@ -21,6 +21,7 @@ const pdfDocumentSchema = new mongoose.Schema(
       overflowWarnings: [String],
       missingFields: [String]
     },
+    branchCode: { type: String, uppercase: true, trim: true, index: true },
     generatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }
   },
   { timestamps: true }
