@@ -878,7 +878,7 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
             <h2 className="step-title"><span className="step-num">2</span>Bill and currencies</h2>
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-sm">
-              <Field label="We are">{sel(transactionType, changeType, [{ id: 'Sale', label: 'Selling (customer buys)' }, { id: 'Purchase', label: 'Buying (customer sells)' }])}</Field>
+              <Field label="Transaction type">{sel(transactionType, changeType, [{ id: 'Sale', label: 'Sale of Forex' }, { id: 'Purchase', label: 'Purchase of Forex' }])}</Field>
               <Field label="Dealing with">{sel(counterpartyType, setCounterpartyType, COUNTERPARTIES)}</Field>
               <Field label="Entity">{sel(header.entity, (v) => setHeader({ ...header, entity: v }), ['Individual', 'Corporate'])}</Field>
               <Field label="Branch">
