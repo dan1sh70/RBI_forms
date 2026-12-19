@@ -1,6 +1,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
+import { PDFDocument } from 'pdf-lib';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import Invoice from '../src/models/Invoice.js';
 import StockLedger from '../src/models/StockLedger.js';
@@ -130,4 +131,26 @@ test('every report exports to PDF and Excel', async () => {
     assert.ok((await toPdf(out)).length > 500, def.id);
     assert.ok((await toExcel(out)).byteLength > 500, def.id);
   }
+});
+
+test('a PDF statement copes with many currencies, long text and non-Latin names', async () => {
+  const codes = Array.from({ length: 30 }, (_, i) => `C${i + 10}`);
+  const row = (label, _bold) => ({ label, _bold, ...Object.fromEntries(codes.map((c) => [c, 123456789.5])) });
+  const company = { name: 'Śrī Forex “Intl” ₹', address: 'मुंबई', licence: 'FE.1', logo: 'data:image/png;base64,bad', place: 'Mumbai', official: 'A B' };
+  const wide = await toPdf({
+    title: 'FLM 1 - Daily Sale Purchase Summary',
+    statement: { company, meta: [['Branch', 'HO']], notes: ['Note'] },
+    columns: [{ key: 'label', label: 'Particulars' }, ...codes.map((c) => ({ key: c, label: c, number: true }))],
+    rows: [...Array.from({ length: 14 }, () => row('(B) Purchases from Authorised Dealers, Money Changers and Franchisees')), row('VI. Closing Balance', true)]
+  });
+  assert.ok((await PDFDocument.load(wide)).getPageCount() > 1); // carried over, not squeezed
+  const long = await toPdf({
+    title: 'Register',
+    subtitle: ['Period'],
+    columns: [{ key: 'name', label: 'Name' }, { key: 'remarks', label: 'Remarks' }, { key: 'inr', label: 'INR', number: true }],
+    rows: Array.from({ length: 80 }, () => ({ name: 'X'.repeat(300), remarks: 'word '.repeat(60), inr: 1 })),
+    totalsRow: { name: 'Total', inr: 80 }
+  });
+  assert.ok((await PDFDocument.load(long)).getPageCount() > 3);
+  assert.ok((await toPdf({ title: 'Empty', columns: [{ key: 'label', label: 'Particulars' }], rows: [] })).length > 500);
 });

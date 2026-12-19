@@ -1,4 +1,5 @@
 import { AppError } from '../utils/AppError.js';
+import { displayDate } from './reportPdf.js';
 import { movementSummary, transactionRegister, toIstYmd } from './reportService.js';
 
 /**
@@ -63,16 +64,16 @@ const CURRENCY_COLUMNS = [
   { key: 'srNo', label: 'Sr.', width: 4, align: 'right' },
   { key: 'currency', label: 'Currency', width: 8 },
   { key: 'opening', label: 'Opening Balance', width: 12, number: true },
-  { key: 'purchasePublic', label: 'Purchased from Public', width: 12, number: true },
-  { key: 'purchaseAdMc', label: 'Purchased from AD/FFMC/RMC/Franchisee', width: 14, number: true },
-  { key: 'purchaseImport', label: 'Imported', width: 10, number: true },
-  { key: 'totalPurchases', label: 'Total Purchases', width: 12, number: true },
-  { key: 'purchaseInr', label: 'Purchases (INR)', width: 13, number: true },
-  { key: 'salePublic', label: 'Sold to Public', width: 12, number: true },
-  { key: 'saleAdFfmc', label: 'Sold to AD/FFMC', width: 12, number: true },
-  { key: 'saleExport', label: 'Exported', width: 10, number: true },
-  { key: 'totalSales', label: 'Total Sales', width: 12, number: true },
-  { key: 'saleInr', label: 'Sales (INR)', width: 13, number: true },
+  { key: 'purchasePublic', label: 'Purchased from Public', width: 12, number: true, group: 'Purchases' },
+  { key: 'purchaseAdMc', label: 'Purchased from AD/FFMC/RMC/Franchisee', width: 14, number: true, group: 'Purchases' },
+  { key: 'purchaseImport', label: 'Imported', width: 10, number: true, group: 'Purchases' },
+  { key: 'totalPurchases', label: 'Total Purchases', width: 12, number: true, group: 'Purchases' },
+  { key: 'purchaseInr', label: 'Purchases (INR)', width: 13, number: true, group: 'Purchases' },
+  { key: 'salePublic', label: 'Sold to Public', width: 12, number: true, group: 'Sales' },
+  { key: 'saleAdFfmc', label: 'Sold to AD/FFMC', width: 12, number: true, group: 'Sales' },
+  { key: 'saleExport', label: 'Exported', width: 10, number: true, group: 'Sales' },
+  { key: 'totalSales', label: 'Total Sales', width: 12, number: true, group: 'Sales' },
+  { key: 'saleInr', label: 'Sales (INR)', width: 13, number: true, group: 'Sales' },
   { key: 'transferNet', label: 'Branch Transfer (net)', width: 11, number: true },
   { key: 'writtenOff', label: 'Written off', width: 9, number: true },
   { key: 'closing', label: 'Closing Balance', width: 12, number: true }
@@ -90,20 +91,20 @@ const currencyTable = (data) => {
 const col = (key, label, width, extra = {}) => ({ key, label, width, ...extra });
 const C = {
   srNo: col('srNo', 'Sr.', 4, { align: 'right' }),
-  date: col('date', 'Date', 10),
-  billNo: col('billNo', 'Bill No.', 15),
+  date: col('date', 'Date', 10, { date: true }),
+  billNo: col('billNo', 'Bill No.', 15, { nowrap: true }),
   name: col('name', 'Name', 18),
   party: col('name', 'Name of AD / FFMC / RMC / Bank', 22),
   address: col('address', 'Address', 22),
   nationality: col('nationality', 'Nationality', 9),
   passport: col('passportOrId', 'Passport No. / ID', 12),
-  pan: col('pan', 'PAN', 11),
+  pan: col('pan', 'PAN', 11, { nowrap: true }),
   country: col('countryToVisit', 'Country of Visit', 10),
   purpose: col('purpose', 'Purpose', 12),
   ticket: col('ticketNo', 'Ticket No.', 11),
-  travel: col('dateOfTravel', 'Date of Travel', 10),
-  currency: col('currency', 'Currency', 6),
-  instrument: col('instrument', 'Type', 5),
+  travel: col('dateOfTravel', 'Date of Travel', 10, { date: true }),
+  currency: col('currency', 'Currency', 6, { nowrap: true }),
+  instrument: col('instrument', 'Type', 5, { nowrap: true }),
   fe: col('foreignAmount', 'FE Amount', 11, { number: true }),
   rate: col('rate', 'Rate', 8, { number: true }),
   inr: col('inrAmount', 'INR Amount', 12, { number: true }),
@@ -146,6 +147,8 @@ const registerTable = async (id, { from, to, branchCode, minUsd }) => {
   return { columns: def.columns, rows, totalsRow, totals: data.totals };
 };
 
+const monthName = (ymd) => new Date(`${ymd}T00:00:00Z`).toLocaleString('en-GB', { month: 'long', timeZone: 'UTC' });
+
 /** Builds one FLM report. Returns the table plus the meta the screen shows. */
 export const buildFlmReport = async (id, query, branchCode) => {
   const def = FLM_REPORTS.find((r) => r.id === id);
@@ -155,22 +158,28 @@ export const buildFlmReport = async (id, query, branchCode) => {
   let from;
   let to;
   let periodLine;
+  let period; // the same period, worded for the title block
+  const span = () => `${displayDate(from)} to ${displayDate(to)}`;
 
   if (def.period === 'day') {
     from = to = query.date || today;
     periodLine = `As on: ${from}`;
+    period = ['As on', displayDate(from)];
   } else if (def.period === 'month') {
     const month = query.month || today.slice(0, 7);
     ({ from, to } = monthBounds(month));
     periodLine = `For the month of ${month} (${from} to ${to})`;
+    period = ['For the month', `${monthName(from)} ${from.slice(0, 4)} (${span()})`];
   } else if (def.period === 'quarter') {
     const quarter = query.quarter || currentQuarter(today);
     ({ from, to } = quarterBounds(quarter));
     periodLine = `For the quarter ${quarter} (${from} to ${to})`;
+    period = ['For the quarter', `${monthName(from)} to ${monthName(to)} ${from.slice(0, 4)} (${span()})`];
   } else {
     from = query.from || today;
     to = query.to || from;
     periodLine = `Period: ${from} to ${to}`;
+    period = ['Period', from === to ? displayDate(from) : span()];
   }
 
   let table;
@@ -202,6 +211,8 @@ export const buildFlmReport = async (id, query, branchCode) => {
     table: {
       title,
       sheetName: (def.code ? `${def.code} ${def.name}` : def.name).slice(0, 30),
+      meta: [['Branch', branch === 'ALL' ? 'All branches (consolidated)' : branch], period, ...(instrument ? [['Instrument', INSTRUMENT_LABEL[instrument]]] : [])],
+      notes: instrument ? [] : extra,
       periodLine: [periodLine, `Branch: ${branch}`, ...extra].join('  |  '),
       ...table
     }

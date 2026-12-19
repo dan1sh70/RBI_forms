@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Download, FileSpreadsheet, Lock, Unlock, RefreshCw, Printer } from 'lucide-react';
+import { Download, FileSpreadsheet, Lock, Unlock, RefreshCw, Printer, DollarSign } from 'lucide-react';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import PdfPreviewModal from '../components/PdfPreviewModal';
+import { Statement, StatementTable, showDate } from '../components/ReportStatement';
 import Pagination, { useClientPage } from '../components/Pagination';
 
 const istToday = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
@@ -22,7 +23,9 @@ const INSTRUMENTS = [
   { id: 'TC', label: "Travellers' cheques" }
 ];
 
-const inputCls = 'px-3 py-2 text-sm border border-slate-200 rounded-lg';
+const inputCls = 'h-10 px-3 text-sm border border-slate-200 rounded-lg';
+const exportBtn = 'inline-flex items-center gap-1.5 h-10 px-3 text-sm font-medium text-slate-700 border border-slate-200 rounded-lg hover:bg-slate-50';
+const primaryBtn = 'inline-flex items-center gap-1.5 h-10 px-4 bg-navy-800 hover:bg-navy-700 text-white text-sm font-medium rounded-lg';
 
 // Every RBI FLM report, under its exact name (the server holds the same list and builds each one).
 const FLM_LIST = [
@@ -49,71 +52,43 @@ const quarterOptions = () => {
   return out;
 };
 
-// One generic table for every FLM report: the same columns the PDF and Excel carry.
+// Every FLM report is one statement: the same title block and columns the PDF carries.
 // The report arrives whole (its totals, Excel, PDF and print cover every row). Transaction lists (date-range
 // reports) show a page at a time on screen; the day / month / quarter summaries stay one statement.
-function FlmTable({ report, onOpenBill, paged }) {
-  const pg = useClientPage(report.rows, 'flmReport', [report], 10);
-  const rows = paged ? pg.rows : report.rows;
-  const offset = paged ? pg.offset : 0;
-  if (!report.rows.length) return <div className="empty-state auto">Nothing to report for this period.</div>;
-  const cell = (c, v) => (c.number ? fmt(v) : v ?? '');
+function PagedStatement({ title, statement, columns, rows, totalsRow, paged, listKey, pageSize, testId, notes, renderCell }) {
+  const pg = useClientPage(rows, listKey, [rows], pageSize);
   return (
-    <div className="rounded-xl border border-slate-200 overflow-hidden">
-    <div className="overflow-x-auto px-3 pt-3">
-      <table className="w-full text-xs">
-        <thead>
-          <tr className="text-left font-medium text-slate-500 border-b border-slate-200">
-            {report.columns.map((c) => (
-              <th key={c.key + c.label} className={`pb-2 pr-3 align-bottom ${c.number || c.align === 'right' ? 'text-right' : ''}`}>{c.label}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-[#eef1f7]">
-          {rows.map((r, i) => (
-            <tr key={offset + i} className={`${r._bold ? 'font-semibold bg-slate-50' : ''} ${r.status === 'reversed' ? 'text-slate-400 line-through' : ''}`}>
-              {report.columns.map((c) => (
-                <td key={c.key + c.label} className={`py-1.5 pr-3 ${c.number || c.align === 'right' ? 'text-right tabular-nums' : ''}`}>
-                  {c.key === 'billNo' && r.invoiceId ? (
-                    <button
-                      type="button"
-                      onClick={() => onOpenBill(r.invoiceId)}
-                      title="Open this bill"
-                      className="text-teal-700 hover:underline font-medium whitespace-nowrap"
-                    >
-                      {r.billNo}
-                    </button>
-                  ) : (
-                    cell(c, r[c.key])
-                  )}
-                </td>
-              ))}
-            </tr>
-          ))}
-          {report.totalsRow && (
-            <tr className="font-semibold bg-slate-50">
-              {report.columns.map((c) => (
-                <td key={c.key + c.label} className={`py-1.5 pr-3 ${c.number ? 'text-right tabular-nums' : ''}`}>{cell(c, report.totalsRow[c.key])}</td>
-              ))}
-            </tr>
-          )}
-        </tbody>
-      </table>
-    </div>
-    {paged ? (
-      <Pagination page={pg.page} pageSize={pg.pageSize} total={pg.total} onPageChange={pg.setPage} onPageSizeChange={pg.setPageSize} testId="flm-pagination" />
-    ) : (
-      <div className="h-3" />
-    )}
-    </div>
+    <Statement
+      title={title}
+      statement={statement}
+      notes={notes}
+      footer={paged && <Pagination page={pg.page} pageSize={pg.pageSize} total={pg.total} onPageChange={pg.setPage} onPageSizeChange={pg.setPageSize} testId={testId} />}
+    >
+      <StatementTable columns={columns} rows={paged ? pg.rows : rows} totalsRow={totalsRow} renderCell={renderCell} />
+    </Statement>
   );
 }
 
-// The purchase / sales register rows, a page at a time on screen.
-function RegisterRows({ rows, children }) {
-  const pg = useClientPage(rows, 'registerReport', [rows]);
-  return children(pg);
-}
+const REGISTER_COLUMNS = [
+  { key: 'date', label: 'Date', date: true },
+  { key: 'billNo', label: 'Bill no.', nowrap: true },
+  { key: 'name', label: 'Name' },
+  { key: 'pan', label: 'PAN', nowrap: true },
+  { key: 'passportOrId', label: 'Passport / ID' },
+  { key: 'countryToVisit', label: 'Country' },
+  { key: 'purpose', label: 'Purpose' },
+  { key: 'currency', label: 'Currency', nowrap: true },
+  { key: 'foreignAmount', label: 'FE amount', number: true },
+  { key: 'rate', label: 'Rate', align: 'right' },
+  { key: 'inrAmount', label: 'INR', number: true },
+  { key: 'remarks', label: 'Remarks' }
+];
+const groupColumns = (label) => [
+  { key: 'key', label },
+  { key: 'count', label: 'Lines', align: 'right' },
+  { key: 'foreignAmount', label: 'FE amount', number: true },
+  { key: 'inrAmount', label: 'INR', number: true }
+];
 
 export default function ReportsPage() {
   const { user, can } = useAuth();
@@ -138,7 +113,7 @@ export default function ReportsPage() {
   const report = loaded.tab === viewKey ? loaded.report : null;
   const [ratioTouched, setRatioTouched] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [closes, setCloses] = useState([]);
+  const [closes, setCloses] = useState(null);
   const [closeDate, setCloseDate] = useState(istToday());
 
   const params = () => {
@@ -161,7 +136,7 @@ export default function ReportsPage() {
   const load = async () => {
     if (tab === 'dayclose') {
       const { data } = await api.get('/day-close', { params: { branchCode } });
-      setCloses(data.items || []);
+      setCloses({ items: data.items || [], statement: data.statement });
       return;
     }
     setLoading(true);
@@ -249,9 +224,54 @@ export default function ReportsPage() {
     }
   };
 
+  // Cells that are more than their value.
+  const billLink = (r) => (
+    <button type="button" onClick={() => openBill(r.invoiceId)} title="Open this bill" className="text-teal-700 hover:underline font-medium whitespace-nowrap">
+      {r.billNo}
+    </button>
+  );
+  const billCell = (c, r) => (c.key === 'billNo' && r.invoiceId ? billLink(r) : undefined);
+  const registerCell = (c, r) => {
+    if (c.key === 'billNo') {
+      return (
+        <>
+          {billLink(r)}
+          {r.lateEntry && <span className="ml-1.5 px-1 rounded text-[9px] font-bold uppercase bg-amber-100 text-amber-800" title="Back-dated bill (late entry)">Late</span>}
+        </>
+      );
+    }
+    if (c.key === 'currency') return `${r.currency} ${r.instrument !== 'CN' ? r.instrument : ''}`.trim();
+    return undefined;
+  };
+  const closeCell = (c, r) => {
+    if (c.key === 'businessDate') return <span className="font-semibold">{showDate(r.businessDate)}</span>;
+    if (c.key === 'closedBy') return r.closedBy?.name || '';
+    if (c.key === 'closedAt') return new Date(r.closedAt).toLocaleString('en-IN');
+    if (c.key === 'closingBalances') {
+      return (
+        <span className="flex flex-wrap gap-1.5">
+          {r.closingBalances.map((b) => (
+            <span key={b.currencyCode + b.instrument} className="inline-flex gap-1.5 px-2 py-0.5 rounded-md bg-navy-50 ring-1 ring-navy-100 tabular-nums">
+              <span className="font-semibold text-navy-800">{b.currencyCode}{b.instrument !== 'CN' ? ` ${b.instrument}` : ''}</span>
+              {b.balance.toLocaleString('en-IN')}
+            </span>
+          ))}
+        </span>
+      );
+    }
+    if (c.key === 'reopen' && can('day.reopen', r.branchCode)) {
+      return (
+        <button onClick={() => setReopening(r)} className="inline-flex items-center gap-1 text-xs text-rose-700 hover:underline">
+          <Unlock className="w-3.5 h-3.5" /> Reopen
+        </button>
+      );
+    }
+    return undefined;
+  };
+
   const branchInput = (
     <div>
-      <label className="block text-[11px] text-slate-500 mb-0.5">Branch</label>
+      <label className="block text-[11px] text-slate-500 mb-1">Branch</label>
       <input
         disabled={!isAdmin}
         value={branchCode}
@@ -263,7 +283,7 @@ export default function ReportsPage() {
   );
   const labelled = (label, el) => (
     <div>
-      <label className="block text-[11px] text-slate-500 mb-0.5">{label}</label>
+      <label className="block text-[11px] text-slate-500 mb-1">{label}</label>
       {el}
     </div>
   );
@@ -279,7 +299,7 @@ export default function ReportsPage() {
     <div className="space-y-5">
       <div>
         <h1 className="page-title">RBI Reports</h1>
-        <p className="text-xs text-slate-500">
+        <p className="mt-2 text-xs text-slate-500">
           FLM registers and statements built from your bills and stock ledger. Leave the branch blank for a consolidated view.
         </p>
       </div>
@@ -299,12 +319,8 @@ export default function ReportsPage() {
       {tab === 'flm' && (
         <div className="bg-white rounded-xl border border-slate-200 p-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1">
           {FLM_LIST.map((f) => (
-            <button
-              key={f.id}
-              onClick={() => setFlmId(f.id)}
-              className={`text-left px-3 py-2 rounded-lg text-sm ${flmId === f.id ? 'bg-navy-800 text-white' : 'hover:bg-slate-50 text-slate-700'}`}
-            >
-              {f.code && <span className="font-semibold mr-1.5">{f.code}</span>}
+            <button key={f.id} onClick={() => setFlmId(f.id)} aria-pressed={flmId === f.id} className={`report-pick ${flmId === f.id ? 'is-active' : ''}`}>
+              <span className="code">{f.code || <DollarSign className="w-3.5 h-3.5" aria-hidden="true" />}</span>
               {f.name}
             </button>
           ))}
@@ -335,178 +351,128 @@ export default function ReportsPage() {
           {tab === 'dayclose' && labelled('Day to close', <input type="date" value={closeDate} max={istToday()} onChange={(e) => setCloseDate(e.target.value)} className={inputCls} />)}
 
           {tab === 'dayclose' ? (
-            <button onClick={doClose} className="inline-flex items-center gap-1.5 px-4 py-2 bg-navy-800 hover:bg-navy-700 text-white text-sm rounded-lg">
+            <button onClick={doClose} className={primaryBtn}>
               <Lock className="w-4 h-4" /> Close day
             </button>
           ) : (
-            <button onClick={load} className="inline-flex items-center gap-1.5 px-4 py-2 bg-navy-800 hover:bg-navy-700 text-white text-sm rounded-lg">
+            <button onClick={load} className={primaryBtn}>
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Show
             </button>
           )}
           {tab !== 'ratio' && tab !== 'dayclose' && (
-            <>
-              <button onClick={() => download('xlsx')} className="inline-flex items-center gap-1.5 px-3 py-2 text-sm border border-slate-200 rounded-lg">
+            <div className="flex gap-2 lg:ml-auto">
+              <button onClick={() => download('xlsx')} className={exportBtn}>
                 <FileSpreadsheet className="w-4 h-4 text-emerald-700" /> Excel
               </button>
-              <button onClick={() => download('pdf')} className="inline-flex items-center gap-1.5 px-3 py-2 text-sm border border-slate-200 rounded-lg">
+              <button onClick={() => download('pdf')} className={exportBtn}>
                 <Download className="w-4 h-4 text-rose-700" /> PDF
               </button>
-              <button onClick={print} className="inline-flex items-center gap-1.5 px-3 py-2 text-sm border border-slate-200 rounded-lg">
+              <button onClick={print} className={exportBtn}>
                 <Printer className="w-4 h-4 text-slate-600" /> Print
               </button>
-            </>
+            </div>
           )}
         </div>
 
-        {tab === 'flm' && report && (
-          <>
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900">{report.title}</h2>
-              <div className="text-xs text-slate-500">{report.periodLine}</div>
-            </div>
-            <FlmTable report={report} onOpenBill={openBill} paged={flmDef?.period === 'range'} />
-            <p className="text-[11px] text-slate-400">Click a bill number to open that bill. Late entries are shown on their deal date and say so in Remarks.</p>
-          </>
-        )}
-
-        {tab === 'register' && report && (
-          <div className="overflow-x-auto">
-            {report.rows && (
-              <RegisterRows rows={report.rows}>
-              {(pg) => (
-              <div className="rounded-xl border border-slate-200 overflow-hidden mb-4">
-              <div className="overflow-x-auto px-3 pt-3">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="text-left font-medium text-slate-500 border-b border-slate-200">
-                    {['Date', 'Bill no.', 'Name', 'PAN', 'Passport / ID', 'Country', 'Purpose', 'Currency', 'FE amount', 'Rate', 'INR', 'Remarks'].map((h) => (
-                      <th key={h} className={`pb-2 pr-3 ${['FE amount', 'Rate', 'INR'].includes(h) ? 'text-right' : ''}`}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#eef1f7]">
-                  {pg.rows.map((r, i) => (
-                    <tr key={pg.offset + i} className={r.status === 'reversed' ? 'text-slate-400 line-through' : ''}>
-                      <td className="py-1.5 pr-3">{r.date}</td>
-                      <td className="py-1.5 pr-3 text-teal-700">
-                        <button type="button" onClick={() => openBill(r.invoiceId)} title="Open this bill" className="hover:underline font-medium">{r.billNo}</button>
-                        {r.lateEntry && <span className="ml-1.5 px-1 rounded text-[9px] font-bold uppercase bg-amber-100 text-amber-800 no-underline" title="Back-dated bill (late entry)">Late</span>}
-                      </td>
-                      <td className="py-1.5 pr-3">{r.name}</td>
-                      <td className="py-1.5 pr-3 font-mono">{r.pan}</td>
-                      <td className="py-1.5 pr-3">{r.passportOrId}</td>
-                      <td className="py-1.5 pr-3">{r.countryToVisit}</td>
-                      <td className="py-1.5 pr-3">{r.purpose}</td>
-                      <td className="py-1.5 pr-3">{r.currency} {r.instrument !== 'CN' ? r.instrument : ''}</td>
-                      <td className="py-1.5 pr-3 text-right">{fmt(r.foreignAmount)}</td>
-                      <td className="py-1.5 pr-3 text-right">{r.rate}</td>
-                      <td className="py-1.5 pr-3 text-right">{fmt(r.inrAmount)}</td>
-                      <td className="py-1.5 pr-3 no-underline">{r.remarks}</td>
-                    </tr>
-                  ))}
-                  {!pg.total && (
-                    <tr><td colSpan={12}><div className="empty-state auto">Nothing to report for this period.</div></td></tr>
-                  )}
-                </tbody>
-              </table>
-              </div>
-              <Pagination page={pg.page} pageSize={pg.pageSize} total={pg.total} onPageChange={pg.setPage} onPageSizeChange={pg.setPageSize} testId="register-pagination" />
-              </div>
-              )}
-              </RegisterRows>
-            )}
-            {(report.summary || report.purposeWise) && (
-              <table className="w-full text-sm max-w-2xl">
-                <thead>
-                  <tr className="text-left text-xs font-medium text-slate-500 border-b border-slate-200">
-                    <th className="pb-2">{report.summary ? 'Currency / type' : 'Purpose'}</th>
-                    <th className="pb-2 text-right">Lines</th>
-                    <th className="pb-2 text-right">FE amount</th>
-                    <th className="pb-2 text-right">INR</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#eef1f7]">
-                  {(report.summary || report.purposeWise).map((g) => (
-                    <tr key={g.key}>
-                      <td className="py-1.5">{g.key}</td>
-                      <td className="py-1.5 text-right">{g.count}</td>
-                      <td className="py-1.5 text-right">{fmt(g.foreignAmount)}</td>
-                      <td className="py-1.5 text-right">{fmt(g.inrAmount)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-            <div className="pt-3 text-sm font-semibold text-slate-900">
-              {report.totals.bills} bills · {fmt(report.totals.inrAmount)} INR
-              <span className="ml-2 text-xs font-normal text-slate-500">Reversed bills are shown struck through and are not counted.</span>
-            </div>
-          </div>
-        )}
-
-        {tab === 'ratio' && report && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
-            <div className="rounded-lg border border-slate-200 p-4">
-              <div className="text-xs text-slate-500">Notes sold to the public</div>
-              <div className="text-lg font-semibold">₹{fmt(report.salesToPublicInr)}</div>
-            </div>
-            <div className="rounded-lg border border-slate-200 p-4">
-              <div className="text-xs text-slate-500">Notes bought from ADs / FFMCs</div>
-              <div className="text-lg font-semibold">₹{fmt(report.purchasesFromAdFfmcInr)}</div>
-            </div>
-            <div className={`rounded-lg border p-4 ${report.meetsRequirement ? 'border-emerald-200 bg-emerald-50' : 'border-rose-200 bg-rose-50'}`}>
-              <div className="text-xs text-slate-500">Sales as % of those purchases (RBI minimum 75%)</div>
-              <div className="text-lg font-semibold">{report.ratioPercent === null ? 'No purchases from ADs/FFMCs' : `${report.ratioPercent}%`}</div>
-            </div>
-          </div>
-        )}
-
         {tab === 'dayclose' && (
-          <>
-            <p className="text-xs text-slate-500">
-              Closing a day locks it for that branch: bills dated that day can't be issued, and no stock can be moved on it. Drafts can
-              still be saved. Only an admin can reopen a day, with a reason.
-            </p>
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-xs font-medium text-slate-500 border-b border-slate-200">
-                  <th className="pb-2">Day</th>
-                  <th className="pb-2">Branch</th>
-                  <th className="pb-2">Closed by</th>
-                  <th className="pb-2">Closed at</th>
-                  <th className="pb-2">Closing stock</th>
-                  {isAdmin && <th className="pb-2" />}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#eef1f7]">
-                {closes.map((c) => (
-                  <tr key={c._id}>
-                    <td className="py-2 font-medium">{c.businessDate}</td>
-                    <td className="py-2">{c.branchCode}</td>
-                    <td className="py-2">{c.closedBy?.name}</td>
-                    <td className="py-2 text-xs text-slate-500">{new Date(c.closedAt).toLocaleString('en-IN')}</td>
-                    <td className="py-2 text-xs text-slate-600">
-                      {c.closingBalances.map((b) => `${b.currencyCode}${b.instrument !== 'CN' ? ` ${b.instrument}` : ''} ${b.balance.toLocaleString('en-IN')}`).join(', ')}
-                    </td>
-                    {can('day.reopen', c.branchCode) && (
-                      <td className="py-2 text-right">
-                        <button onClick={() => setReopening(c)} className="inline-flex items-center gap-1 text-xs text-rose-700 hover:underline">
-                          <Unlock className="w-3.5 h-3.5" /> Reopen
-                        </button>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-                {closes.length === 0 && (
-                  <tr>
-                    <td colSpan={6}><div className="empty-state auto">No days closed yet.</div></td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </>
+          <p className="text-xs text-slate-500">
+            Closing a day locks it for that branch: bills dated that day can't be issued, and no stock can be moved on it. Drafts can
+            still be saved. Only an admin can reopen a day, with a reason.
+          </p>
         )}
       </div>
+
+      {tab === 'flm' && report && (
+        <PagedStatement
+          title={report.title}
+          statement={report.statement}
+          columns={report.columns}
+          rows={report.rows}
+          totalsRow={report.totalsRow}
+          paged={flmDef?.period === 'range'}
+          listKey="flmReport"
+          pageSize={10}
+          testId="flm-pagination"
+          notes={flmDef?.period === 'range' ? ['Click a bill number to open that bill. Late entries are shown on their deal date and say so in Remarks.'] : []}
+          renderCell={billCell}
+        />
+      )}
+
+      {tab === 'register' && report && (
+        <PagedStatement
+          title={report.title}
+          statement={report.statement}
+          columns={report.rows ? REGISTER_COLUMNS : groupColumns(report.summary ? 'Currency / type' : 'Purpose')}
+          rows={report.rows || report.summary || report.purposeWise}
+          totalsRow={{ [report.rows ? 'date' : 'key']: `Total (${report.totals.bills} bills)`, inrAmount: report.totals.inrAmount }}
+          paged={Boolean(report.rows)}
+          listKey="registerReport"
+          testId="register-pagination"
+          notes={report.rows ? ['Click a bill number to open that bill.'] : []}
+          renderCell={registerCell}
+        />
+      )}
+
+      {tab === 'ratio' && report && (
+        <Statement title="Sales to the public as a share of purchases from ADs / FFMCs" statement={report.statement}>
+          <div className="stmt-scroll">
+            <table className="stmt-table is-ledger">
+              <thead>
+                <tr>
+                  <th scope="col">Particulars</th>
+                  <th scope="col" className="num">INR</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span className="flex"><span className="stmt-num">A.</span>Notes sold to the public</span></td>
+                  <td className="num">{fmt(report.salesToPublicInr)}</td>
+                </tr>
+                <tr>
+                  <td><span className="flex"><span className="stmt-num">B.</span>Notes bought from ADs / FFMCs</span></td>
+                  <td className="num">{fmt(report.purchasesFromAdFfmcInr)}</td>
+                </tr>
+                <tr className="is-total">
+                  <td><span className="flex"><span className="stmt-num">C.</span>Sales as % of those purchases (A ÷ B)</span></td>
+                  <td className="num">{report.ratioPercent === null ? 'No purchases from ADs/FFMCs' : `${report.ratioPercent}%`}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div className="px-5 py-4 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <span className={`inline-flex items-center h-7 px-3 rounded-md text-xs font-semibold ${report.meetsRequirement ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200' : 'bg-rose-50 text-rose-800 ring-1 ring-rose-200'}`}>
+              {report.ratioPercent === null ? 'No purchases in this period to measure against' : report.meetsRequirement ? 'Meets the RBI minimum of 75%' : 'Below the RBI minimum of 75%'}
+            </span>
+            {report.ratioPercent !== null && (
+              <div className="relative flex-1 min-w-[14rem] max-w-md pb-4">
+                <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                  <div className={`h-full rounded-full ${report.meetsRequirement ? 'bg-emerald-600' : 'bg-rose-600'}`} style={{ width: `${Math.max(0, Math.min(100, report.ratioPercent))}%` }} />
+                </div>
+                <div className="absolute -top-1 left-3/4 h-4 w-0.5 bg-navy-800" />
+                <div className="absolute bottom-0 left-3/4 -translate-x-1/2 text-[10px] font-semibold text-slate-500">75%</div>
+              </div>
+            )}
+          </div>
+        </Statement>
+      )}
+
+      {tab === 'dayclose' && closes && (
+        <Statement title="Day-End Close" statement={closes.statement}>
+          <StatementTable
+            columns={[
+              { key: 'businessDate', label: 'Day', date: true },
+              { key: 'branchCode', label: 'Branch', nowrap: true },
+              { key: 'closedBy', label: 'Closed by', nowrap: true },
+              { key: 'closedAt', label: 'Closed at', nowrap: true },
+              { key: 'closingBalances', label: 'Closing stock' },
+              ...(closes.items.some((c) => can('day.reopen', c.branchCode)) ? [{ key: 'reopen', label: '', align: 'right' }] : [])
+            ]}
+            rows={closes.items}
+            empty="No days closed yet."
+            renderCell={closeCell}
+          />
+        </Statement>
+      )}
 
       {billDoc && <PdfPreviewModal documentId={billDoc._id} fileName={billDoc.fileName} onClose={() => setBillDoc(null)} />}
 

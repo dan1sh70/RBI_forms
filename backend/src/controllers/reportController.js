@@ -4,6 +4,7 @@ import { AppError } from '../utils/AppError.js';
 import { logAudit } from '../services/auditService.js';
 import { movementSummary, transactionRegister, salesToPurchaseRatio, toIstYmd } from '../services/reportService.js';
 import { toExcel, toPdf } from '../services/reportExport.js';
+import { displayDate } from '../services/reportPdf.js';
 import { FLM_REPORTS, flmTitle, buildFlmReport } from '../services/flmReports.js';
 import { closeDay, reopenDay } from '../services/dayCloseService.js';
 import { can, assertCan } from '../services/permissions.js';
@@ -15,14 +16,31 @@ const branchFor = (req) => {
   return b && b !== 'ALL' ? b : null;
 };
 
-const companyLines = async (extra = []) => {
+// The title block every report carries: who, under which licence, which branch, which period.
+// `lines` is the same information as plain lines, for the top of the Excel sheet.
+const letterhead = async ({ meta = [], notes = [], lines = [] }) => {
   const c = (await CompanySettings.findOne()) || {};
-  return [
-    `Name and address of: ${[c.companyName, c.address].filter(Boolean).join(', ')}`,
-    c.rbiLicenseNo ? `RBI Licence No.: ${c.rbiLicenseNo}` : null,
-    ...extra
-  ].filter(Boolean);
+  const company = {
+    name: c.companyName || '',
+    address: c.address || '',
+    category: c.licenceCategory || '',
+    licence: c.rbiLicenseNo || '',
+    place: c.ffmcPlace || '',
+    official: c.ffmcOfficialName || ''
+  };
+  return {
+    statement: { company, meta, notes },
+    logo: c.logo || '',
+    subtitle: [
+      `Name and address of: ${[c.companyName, c.address].filter(Boolean).join(', ')}`,
+      c.rbiLicenseNo ? `RBI Licence No.: ${c.rbiLicenseNo}` : null,
+      ...lines
+    ].filter(Boolean)
+  };
 };
+const forExport = ({ statement, logo, subtitle }) => ({ subtitle, statement: { ...statement, company: { ...statement.company, logo } } });
+const branchLabel = (b) => (!b || b === 'ALL' ? 'All branches (consolidated)' : b);
+const periodLabel = (from, to) => (from === to ? displayDate(from) : `${displayDate(from)} to ${displayDate(to)}`);
 
 const send = async (res, table, exportType, baseName) => {
   if (exportType === 'xlsx') {
@@ -41,9 +59,9 @@ const send = async (res, table, exportType, baseName) => {
 };
 
 // FLM 1 / FLM 8 share one layout: one row per line item, one column per currency.
-const summaryTable = (data, title, subtitle) => ({
+const summaryTable = (data, title, head) => ({
   title,
-  subtitle,
+  ...forExport(head),
   sheetName: title.slice(0, 30),
   columns: [{ key: 'label', label: 'Particulars', width: 46 }, ...data.currencies.map((c) => ({ key: c, label: c, width: 13, number: true }))],
   rows: data.rows.map((r) => ({
@@ -63,9 +81,10 @@ export const flm1 = async (req, res, next) => {
     const data = await movementSummary({ from: date, to: date, branchCode, instrument });
     const closed = branchCode ? Boolean(await DayClose.exists({ branchCode, businessDate: date })) : null;
     if (req.query.export) {
-      const table = summaryTable(data, 'FLM 1 - Daily Sale Purchase Summary', await companyLines([
-        `${instrumentLabel(instrument)}  |  As on: ${date}  |  Branch: ${data.branchCode}${closed ? '  |  Day closed' : ''}`
-      ]));
+      const table = summaryTable(data, 'FLM 1 - Daily Sale Purchase Summary', await letterhead({
+        meta: [['Branch', branchLabel(data.branchCode)], ['As on', `${displayDate(date)}${closed ? ' (day closed)' : ''}`], ['Instrument', instrumentLabel(instrument)]],
+        lines: [`${instrumentLabel(instrument)}  |  As on: ${date}  |  Branch: ${data.branchCode}${closed ? '  |  Day closed' : ''}`]
+      }));
       return send(res, table, req.query.export, `FLM1_${data.branchCode}_${date}`);
     }
     res.json({ success: true, report: { ...data, dayClosed: closed } });
@@ -85,9 +104,11 @@ export const flm8 = async (req, res, next) => {
     const instrument = req.query.instrument || 'CN';
     const data = await movementSummary({ from, to, branchCode: branchFor(req), instrument });
     if (req.query.export) {
-      const table = summaryTable(data, 'FLM 8 - Monthly Sale Purchase Summary', await companyLines([
-        `For the month of ${month} (${from} to ${to})  |  Branch: ${data.branchCode}  |  Due to RBI by the 10th of the following month`
-      ]));
+      const table = summaryTable(data, 'FLM 8 - Monthly Sale Purchase Summary', await letterhead({
+        meta: [['Branch', branchLabel(data.branchCode)], ['For the month', periodLabel(from, to)], ['Instrument', instrumentLabel(instrument)]],
+        notes: ['Due to RBI by the 10th of the following month'],
+        lines: [`For the month of ${month} (${from} to ${to})  |  Branch: ${data.branchCode}  |  Due to RBI by the 10th of the following month`]
+      }));
       return send(res, table, req.query.export, `FLM8_${data.branchCode}_${month}`);
     }
     res.json({ success: true, report: { ...data, month } });
@@ -104,14 +125,15 @@ export const flmCatalog = (req, res) => {
 export const flmReport = async (req, res, next) => {
   try {
     const report = await buildFlmReport(req.params.id, req.query, branchFor(req));
-    const { periodLine, ...table } = report.table;
+    const { periodLine, meta, notes, ...table } = report.table;
+    const head = await letterhead({ meta, notes, lines: [periodLine] });
     if (req.query.export) {
-      const out = { ...table, subtitle: await companyLines([periodLine]) };
+      const out = { ...table, ...forExport(head) };
       const stamp = report.from === report.to ? report.from : `${report.from}_${report.to}`;
       const base = `${(report.def.code || 'FLM').replace(/\s+/g, '')}_${report.def.name.replace(/[^A-Za-z0-9]+/g, '_').replace(/_+$/, '')}_${report.branchCode}_${stamp}`;
       return send(res, out, req.query.export, base);
     }
-    res.json({ success: true, report: { id: report.def.id, from: report.from, to: report.to, branchCode: report.branchCode, periodLine, ...table } });
+    res.json({ success: true, report: { id: report.def.id, from: report.from, to: report.to, branchCode: report.branchCode, periodLine, statement: head.statement, ...table } });
   } catch (err) {
     next(err);
   }
@@ -125,18 +147,18 @@ const REGISTER_TITLES = {
 };
 
 const DETAIL_COLUMNS = [
-  { key: 'date', label: 'Date', width: 10 },
-  { key: 'billNo', label: 'Bill No.', width: 15 },
+  { key: 'date', label: 'Date', width: 10, date: true },
+  { key: 'billNo', label: 'Bill No.', width: 15, nowrap: true },
   { key: 'name', label: 'Name', width: 18 },
   { key: 'address', label: 'Address', width: 24 },
-  { key: 'pan', label: 'PAN', width: 11 },
+  { key: 'pan', label: 'PAN', width: 11, nowrap: true },
   { key: 'passportOrId', label: 'Passport / ID', width: 12 },
   { key: 'nationality', label: 'Nationality', width: 9 },
   { key: 'countryToVisit', label: 'Country', width: 10 },
   { key: 'purpose', label: 'Purpose', width: 12 },
-  { key: 'durationDays', label: 'Days', width: 5 },
-  { key: 'currency', label: 'Ccy', width: 5 },
-  { key: 'instrument', label: 'Type', width: 5 },
+  { key: 'durationDays', label: 'Days', width: 5, nowrap: true },
+  { key: 'currency', label: 'Ccy', width: 5, nowrap: true },
+  { key: 'instrument', label: 'Type', width: 5, nowrap: true },
   { key: 'foreignAmount', label: 'FE Amount', width: 10, number: true },
   { key: 'rate', label: 'Rate', width: 8, number: true },
   { key: 'inrAmount', label: 'INR', width: 12, number: true },
@@ -161,20 +183,26 @@ export const register = async (req, res, next) => {
     const instruments = req.query.instruments ? String(req.query.instruments).split(',').filter(Boolean) : null;
     const data = await transactionRegister({ from, to, branchCode: branchFor(req), transactionType, party, instruments, format });
 
+    const title = REGISTER_TITLES[`${transactionType}:${party}`];
+    const view = { detail: 'Detail', summary: 'Summary by currency', purpose: 'Purpose-wise' }[format];
+    const head = await letterhead({
+      meta: [['Branch', branchLabel(data.branchCode)], ['Period', periodLabel(from, to)], ['View', view]],
+      notes: ['Reversed bills are listed but not totalled'],
+      lines: [`Period: ${from} to ${to}  |  Branch: ${data.branchCode}  |  ${format} view  |  Reversed bills are listed but not totalled`]
+    });
     if (req.query.export) {
-      const title = REGISTER_TITLES[`${transactionType}:${party}`];
       const columns = format === 'detail' ? DETAIL_COLUMNS : GROUP_COLUMNS(format === 'summary' ? 'Currency / type' : 'Purpose');
       const rows = data.rows || data.summary || data.purposeWise;
       const table = {
         title,
-        subtitle: await companyLines([`Period: ${from} to ${to}  |  Branch: ${data.branchCode}  |  ${format} view  |  Reversed bills are listed but not totalled`]),
+        ...forExport(head),
         columns,
         rows,
         totalsRow: { [columns[0].key]: `Total (${data.totals.bills} bills)`, inrAmount: data.totals.inrAmount }
       };
       return send(res, table, req.query.export, `Register_${transactionType}_${party}_${from}_${to}`);
     }
-    res.json({ success: true, report: data });
+    res.json({ success: true, report: { ...data, title, statement: head.statement } });
   } catch (err) {
     next(err);
   }
@@ -188,7 +216,9 @@ export const ratio = async (req, res, next) => {
     const qStart = Math.floor((m - 1) / 3) * 3 + 1;
     const from = req.query.from || `${y}-${String(qStart).padStart(2, '0')}-01`;
     const to = req.query.to || today;
-    res.json({ success: true, report: await salesToPurchaseRatio({ from, to, branchCode: branchFor(req) }) });
+    const report = await salesToPurchaseRatio({ from, to, branchCode: branchFor(req) });
+    const { statement } = await letterhead({ meta: [['Branch', branchLabel(report.branchCode)], ['Period', periodLabel(from, to)], ['Instrument', instrumentLabel('CN')]] });
+    res.json({ success: true, report: { ...report, statement } });
   } catch (err) {
     next(err);
   }
@@ -200,7 +230,8 @@ export const listDayCloses = async (req, res, next) => {
     const b = branchFor(req);
     if (b) filter.branchCode = b;
     const items = await DayClose.find(filter).sort({ businessDate: -1 }).limit(60).populate('closedBy', 'name');
-    res.json({ success: true, items });
+    const { statement } = await letterhead({ meta: [['Branch', b || 'All branches']] });
+    res.json({ success: true, items, statement });
   } catch (err) {
     next(err);
   }
