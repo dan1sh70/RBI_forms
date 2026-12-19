@@ -182,10 +182,14 @@ const buildBill = async ({ body, customer, party = null, user, excludeId = null 
 
   const invoiceDate = body.invoiceDate ? new Date(body.invoiceDate) : new Date();
   const company = (await CompanySettings.findOne()) || {};
+  // The buyer's state: the GST code in the chosen place of supply (e.g. "WEST BENGAL (19)" or "19 WEST BENGAL"),
+  // else the party's or customer's state code. A different state from ours means IGST, not CGST + SGST.
+  const posCode = (String(body.placeOfSupply || '').match(/\b(\d{2})\b/) || [])[1];
+  const buyerState = posCode || (party || customer)?.stateCode;
   const interState =
     typeof body.interStateSupply === 'boolean'
       ? body.interStateSupply
-      : Boolean((party || customer)?.stateCode && company.stateCode && (party || customer).stateCode !== company.stateCode);
+      : Boolean(buyerState && company.stateCode && String(buyerState).padStart(2, '0') !== String(company.stateCode).padStart(2, '0'));
 
   const purposeCode = body.formA2?.purposeCode || body.purposeCode || '';
   const purposeGroup = body.tourPackage ? 'tour_package' : purposeGroupFor(purposeCode, { educationLoan: Boolean(body.educationLoan) });

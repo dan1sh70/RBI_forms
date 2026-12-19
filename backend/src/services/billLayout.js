@@ -748,7 +748,22 @@ const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, w
     const used = value ? p.wrap(value, x + labelW, y, w - labelW, { size: 7.8, lineGap: 9, maxLines: lines, bold }) : 1;
     return y + 11.5 + (used - 1) * 9;
   };
-  const leftRows = [
+  // The retail tax invoice prints every field of the classic bill, filled in or not, so nothing is missing.
+  const leftRows = tax ? [
+    ['GSTIN', company.gstinNo],
+    ['PAN', company.panNo],
+    ['STATE CODE', company.stateCode],
+    ['SAC CODE', company.sacCode || '997157'],
+    ['COMPANY', company.companyName, 2, true],
+    ['ADDRESS', company.address, 3],
+    ['CONTACT NO.', company.contactNo],
+    ['EMAIL ID', company.emailId],
+    ['RBI LICENCE NO.', company.rbiLicenseNo],
+    ['RBI LOCATION', company.rbiLocation || company.ffmcPlace],
+    ['GST REF. NO.', company.gstRefNo],
+    ...(company.cinNo ? [['CIN', company.cinNo]] : []),
+    ['DESCRIPTION OF SERVICE', invoice.descriptionOfService || 'Foreign Exchange Services', 2]
+  ] : [
     ['GSTIN', company.gstinNo],
     ['PAN', company.panNo],
     ['STATE CODE', company.stateCode],
@@ -760,17 +775,20 @@ const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, w
     ['SERVICE', invoice.descriptionOfService || 'Foreign Exchange Services']
   ].filter(([, v]) => v);
   const rightRows = tax ? [
-    ['NAME', cust.fullName, 2, true],
-    ['PAN', cust.panNumber],
-    ['PASSPORT NO.', cust.passportNumber],
-    ['NATIONALITY', cust.nationality],
-    ['MOBILE', cust.mobile],
+    ['PARTY NAME', invoice.partySnapshot?.partyName || (invoice.entity === 'Corporate' ? 'CORPORATE' : 'INDIVIDUAL'), 1, true],
+    ['PAX NAME', cust.fullName, 2, true],
+    ['PAN NO.', cust.panNumber],
     ['ADDRESS', cust.residentialAddress, 3],
     ['STATE CODE', cust.stateCode],
     ['GSTIN / UIN', cust.gstinUin],
-    ['PURPOSE', invoice.purposeOfVisit],
-    ['COUNTRY TO VISIT', invoice.countryToVisit]
-  ].filter(([, v], i) => i === 0 || v) : [
+    ['CONTACT NO.', cust.mobile],
+    ['NATIONALITY', cust.nationality],
+    ['PASSPORT NO.', cust.passportNumber],
+    ['COUNTRY TO BE VISITED', invoice.countryToVisit],
+    ['PURPOSE OF VISIT', invoice.purposeOfVisit],
+    ['PAID BY NAME', invoice.paidByName || cust.fullName],
+    ['PAID BY PAN', invoice.paidByPan || cust.panNumber]
+  ] : [
     ...(party.partyType === 'AD_CAT_I'
       ? [
           ['BANK NAME', party.partyName || cust.fullName, 2, true],
@@ -798,9 +816,10 @@ const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, w
         ])
   ];
   let ly = bTop + 24;
-  leftRows.forEach(([l, v]) => { ly = boxRow(X0 + 6, 92, mid - X0 - 14, ly, l, v); });
+  const labelW = tax ? 108 : 92;
+  leftRows.forEach(([l, v, n, b]) => { ly = boxRow(X0 + 6, labelW, mid - X0 - 14, ly, l, v, n, b); });
   let ry = bTop + 24;
-  rightRows.forEach(([l, v, n, b]) => { ry = boxRow(mid + 8, 92, X1 - mid - 14, ry, l, v, n, b); });
+  rightRows.forEach(([l, v, n, b]) => { ry = boxRow(mid + 8, labelW, X1 - mid - 14, ry, l, v, n, b); });
   const bBottom = Math.max(ly, ry) + 1;
   shade(X0, bTop, X1, bTop + 14);
   p.rect(X0, bTop, X1, bBottom, 0.6);
@@ -814,27 +833,51 @@ const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, w
   const maxRows = 8;
   if (items.length > maxRows) warnings.push(`Only the first ${maxRows} currency lines fit on the bill`);
   const cTop = bBottom + 10;
-  const cc = [X0, 54, 150, 196, 290, 370, 410, X1];
-  const cEnd = table(
-    cc,
-    cTop,
-    [['SR', 'center'], ['CURRENCY', 'left'], ['TYPE', 'center'], ['FX AMOUNT', 'right'], ['RATE (INR)', 'right'], ['PER', 'right'], ['INR AMOUNT', 'right']],
-    items.slice(0, maxRows).map((it, i) => [
-      it.srNo || i + 1,
-      `${it.currency}${it.instrument && it.instrument !== 'CN' ? ` (${it.instrument})` : ''}`,
-      it.si || (isSale ? 'SELL' : 'BUY'),
-      money(it.peAmount),
-      Number(it.rate || 0).toFixed(4),
-      it.per || 1,
-      money(it.amount)
-    ]),
-    { rowH: 14, size: 8.3 }
-  );
+  const itemRows = items.slice(0, maxRows).map((it, i) => [
+    it.srNo || i + 1,
+    `${it.currency}${it.instrument && it.instrument !== 'CN' ? ` (${it.instrument})` : ''}`,
+    it.si || (isSale ? 'SELL' : 'BUY'),
+    money(it.peAmount),
+    Number(it.rate || 0).toFixed(4),
+    it.per || 1,
+    ...(tax ? [money(it.taxableValue ?? it.amount)] : []),
+    money(it.amount)
+  ]);
+  const cEnd = tax
+    ? table(
+        [X0, 50, 130, 166, 250, 322, 352, 460, X1],
+        cTop,
+        [['SR', 'center'], ['CURRENCY', 'left'], ['TYPE', 'center'], ['FX AMOUNT', 'right'], ['RATE (INR)', 'right'], ['PER', 'right'], ['TAXABLE VALUE', 'right'], ['INR AMOUNT', 'right']],
+        [
+          ...itemRows,
+          ['', 'TOTAL', '', '', '', '', money(items.reduce((s, it) => s + Number(it.taxableValue ?? it.amount ?? 0), 0)), money(invoice.baseAmount ?? invoice.grossInr)]
+        ],
+        { rowH: 14, size: 8.3 }
+      )
+    : table(
+        [X0, 54, 150, 196, 290, 370, 410, X1],
+        cTop,
+        [['SR', 'center'], ['CURRENCY', 'left'], ['TYPE', 'center'], ['FX AMOUNT', 'right'], ['RATE (INR)', 'right'], ['PER', 'right'], ['INR AMOUNT', 'right']],
+        itemRows,
+        { rowH: 14, size: 8.3 }
+      );
 
   // Totals box (right) and amount in words + settlement (left)
   const tTop = cEnd + 8;
   const tx0 = 370;
-  const charges = [
+  const otherCharges = Number(invoice.totalCommission || 0) + Number(invoice.totalOtherCharges || 0) + Number(invoice.tcs?.amount || 0);
+  const charges = tax ? [
+    ['Sub Total', invoice.grossInr ?? invoice.baseAmount],
+    ['Taxable Value', invoice.gstTaxableValue || 0],
+    ['Total Taxes', invoice.totalTaxes || 0],
+    ...[
+      ['  Service Charge', invoice.totalCommission || 0],
+      ['  Other Charges', invoice.totalOtherCharges || 0],
+      [`  TCS${invoice.tcs?.rate ? ` @ ${invoice.tcs.rate}%` : ''}`, invoice.tcs?.amount || 0]
+    ].filter(([, v]) => Number(v) !== 0),
+    ['Total Other Charges', otherCharges],
+    ['Round Off', invoice.roundOff || 0]
+  ] : [
     ['Sub Total', invoice.grossInr ?? invoice.baseAmount],
     ['Taxable Value', (gst ? invoice.gstTaxableValue : invoice.taxableValue) || 0],
     ...(gst && (invoice.taxes || []).length
@@ -876,6 +919,21 @@ const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, w
     p.value(invoice.remark, X0 + 78, wy, { size: 8, maxWidth: tx0 - X0 - 92 });
   }
 
+  // Tax code description: each GST line, as on the classic bill
+  if (tax) {
+    const taxLines = invoice.taxes || [];
+    wy = table(
+      [X0, 214, 270, tx0 - 14],
+      wy + 10,
+      [['TAX CODE DESCRIPTION', 'left'], ['RATE', 'right'], ['AMOUNT', 'right']],
+      [
+        ...(taxLines.length ? taxLines : [{ name: 'GST', percentage: '', amount: 0 }]).map((t) => [t.name || t.code, t.percentage !== '' && t.percentage != null ? `${t.percentage}%` : '', money(t.amount)]),
+        ['TOTAL TAXES', '', money(invoice.totalTaxes || 0)]
+      ],
+      { headH: 13, rowH: 12, size: 7.6 }
+    ) - 8;
+  }
+
   // Receipt / payment details: one row per way the INR side was settled
   const fema = invoice.femaDeclaration?.paymentDetails || {};
   const receipts = [
@@ -889,10 +947,13 @@ const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, w
   if (!receipts.length && er.amount) receipts.push({ cb: er.cb, code: er.code, amount: er.amount, chq: er.chqNo, chqdt: er.chqDt, drawn: er.drawnOn });
   const rTop = Math.max(ty, wy + 8) + 12;
   p.text('RECEIPT / PAYMENT DETAILS', X0, rTop, { size: 7.4, bold: true });
+  const erNo = er.referenceNo || er.utr || er.receiptNo || '';
+  p.text('ELECTRONIC REFERENCE NO.', 300, rTop, { size: 7, bold: true, color: MUTED });
+  if (erNo && (invoice.issuedAt || invoice.invoiceNumber)) p.value(erNo, 412, rTop, { size: 7.8, maxWidth: X1 - 414 });
   const rEnd = table(
-    [X0, 92, 182, 250, 280, 306, 370, 440, 492, X1],
+    [X0, 84, 170, 230, 256, 280, 334, 400, 452, 500, X1],
     rTop + 7,
-    [['Date', 'left'], ['Receipt No', 'left'], ['Bank', 'left'], ['R/P', 'center'], ['CB', 'center'], ['Mode', 'left'], ['Amount', 'right'], ['Chq No', 'left'], ['Chq Dt / Drawn On', 'left']],
+    [['Date', 'left'], ['Receipt No', 'left'], ['Bank', 'left'], ['R/P', 'center'], ['CB', 'center'], ['Mode', 'left'], ['Amount', 'right'], ['Chq No', 'left'], ['Chq Dt', 'left'], ['Drawn On', 'left']],
     receipts.slice(0, 3).map((r) => [
       er.receiptDate || fmtDate(invoice.invoiceDate),
       er.receiptNo || invoice.invoiceNumber || '',
@@ -902,7 +963,8 @@ const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, w
       r.code,
       money(r.amount),
       r.chq,
-      [r.chqdt, r.drawn].filter(Boolean).join(' ')
+      r.chqdt,
+      r.drawn
     ]),
     { size: 7.3 }
   );
@@ -937,7 +999,7 @@ const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, w
   const aEnd = table(
     [X0, 50, 112, 170, 228, 296, 356, 438, 504, X1],
     aTop + 10,
-    [['ID', 'center'], ['Trans Type', 'center'], ['Bill Date', 'center'], ['Party Code', 'center'], ['PAN Number', 'center'], ['Branch', 'center'], ['Bill Number', 'center'], ['Bill Amount', 'center'], ['TCS', 'center']],
+    [['ID', 'center'], ['Trans Type', 'center'], ['Bill Date', 'center'], ['Party Code', 'center'], ['PAN Number', 'center'], ['Branch Code', 'center'], ['Bill Number', 'center'], ['Bill Amount', 'center'], ['TCS Collected', 'center']],
     invoice.invoiceNumber
       ? [[
           an.id || '1',
