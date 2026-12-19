@@ -8,7 +8,7 @@ import StateSelect, { StateCodeSelect } from '../components/StateSelect';
 import PdfPreviewModal from '../components/PdfPreviewModal';
 import { useAuth } from '../context/AuthContext';
 import BackdateCard, { useBackdatePolicy, backdateProblem, backdateReady } from '../components/BackdateCard';
-import { enterToAdvance, focusField, loadDefaults, saveDefaults, printPdf, MOBILE_RE, PIN_RE } from '../utils/billSpeed';
+import { enterToAdvance, focusField, loadDefaults, saveDefaults, printPdf, MOBILE_RE, PIN_RE, onlyMobileDigits } from '../utils/billSpeed';
 
 const COUNTERPARTIES = [
   { id: 'public', label: 'Individual / Corporate (public)' },
@@ -523,7 +523,7 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
       const c = customer;
       if (!PAN_RE.test(c.panNumber || '')) p.push({ id: 'kyc-pan', label: 'PAN', kyc: true });
       if (!String(c.fullName || '').trim()) p.push({ id: 'kyc-name', label: 'Name', kyc: true });
-      if (!MOBILE_RE.test(String(c.mobile || '').replace(/[\s-]/g, ''))) p.push({ id: 'kyc-mobile', label: c.mobile ? 'Valid mobile' : 'Mobile', kyc: true });
+      if (!MOBILE_RE.test(String(c.mobile || ''))) p.push({ id: 'kyc-mobile', label: c.mobile ? 'Valid mobile' : 'Mobile', kyc: true });
       if (!c.residentialAddress && !String(c.city || '').trim()) p.push({ id: 'kyc-city', label: 'City', kyc: true });
       if (c.pinCode && (c.country || 'India') === 'India' && !PIN_RE.test(c.pinCode)) p.push({ id: 'kyc-pin', label: '6-digit PIN code', kyc: true });
       if (c.payerPan && !PAN_RE.test(c.payerPan)) p.push({ id: 'payer-pan', label: 'Payer PAN format', kyc: true });
@@ -788,8 +788,9 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
                   </Field>
                   <Field label="Full name *"><input id="kyc-name" data-next="#kyc-mobile" value={customer.fullName || ''} onChange={(e) => setCust({ fullName: e.target.value })} className={`${inputCls} ${invalid('kyc-name') ? errCls : ''}`} /></Field>
                   <Field label="Mobile *">
-                    <input id="kyc-mobile" data-next="#kyc-city" inputMode="tel" value={customer.mobile || ''} onChange={(e) => setCust({ mobile: e.target.value })}
-                      className={`${inputCls} ${invalid('kyc-mobile') || (String(customer.mobile || '').replace(/\D/g, '').length >= 10 && !MOBILE_RE.test(String(customer.mobile).replace(/[\s-]/g, ''))) ? errCls : ''}`} />
+                    <input id="kyc-mobile" data-next="#kyc-city" inputMode="numeric" placeholder="10-digit mobile" value={customer.mobile || ''} onChange={(e) => setCust({ mobile: onlyMobileDigits(e.target.value) })}
+                      className={`${inputCls} ${invalid('kyc-mobile') || (customer.mobile && !MOBILE_RE.test(String(customer.mobile))) ? errCls : ''}`} />
+                    {customer.mobile && !MOBILE_RE.test(String(customer.mobile)) && <p className="mt-1 text-xs text-red-600">Enter a 10-digit mobile number</p>}
                   </Field>
                   <Field label="City *"><input id="kyc-city" data-next="#bill-country" value={customer.city || ''} onChange={(e) => setCust({ city: e.target.value, residentialAddress: '' })} className={`${inputCls} ${invalid('kyc-city') ? errCls : ''}`} /></Field>
                 </div>

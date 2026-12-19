@@ -28,6 +28,7 @@ const problem = (p) => {
     else if (p.panNumber !== p.gstinUin.slice(2, 12)) return 'The PAN does not match the PAN inside the GSTIN';
   }
   if (p.pinCode && !/^[1-9][0-9]{5}$/.test(p.pinCode)) return 'Enter a 6-digit PIN code';
+  if (p.contactNo && !/^[0-9]{10}$/.test(p.contactNo.replace(/[\s-]/g, ''))) return 'Contact no. must be exactly 10 digits';
   if (p.ifsc) {
     p.ifsc = p.ifsc.toUpperCase();
     if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(p.ifsc)) return 'IFSC must be 11 characters, e.g. HDFC0000060';

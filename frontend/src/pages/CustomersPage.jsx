@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { Search, UserPlus, Edit3, CheckCircle2, X } from 'lucide-react';
 import Pagination, { usePaging } from '../components/Pagination';
 import api from '../api/client';
+import { MOBILE_INPUT_PROPS, onlyMobileDigits } from '../utils/billSpeed';
 
 const emptyCustomer = {
   fullName: '',
@@ -213,8 +214,9 @@ export default function CustomersPage() {
                 <label className="block text-xs font-medium text-slate-700 mb-1">Mobile *</label>
                 <input
                   required
+                  {...MOBILE_INPUT_PROPS}
                   value={form.mobile}
-                  onChange={(e) => setForm({ ...form, mobile: e.target.value })}
+                  onChange={(e) => setForm({ ...form, mobile: onlyMobileDigits(e.target.value) })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg"
                 />
               </div>

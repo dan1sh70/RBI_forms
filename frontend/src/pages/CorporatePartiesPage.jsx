@@ -5,6 +5,7 @@ import { Search, Building2, Landmark, Edit3, X, FilePlus2, Plus } from 'lucide-r
 import Pagination, { usePaging } from '../components/Pagination';
 import StateSelect, { GST_STATES, StateCodeSelect } from '../components/StateSelect';
 import api from '../api/client';
+import { MOBILE_INPUT_PROPS, onlyMobileDigits } from '../utils/billSpeed';
 
 export const PARTY_TYPES = [
   { id: 'FFMC', label: 'FFMC (Full Fledged Money Changer)', short: 'FFMC' },
@@ -179,7 +180,7 @@ export function PartyFormModal({ initial, onClose, onSaved }) {
           <div className="text-xs font-medium text-slate-500">{bank ? 'Contact and our account with this bank' : 'Contact and bank'}</div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <Field label={bank ? 'Relationship manager' : 'Contact person'}><input value={form.contactPerson} onChange={(e) => set({ contactPerson: e.target.value })} className={inputCls} /></Field>
-            <Field label="Contact no."><input value={form.contactNo} onChange={(e) => set({ contactNo: e.target.value })} className={inputCls} /></Field>
+            <Field label="Contact no."><input {...MOBILE_INPUT_PROPS} value={form.contactNo} onChange={(e) => set({ contactNo: onlyMobileDigits(e.target.value) })} className={inputCls} /></Field>
             <Field label="Email"><input type="email" value={form.email} onChange={(e) => set({ email: e.target.value })} className={inputCls} /></Field>
             {bank ? (
               <Field label="Our account no. with this bank"><input value={form.bankAccountNo} onChange={(e) => set({ bankAccountNo: e.target.value })} className={`${inputCls} font-mono`} /></Field>

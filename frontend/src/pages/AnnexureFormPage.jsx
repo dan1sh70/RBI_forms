@@ -2,6 +2,7 @@ import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { Search, Send } from 'lucide-react';
 import api from '../api/client';
+import { MOBILE_INPUT_PROPS, onlyMobileDigits } from '../utils/billSpeed';
 import PdfPreviewModal from '../components/PdfPreviewModal';
 
 export default function AnnexureFormPage() {
@@ -93,7 +94,7 @@ export default function AnnexureFormPage() {
         {customer && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm pt-2">
             <input required placeholder="Customer Name *" value={customer.fullName || ''} onChange={(e) => setCustomer({ ...customer, fullName: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />
-            <input required placeholder="Mobile *" value={customer.mobile || ''} onChange={(e) => setCustomer({ ...customer, mobile: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+            <input required {...MOBILE_INPUT_PROPS} placeholder="Mobile * (10 digits)" value={customer.mobile || ''} onChange={(e) => setCustomer({ ...customer, mobile: onlyMobileDigits(e.target.value) })} className="px-3 py-2 border border-slate-200 rounded-lg" />
             <input required placeholder="Address *" value={customer.residentialAddress || ''} onChange={(e) => setCustomer({ ...customer, residentialAddress: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />
           </div>
         )}

@@ -85,5 +85,23 @@ export async function printPdf(documentId, afterPrint) {
   }, 120000);
 }
 
-export const MOBILE_RE = /^[6-9][0-9]{9}$|^\+?[0-9]{8,15}$/;
+// A mobile number is exactly 10 digits, nothing else.
+export const MOBILE_RE = /^[0-9]{10}$/;
+// Keep only digits and stop at 10, so the field can never hold more. A pasted
+// "+91 98765 43210" or "098765 43210" drops its prefix instead of losing digits.
+export const onlyMobileDigits = (v) => {
+  let d = String(v || '').replace(/\D/g, '');
+  if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
+  else if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+  return d.slice(0, 10);
+};
+// Props for every mobile input: numeric keypad, 10 digits max, and the browser's
+// own error message when fewer than 10 are entered.
+export const MOBILE_INPUT_PROPS = {
+  type: 'tel',
+  inputMode: 'numeric',
+  pattern: '[0-9]{10}',
+  title: 'Enter a 10-digit mobile number',
+  placeholder: '10-digit mobile',
+};
 export const PIN_RE = /^[1-9][0-9]{5}$/;
