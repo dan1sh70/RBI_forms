@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { PDFDocument } from 'pdf-lib';
+import { PAGE_DRAWERS, PAGE_W, PAGE_H, embedBillFonts, formA2Lines, formA2Remitter } from '../src/services/billLayout.js';
+
+const item = (currency, instrument, peAmount, rate, per = 1) => ({ currency, instrument, peAmount, rate, per, amount: (peAmount * rate) / per });
+const draw = async (invoice) => {
+  const pdfDoc = await PDFDocument.create();
+  const warnings = [];
+  await PAGE_DRAWERS.page2(pdfDoc, pdfDoc.addPage([PAGE_W, PAGE_H]), await embedBillFonts(pdfDoc), { invoice, company: { companyName: 'Test FX' }, warnings });
+  return warnings;
+};
+
+test('Form A2 groups bill lines by currency and instrument', () => {
+  const rows = formA2Lines([item('USD', 'CN', 100, 86), item('USD', 'CN', 50, 87), item('USD', 'CARD', 200, 86), item('JPY', 'CN', 1000, 58, 100)]);
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows[0], { currency: 'USD', instrument: 'CN', amount: 150, inr: 12950, rate: 'Various' });
+  assert.equal(rows[2].rate, '58 per 100');
+});
+
+test('Form A2 says Self only when the applicant pays', () => {
+  const customerSnapshot = { fullName: 'Asha Rao' };
+  assert.deepEqual(formA2Remitter({ customerSnapshot, formA2: {} }), { name: 'Asha Rao', relationship: 'Self' });
+  assert.deepEqual(formA2Remitter({ customerSnapshot, paidByName: 'Ravi Rao', formA2: { relationship: 'Self' } }), { name: 'Ravi Rao', relationship: '' });
+  assert.deepEqual(formA2Remitter({ customerSnapshot, paidByName: 'Ravi Rao', formA2: { relationship: 'Father' } }), { name: 'Ravi Rao', relationship: 'Father' });
+});
+
+test('Form A2 draws with an empty bill, and keeps a long address whole', async () => {
+  assert.deepEqual(await draw({}), []);
+  const residentialAddress = 'Flat 1204, Tower B, Sample Heights, 12 Sample Street, Near Sample Garden, Andheri East, Mumbai, Maharashtra 400069, India';
+  assert.deepEqual(await draw({ customerSnapshot: { fullName: 'Asha Rao', residentialAddress } }), []);
+});
+
+test('Form A2 stays on one page for any number of currencies up to ten', async () => {
+  const codes = ['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'SGD', 'THB', 'AED', 'CHF', 'CAD'];
+  for (let n = 1; n <= codes.length; n++) {
+    assert.deepEqual(await draw({ items: codes.slice(0, n).map((c) => item(c, 'CN', 100, 80)), customerSnapshot: { fullName: 'Asha Rao' } }), [], `${n} currencies`);
+  }
+});

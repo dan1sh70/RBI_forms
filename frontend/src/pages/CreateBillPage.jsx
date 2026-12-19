@@ -383,7 +383,7 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
     if (b.purposeOfVisit) setPurposeOfVisit(b.purposeOfVisit);
     setCountryToVisit(b.countryToVisit || '');
     setEducationLoan(Boolean(b.educationLoan));
-    setFormA2((f) => ({ ...f, beneficiaryName: b.formA2?.beneficiaryName || '', bankName: b.formA2?.bankName || '', accountIbanNo: b.formA2?.accountIbanNo || '', swiftOrSort: b.formA2?.swiftOrSort || '', remitterName: b.formA2?.remitterName || '', relationship: b.formA2?.relationship || 'Self' }));
+    setFormA2((f) => ({ ...f, beneficiaryName: b.formA2?.beneficiaryName || '', bankName: b.formA2?.bankName || '', accountIbanNo: b.formA2?.accountIbanNo || '', swiftOrSort: b.formA2?.swiftOrSort || '', beneficiaryAddress: b.formA2?.beneficiaryAddress || '', bankAddress: b.formA2?.bankAddress || '', transitCode: b.formA2?.transitCode || '', bsbCode: b.formA2?.bsbCode || '', underLrs: b.formA2?.underLrs || 'Yes', remitterName: b.formA2?.remitterName || '', relationship: b.formA2?.relationship || 'Self' }));
     setAnnexure((a) => ({ ...a, hospitalNameAddress: b.annexure?.hospitalNameAddress || '' }));
     toast.success(`Copied ${b.invoiceNumber || 'the last bill'} at today's rates. Check the amounts.`);
     setTimeout(() => firstAmountRef.current?.focus(), 50);
@@ -1073,6 +1073,16 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
               <input placeholder="Beneficiary Bank Name" value={formA2.bankName} onChange={(e) => setFormA2({ ...formA2, bankName: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
               <input placeholder="Account / IBAN No" value={formA2.accountIbanNo} onChange={(e) => setFormA2({ ...formA2, accountIbanNo: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
               <input placeholder="SWIFT / Sort Code" value={formA2.swiftOrSort} onChange={(e) => setFormA2({ ...formA2, swiftOrSort: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="Beneficiary Address" value={formA2.beneficiaryAddress} onChange={(e) => setFormA2({ ...formA2, beneficiaryAddress: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="Beneficiary Bank Address" value={formA2.bankAddress} onChange={(e) => setFormA2({ ...formA2, bankAddress: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="Transit Code" value={formA2.transitCode} onChange={(e) => setFormA2({ ...formA2, transitCode: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="BSB Code" value={formA2.bsbCode} onChange={(e) => setFormA2({ ...formA2, bsbCode: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="Remitter Name (blank = payer)" value={formA2.remitterName} onChange={(e) => setFormA2({ ...formA2, remitterName: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <input placeholder="Remitter's relationship to the traveller" value={formA2.relationship} onChange={(e) => setFormA2({ ...formA2, relationship: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+              <select value={formA2.underLrs} onChange={(e) => setFormA2({ ...formA2, underLrs: e.target.value })} aria-label="Whether under LRS" className="px-3 py-2 border border-slate-200 rounded-lg bg-white">
+                <option value="Yes">Under LRS: Yes</option>
+                <option value="No">Under LRS: No</option>
+              </select>
               <input placeholder="Currency notes (Page 3; filled from lines if blank)" value={annexure.currencyNotes} onChange={(e) => setAnnexure({ ...annexure, currencyNotes: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
               <input placeholder="Travel card (Page 3; filled from lines if blank)" value={annexure.travelCard} onChange={(e) => setAnnexure({ ...annexure, travelCard: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
               <input placeholder="Cash Amount (FEMA)" value={femaPayment.cash} onChange={(e) => setFemaPayment({ ...femaPayment, cash: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />

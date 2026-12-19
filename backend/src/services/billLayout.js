@@ -13,6 +13,8 @@ export const PAGE_W = 595.28;
 export const PAGE_H = 841.89;
 const INK = rgb(0, 0, 0);
 const VALUE_INK = rgb(0.05, 0.1, 0.35); // filled-in values print in dark blue, like a typed entry
+const SHADE = rgb(0.9, 0.92, 0.96);
+const MUTED = rgb(0.35, 0.38, 0.45);
 
 const fmtDate = (d) => {
   if (!d) return '';
@@ -349,77 +351,183 @@ const drawTaxInvoice = async (pdfDoc, page, fonts, { invoice, company, warnings,
 };
 
 // ---------------- Page 2: Form A2 ----------------
-const drawFormA2 = async (pdfDoc, page, fonts, { invoice, warnings }) => {
+// Same look as the modern tax invoice, with shaded headings and ruled boxes, but no company header:
+// the header is not part of Form A2. The lettered
+// fields (a to n) and the declaration keep the wording of the printed form. The LRS limit and
+// section 10(5) declarations are on page 4.
+const INSTRUMENT_NAMES = { CN: 'Currency notes', CARD: 'Travel card', TC: "Traveller's cheques" };
+const sameName = (a, b) => upper(a).replace(/\s+/g, ' ').trim() === upper(b).replace(/\s+/g, ' ').trim();
+
+// One row per currency and instrument, so a long bill still fits on the page.
+export const formA2Lines = (items = []) => {
+  const byKey = new Map();
+  for (const i of items) {
+    const instrument = i.instrument || 'CN';
+    const key = `${i.currency}|${instrument}`;
+    const row = byKey.get(key) || { currency: i.currency, instrument, amount: 0, inr: 0, rates: new Set() };
+    row.amount += Number(i.peAmount || 0);
+    row.inr += Number(i.amount || 0);
+    row.rates.add(`${i.rate}${Number(i.per || 1) > 1 ? ` per ${i.per}` : ''}`);
+    byKey.set(key, row);
+  }
+  return [...byKey.values()].map(({ rates, ...r }) => ({ ...r, rate: rates.size === 1 ? [...rates][0] : 'Various' }));
+};
+
+// Whoever pays is the remitter. "Self" is only true when that is the applicant.
+export const formA2Remitter = (invoice) => {
+  const a2 = invoice.formA2 || {};
+  const applicant = invoice.customerSnapshot?.fullName || '';
+  const name = a2.remitterName || invoice.paidByName || applicant;
+  const self = sameName(name, applicant);
+  const given = String(a2.relationship || '').trim();
+  return { name, relationship: self ? given || 'Self' : /^self$/i.test(given) ? '' : given };
+};
+
+const drawFormA2 = async (pdfDoc, page, fonts, { invoice, company = {}, warnings }) => {
   const p = new Painter(page, fonts, warnings);
   const cust = invoice.customerSnapshot || {};
   const a2 = invoice.formA2 || {};
-  p.text('Form A2', 297.6, 70.6, { size: 13, bold: true, align: 'center' });
-  p.text('Application cum Declaration', 297.6, 84.4, { size: 9.6, align: 'center' });
-  p.text('(To be completed by the Applicant)', 297.6, 95.5, { size: 9.6, align: 'center' });
-  p.text('Application for drawal of foreign exchange', 297.6, 117.7, { size: 9.9, align: 'center' });
+  const X0 = 24;
+  const X1 = 571;
+  const MID = 297.6;
+  const shade = (x1, y1, x2, y2) => page.drawRectangle({ x: x1, y: PAGE_H - y2, width: x2 - x1, height: y2 - y1, color: SHADE, opacity: 0.85 });
+  const section = (y, title, note) => {
+    shade(X0, y, X1, y + 15);
+    p.rect(X0, y, X1, y + 15, 0.6);
+    const w = p.text(title, X0 + 5, y + 7.5, { size: 8.6, bold: true });
+    if (note) p.text(note, X0 + 5 + w + 6, y + 7.5, { size: 7, color: MUTED });
+    return y + 15;
+  };
+  // Boxed label and value. Every box prints even when empty, so it can be completed by hand.
+  const cell = (x1, x2, y, h, label, value, { lines = 1 } = {}) => {
+    p.rect(x1, y, x2, y + h, 0.5);
+    const w = p.text(label, x1 + 5, y + (lines > 1 ? 8.5 : h / 2), { size: 7.6 });
+    if (value == null || value === '') return;
+    const vx = x1 + 5 + w + 5;
+    if (lines > 1) p.wrap(value, vx, y + 8.5, x2 - vx - 4, { size: 8.2, lineGap: 9.5, maxLines: lines });
+    else p.value(value, vx, y + h / 2, { size: 8.4, maxWidth: x2 - vx - 4 });
+  };
 
-  p.text('I. Details of the Applicant:', 32.7, 151, { size: 10, bold: true });
-  const L = 61;
-  const R = 327;
-  const midEnd = 299.5;
-  const end = 561;
-  p.field('a) Name:', L, 166.8, end, cust.fullName);
-  p.field('b) Address:', L, 188.4, end, cust.residentialAddress);
-  p.field('c) PAN No of traveller:', L, 210.6, end, cust.panNumber);
-  p.field('d) Passport No:', L, 232.2, midEnd, cust.passportNumber);
-  p.field('Place of Issue:', R, 232.2, end, cust.passportPlaceOfIssue);
-  p.field('Date of issue:', L, 255, midEnd, fmtDate(cust.passportIssueDate));
-  p.field('Expiry Date:', R, 255, end, fmtDate(cust.passportExpiryDate));
-  p.field('e) Nationality:', L, 276.6, midEnd, cust.nationality);
-  p.field('f) Residential status:', R, 276.6, end, cust.residentialStatus);
-  p.field('g) E-mail ID:', L, 299.5, midEnd, cust.email);
-  p.field('h) Mobile No:', R, 299.5, end, cust.mobile);
-  p.field('i) Country of visit:', L, 321.8, midEnd, invoice.countryToVisit);
-  p.field('j) Duration (No. of days):', R, 321.8, end, a2.durationDays);
-  // k) and m) have their line on the next line, under the value
-  p.text('k) Airline/Ticket No:', L, 344, { size: 9.9 });
-  p.line(149, 359, midEnd);
-  p.value(a2.airlineTicketNo, 152, 353, { maxWidth: 145 });
-  p.field('l) Date of Travel:', R, 344, end, /^\d{4}-\d{2}-\d{2}$/.test(a2.dateOfTravel || '') ? fmtDate(`${a2.dateOfTravel}T12:00:00+05:30`) : a2.dateOfTravel);
-  p.text('m) Remitter Name :', L, 376.7, { size: 9.9 });
-  p.line(149, 393, midEnd);
-  p.value(a2.remitterName || cust.fullName, 152, 387, { maxWidth: 145 });
-  p.field('n) Relationship:', R, 378, end, a2.relationship || 'Self');
-  p.line(29, 405.5, 566, 405.5, 1.6);
+  const lines = formA2Lines(invoice.items);
+  const summary = lines.map((r) => `${r.currency} ${r.amount.toLocaleString('en-IN')}`).join(', ');
+  const rowH = lines.length > 8 ? 9.5 : lines.length > 4 ? 11.5 : 14;
+  const H = lines.length > 4 ? 14.5 : 19;
+  const gap = lines.length > 4 ? 4 : 7;
 
-  p.text('2. Foreign Exchange to be remitted/Draft to be issued:', 31, 419, { size: 10, bold: true });
-  const fx = a2.fundTransferred || (invoice.items || []).map((i) => `${i.currency} ${Number(i.peAmount).toLocaleString('en-IN')}`).join(', ') || '';
-  const w = p.text('Fund Transferred (specify currency & Amount):', 60, 443.4, { size: 9.9 });
-  p.value(fx, 60 + w + 6, 443, { maxWidth: 566 - 60 - w - 8 });
-  p.field("Beneficiary's Name:", 60, 465, 566, a2.beneficiaryName);
-  p.field("Beneficiary's address:", 60, 488.5, 566, a2.beneficiaryAddress);
-  p.field('Name of the Bank:', 60, 512, 566, a2.bankName);
-  p.field("Address of Beneficiary's Bank:", 60, 535.6, 566, a2.bankAddress);
-  p.field('Account/IBAN No:', 60, 559.2, midEnd, a2.accountIbanNo);
-  p.field('SWIFT or Sort', 329, 559.2, 566, a2.swiftOrSort);
-  p.field('Transit Code:', 60, 582.7, midEnd, a2.transitCode);
-  p.field('BSB Code:', 329, 582.7, 566, a2.bsbCode);
-  p.line(29, 600, 566, 600, 1.6);
+  p.text('FORM A2', MID, 64, { size: 13, bold: true, align: 'center' });
+  p.text('Application cum Declaration (To be completed by the Applicant)', MID, 77, { size: 8.6, align: 'center' });
+  p.text('Application for drawal of foreign exchange', MID, 88, { size: 8.6, bold: true, align: 'center' });
+  if (invoice.status === 'draft') p.text('DRAFT - NOT ISSUED', X1, 64, { size: 8, bold: true, align: 'right', color: rgb(0.75, 0.1, 0.1) });
+  if (invoice.status === 'reversed') p.text('REVERSED', X1, 64, { size: 9, bold: true, align: 'right', color: rgb(0.75, 0.1, 0.1) });
 
-  const lc = [29.4, 91.6, 330, 459, 567.7];
-  p.grid(lc, [606, 631, 660.5], 0.9);
-  ['SI No', 'Whether under LRS (Yes/No)', 'Purpose Code', 'Description'].forEach((h, i) => p.text(h, lc[i] + 5, 618.5, { size: 9.9, bold: true }));
-  p.value('1', lc[0] + 5, 645.8);
-  p.value(a2.underLrs || 'Yes', lc[1] + 5, 645.8);
-  p.value(a2.purposeCode || 'S0306', lc[2] + 5, 645.8, { bold: true });
-  p.value(a2.purposeDescription || PURPOSES.find((x) => x.code === (a2.purposeCode || 'S0306'))?.short || '', lc[3] + 5, 645.8, { maxWidth: lc[4] - lc[3] - 8 });
-  p.text('(Remitter should put a tick against an appropriate purpose code.)', 60, 677, { size: 9.9 });
-  p.line(29, 693, 566, 693, 1.6);
+  let y = section(97, '1. Details of the Applicant');
+  const full = (label, value, h = H, opts) => {
+    cell(X0, X1, y, h, label, value, opts);
+    y += h;
+  };
+  const pair = (l1, v1, l2, v2) => {
+    cell(X0, MID, y, H, l1, v1);
+    cell(MID, X1, y, H, l2, v2);
+    y += H;
+  };
+  const travelDate = /^\d{4}-\d{2}-\d{2}$/.test(a2.dateOfTravel || '') ? fmtDate(`${a2.dateOfTravel}T12:00:00+05:30`) : a2.dateOfTravel;
+  const remitter = formA2Remitter(invoice);
+  full('a) Name:', cust.fullName);
+  full('b) Address:', cust.residentialAddress, 24, { lines: 2 });
+  full('c) PAN No of traveller:', cust.panNumber);
+  pair('d) Passport No:', cust.passportNumber, 'Place of issue:', cust.passportPlaceOfIssue);
+  pair('Date of issue:', fmtDate(cust.passportIssueDate), 'Expiry date:', fmtDate(cust.passportExpiryDate));
+  pair('e) Nationality:', cust.nationality, 'f) Residential status:', cust.residentialStatus);
+  pair('g) E-mail ID:', cust.email, 'h) Mobile No:', cust.mobile);
+  pair('i) Country of visit:', invoice.countryToVisit, 'j) Duration (No. of days):', a2.durationDays);
+  pair('k) Airline / Ticket No:', a2.airlineTicketNo, 'l) Date of travel:', travelDate);
+  pair('m) Remitter name:', remitter.name, 'n) Relationship:', remitter.relationship);
 
-  p.text('I,', 27.5, 714, { size: 9.9 });
-  p.line(34, 718.5, 190);
-  p.value(a2.remitterName || cust.fullName, 37, 713.5, { maxWidth: 150 });
-  p.text('declare that the total amount of foreign exchange remitted/purchased is for the', 193, 714, { size: 9.9 });
-  p.text('purpose indicated as per Item 2 on Page 3.', 27.5, 725.5, { size: 9.9 });
-  p.text('Date:', 27.5, 758.6, { size: 9.9 });
-  p.value(a2.declarationDate || fmtDate(invoice.invoiceDate), 55, 758.3);
-  p.text('Signature of Customer', 570, 758.6, { size: 9.9, align: 'right' });
-  await p.image(pdfDoc, invoice.signatures?.customerSignature, 470, 728, 100, 22);
+  // 2. What is being bought, straight from the bill
+  y = section(y + gap, '2. Details of Foreign Exchange required');
+  const fc = [X0, 60, 130, 270, 370, 450, X1];
+  const heads = [['Sl. No.', 'center'], ['Currency', 'center'], ['Issued as', 'left'], ['Amount (foreign currency)', 'right'], ['Rate (Rs.)', 'right'], ['Equivalent to Rs.', 'right']];
+  const at = (i, al) => (al === 'right' ? fc[i + 1] - 4 : al === 'center' ? (fc[i] + fc[i + 1]) / 2 : fc[i] + 4);
+  const edges = [y, y + 13];
+  const n = Math.max(1, lines.length);
+  for (let i = 0; i < n; i++) edges.push(edges[edges.length - 1] + rowH);
+  p.grid(fc, edges, 0.5);
+  heads.forEach(([h, al], i) => p.text(h, at(i, al), y + 6.5, { size: 7.2, bold: true, align: al }));
+  lines.forEach((r, ri) => {
+    const cells = [ri + 1, r.currency, INSTRUMENT_NAMES[r.instrument] || r.instrument, r.amount.toLocaleString('en-IN'), r.rate, money(r.inr)];
+    cells.forEach((v, i) => p.value(v, at(i, heads[i][1]), edges[ri + 1] + rowH / 2, { size: rowH < 11 ? 7.4 : 8.2, align: heads[i][1], maxWidth: fc[i + 1] - fc[i] - 6 }));
+  });
+  y = edges[edges.length - 1];
+  p.rect(X0, y, X1, y + 14, 0.5);
+  const totalInr = lines.reduce((s, r) => s + r.inr, 0);
+  p.text('Total value of foreign exchange (before taxes and charges)', 446, y + 7, { size: 7.4, bold: true, align: 'right' });
+  if (lines.length) p.value(money(totalInr), X1 - 4, y + 7, { size: 8.6, bold: true, align: 'right' });
+  y += 14;
+
+  // 3. Beneficiary
+  y = section(y + gap, '3. Foreign Exchange to be remitted / Draft to be issued', '(fill only for a remittance or draft)');
+  full('Fund transferred (currency & amount):', a2.fundTransferred || (a2.beneficiaryName ? summary : ''));
+  pair("Beneficiary's name:", a2.beneficiaryName, 'Account / IBAN No:', a2.accountIbanNo);
+  full("Beneficiary's address:", a2.beneficiaryAddress);
+  pair('Name of the bank:', a2.bankName, 'SWIFT or Sort code:', a2.swiftOrSort);
+  full("Address of beneficiary's bank:", a2.bankAddress);
+  pair('Transit code:', a2.transitCode, 'BSB code:', a2.bsbCode);
+
+  // 4. Purpose
+  y = section(y + gap, '4. Purpose of the transaction', '(all purpose codes are listed on the Annexure, Page 3)');
+  const code = a2.purposeCode || 'S0306';
+  const known = PURPOSES.find((x) => x.code === code)?.short || '';
+  const typed = a2.purposeDescription || '';
+  const description = known && typed && !sameName(known, typed) ? `${known} - ${typed}` : known || typed;
+  const lc = [X0, 60, 200, 290, X1];
+  p.grid(lc, [y, y + 13, y + 28], 0.5);
+  ['Sl. No.', 'Whether under LRS (Yes/No)', 'Purpose code', 'Description'].forEach((h, i) => p.text(h, lc[i] + 5, y + 6.5, { size: 7.4, bold: true }));
+  ['1', a2.underLrs || 'Yes', code, description].forEach((v, i) => p.value(v, lc[i] + 5, y + 20.5, { size: 8.4, bold: i === 2, maxWidth: lc[i + 1] - lc[i] - 8 }));
+  y += 28;
+
+  // 5. Declaration, signed by the applicant
+  y = section(y + gap, '5. Declaration by the Applicant', '(under FEMA 1999)');
+  const signH = lines.length > 4 ? 68 : 76;
+  p.rect(X0, y, X1, y + signH, 0.5);
+  const wI = p.text('I,', X0 + 6, y + 11, { size: 8.8 });
+  const nameEnd = 218;
+  p.line(X0 + 8 + wI, y + 15.5, nameEnd, y + 15.5, 0.5);
+  p.value(cust.fullName, X0 + 11 + wI, y + 10.5, { size: 8.4, maxWidth: nameEnd - X0 - wI - 13 });
+  p.text('declare that the total amount of foreign exchange remitted/purchased is for the', nameEnd + 4, y + 11, { size: 8.8 });
+  p.text('purpose indicated as per Item 2 on Page 3.', X0 + 6, y + 22.5, { size: 8.8 });
+  const wD = p.text('Date:', X0 + 6, y + signH - 9, { size: 8 });
+  p.value(a2.declarationDate || fmtDate(invoice.invoiceDate), X0 + 10 + wD, y + signH - 9, { size: 8.4 });
+  p.line(160, y + signH - 16, 372, y + signH - 16, 0.5);
+  p.text('Signature of natural guardian (only if the applicant is a minor)', 266, y + signH - 9, { size: 7, align: 'center' });
+  await p.image(pdfDoc, invoice.signatures?.customerSignature, 420, y + signH - 39, 120, 22);
+  p.line(400, y + signH - 16, X1 - 8, y + signH - 16, 0.5);
+  p.text('Signature of Customer', (400 + X1 - 8) / 2, y + signH - 9, { size: 8, bold: true, align: 'center' });
+  y += signH;
+
+  // 6. Office use. No AD code is printed: a money changer is identified by its RBI licence.
+  y = section(y + gap, '6. For office use only', '(to be filled in by the Authorised Dealer / Money Changer)');
+  const oMid = 360;
+  const oH = 14.5;
+  const oTop = y;
+  const branch = [invoice.branchCode, company.ffmcPlace].filter(Boolean).join(', ');
+  [
+    ['Bill / Form No:', invoice.invoiceNumber || 'DRAFT', 'Date:', fmtDate(invoice.invoiceDate)],
+    ['RBI Licence No:', company.rbiLicenseNo, 'Branch:', branch]
+  ].forEach(([l1, v1, l2, v2]) => {
+    cell(X0, 215, y, oH, l1, v1);
+    cell(215, oMid, y, oH, l2, v2);
+    y += oH;
+  });
+  cell(X0, oMid, y, 24, 'Currency & amount:', summary, { lines: 2 });
+  y += 24;
+  cell(X0, oMid, y, oH, 'Equivalent to Rs.:', lines.length ? money(totalInr) : '');
+  y += oH;
+  p.rect(oMid, oTop, X1, y, 0.5);
+  p.text(`For ${upper(company.companyName)}`, (oMid + X1) / 2, oTop + 8, { size: 7, bold: true, align: 'center', maxWidth: X1 - oMid - 8 });
+  await p.image(pdfDoc, invoice.signatures?.authorisedSignatory, 405, y - 40, 120, 22);
+  p.line(oMid + 20, y - 15, X1 - 20, y - 15, 0.5);
+  p.text('Authorised Signatory', (oMid + X1) / 2, y - 7, { size: 7.6, align: 'center' });
+  if (y > PAGE_H - 12) warnings.push('Form A2 page is very full');
 };
 
 // ---------------- Page 3: Annexure (purpose codes) ----------------
@@ -665,8 +773,6 @@ const drawWatermark = async (pdfDoc, page, fonts, company, warnings) => {
 // Bill to another FFMC / AD / RMC, as one A4 page: company header, supplier and billed-to boxes,
 // currency table, totals, receipt details, signatures and the TCS annexure, over a faint logo watermark.
 // It is a Bill of Supply: inter se sale/purchase of foreign currency amongst authorised dealers is GST-exempt.
-const SHADE = rgb(0.9, 0.92, 0.96);
-const MUTED = rgb(0.35, 0.38, 0.45);
 /**
  * The one-page cash memo layout. kind 'bos': the corporate Bill of Supply (GST-exempt dealer trade).
  * kind 'tax': the same clean layout as a retail Tax Invoice (the "Modern" bill template), with GST.
