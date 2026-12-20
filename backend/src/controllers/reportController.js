@@ -6,6 +6,7 @@ import { movementSummary, transactionRegister, salesToPurchaseRatio, toIstYmd } 
 import { toExcel, toPdf } from '../services/reportExport.js';
 import { displayDate } from '../services/reportPdf.js';
 import { FLM_REPORTS, flmTitle, buildFlmReport } from '../services/flmReports.js';
+import { BUSINESS_REPORTS, buildBusinessReport } from '../services/businessReports.js';
 import { closeDay, reopenDay } from '../services/dayCloseService.js';
 import { can, assertCan } from '../services/permissions.js';
 
@@ -134,6 +135,28 @@ export const flmReport = async (req, res, next) => {
       return send(res, out, req.query.export, base);
     }
     res.json({ success: true, report: { id: report.def.id, from: report.from, to: report.to, branchCode: report.branchCode, periodLine, statement: head.statement, ...table } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// GST, FIU-IND / CIMS compliance and accounts reports (see businessReports.js).
+export const businessCatalog = (req, res) => {
+  res.json({ success: true, reports: BUSINESS_REPORTS });
+};
+
+export const businessReport = async (req, res, next) => {
+  try {
+    const report = await buildBusinessReport(req.params.id, req.query, branchFor(req));
+    const { periodLine, meta, notes, ...table } = report.table;
+    const head = await letterhead({ meta, notes, lines: [periodLine, ...notes] });
+    if (req.query.export) {
+      const out = { ...table, ...forExport(head) };
+      const stamp = report.from === report.to ? report.from : `${report.from}_${report.to}`;
+      const base = `${report.def.name.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '')}_${report.branchCode}_${stamp}`;
+      return send(res, out, req.query.export, base);
+    }
+    res.json({ success: true, report: { id: report.def.id, from: report.from, to: report.to, branchCode: report.branchCode, periodLine, statement: head.statement, notes, ...table } });
   } catch (err) {
     next(err);
   }

@@ -53,6 +53,15 @@ A production-oriented MERN stack platform for managing customers, foreign exchan
 - Tablet layout (1024px) checked on every page; Create Bill keeps the total pinned at the bottom on tablets.
 - `npm test` in `backend` runs 19 unit tests.
 
+## GST, FIU-IND / CIMS and accounts reports
+
+Three more tabs on the Reports screen (`backend/src/services/businessReports.js`), built from issued bills and the stock ledger, each with Excel, PDF and print:
+
+- **GST & TCS**: monthly GST summary in GSTR-1 tables (4A B2B, 7 B2C by place of supply, 8 exempt Bill of Supply) with the GSTR-3B 3.1(a)/(c) figures; bill-wise GST register with GSTIN, place of supply and IRN; TCS collected register for Form 27EQ.
+- **FIU-IND & CIMS**: LRS daily return (FFMCs file it on RBI CIMS themselves from 1 January 2026, nil return when empty); cash transaction report under PMLA Rule 3 (cash above Rs 10 lakh, or a PAN's month total above it, due on FINnet by the 15th); red flags for the Principal Officer (split same-day cash bills, cash just under Rs 50,000, high-risk customer, third-party payer, no PAN, reversed or late bills). STRs are due within 7 working days of concluding a deal is suspicious.
+- **Accounts**: cash book and bank book with running balance, journal (one balanced voucher per bill), trial balance, and currency-wise profit and loss with stock at weighted average cost plus commission. Expenses are not recorded in HoldOnn.
+- API: `GET /api/reports/business` (list), `GET /api/reports/business/:id` with `date`, `month` or `from`/`to`, `branchCode`, and `export=xlsx|pdf`.
+
 ## Printed bill layout
 
 The 4-page bill (Tax Invoice - Cash Memo, Form A2, Annexure, FEMA declaration) is drawn as vector pages in `backend/src/services/billLayout.js`, laid out like the money changer's existing printed bill. No template PDFs are needed. It adds what the paper form leaves blank: one receipt row per payment mode (cash, card, cheque, bank transfer), a tick on the chosen purpose code, the customer's earlier LRS purchases this year on the FEMA page, and the e-invoice QR for B2B bills.

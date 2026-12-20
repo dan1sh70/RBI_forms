@@ -43,7 +43,7 @@ import {
   listFormSubmissions,
   createFormSubmission
 } from '../controllers/formController.js';
-import { flm1, flm8, flmCatalog, flmReport, register, ratio, listDayCloses, createDayClose, deleteDayClose } from '../controllers/reportController.js';
+import { flm1, flm8, flmCatalog, flmReport, businessCatalog, businessReport, register, ratio, listDayCloses, createDayClose, deleteDayClose } from '../controllers/reportController.js';
 import { listBranches, upsertBranch, listFyLocks, lockFy, unlockFy } from '../controllers/branchController.js';
 import { listParties, getParty, createParty, updateParty } from '../controllers/corporatePartyController.js';
 import { generateForInvoice, sendInvoice, integrationStatus, listPdfDocuments, streamPdfDocument } from '../controllers/pdfController.js';
@@ -90,6 +90,8 @@ router.post('/stock/opening', requirePermission('stock.opening'), createOpeningS
 // RBI reports and day-end close
 router.get('/reports/flm', flmCatalog);
 router.get('/reports/flm/:id', flmReport);
+router.get('/reports/business', businessCatalog);
+router.get('/reports/business/:id', businessReport);
 router.get('/reports/flm1', flm1);
 router.get('/reports/flm8', flm8);
 router.get('/reports/register', register);

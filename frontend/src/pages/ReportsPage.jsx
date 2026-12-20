@@ -14,8 +14,33 @@ const TABS = [
   { id: 'flm', label: 'FLM Reports' },
   { id: 'register', label: 'Purchase & Sales Registers' },
   { id: 'ratio', label: '75% Sales Ratio' },
+  { id: 'gst', label: 'GST & TCS' },
+  { id: 'compliance', label: 'FIU-IND & CIMS' },
+  { id: 'accounts', label: 'Accounts' },
   { id: 'dayclose', label: 'Day-End Close' }
 ];
+
+// GST, compliance and accounts reports (the server holds the same list in businessReports.js).
+const BIZ_LIST = [
+  { id: 'gstsummary', group: 'gst', code: 'GST', name: 'Monthly GST Summary (GSTR-1 / 3B)', period: 'month' },
+  { id: 'gstbills', group: 'gst', code: 'GST', name: 'Bill-wise GST Register', period: 'range' },
+  { id: 'tcs', group: 'gst', code: 'TCS', name: 'TCS Collected Register', period: 'range' },
+  { id: 'lrsdaily', group: 'compliance', code: 'CIMS', name: 'LRS Daily Return', period: 'day' },
+  { id: 'ctr', group: 'compliance', code: 'CTR', name: 'Cash Transaction Report (FIU-IND)', period: 'month' },
+  { id: 'stralerts', group: 'compliance', code: 'STR', name: 'Red Flags for Suspicious Transactions', period: 'range' },
+  { id: 'cashbook', group: 'accounts', code: 'Book', name: 'Cash Book', period: 'range' },
+  { id: 'bankbook', group: 'accounts', code: 'Book', name: 'Bank Book (card, cheque, transfer)', period: 'range' },
+  { id: 'journal', group: 'accounts', code: 'Ledger', name: 'Journal (Day Book)', period: 'range' },
+  { id: 'trialbalance', group: 'accounts', code: 'Ledger', name: 'Trial Balance', period: 'range' },
+  { id: 'pl', group: 'accounts', code: 'P&L', name: 'Profit & Loss (currency-wise)', period: 'range' }
+];
+const BIZ_TABS = ['gst', 'compliance', 'accounts'];
+const BIZ_UNPAGED = new Set(['pl', 'trialbalance']);
+const BIZ_INTRO = {
+  gst: 'GST worked out on each bill under CGST Rule 32(2)(b), totalled the way GSTR-1 and GSTR-3B ask for it.',
+  compliance: 'LRS daily return for RBI CIMS, and the cash and suspicious transaction reports FIU-IND expects from a money changer.',
+  accounts: 'Books built from your issued bills: cash and bank books, journal, trial balance and currency-wise profit.'
+};
 
 const INSTRUMENTS = [
   { id: 'CN', label: 'Currency notes' },
@@ -96,6 +121,12 @@ export default function ReportsPage() {
   const [tab, setTab] = useState('flm');
   const [flmId, setFlmId] = useState('flm1');
   const flmDef = FLM_LIST.find((f) => f.id === flmId);
+  const [bizIds, setBizIds] = useState({ gst: 'gstsummary', compliance: 'lrsdaily', accounts: 'pl' });
+  const isBiz = BIZ_TABS.includes(tab);
+  const bizId = isBiz ? bizIds[tab] : null;
+  const bizDef = BIZ_LIST.find((b) => b.id === bizId);
+  // The period picker follows whichever report list is showing.
+  const pickDef = tab === 'flm' ? flmDef : isBiz ? bizDef : null;
   const [quarter, setQuarter] = useState(istQuarter());
   const [minUsd, setMinUsd] = useState('10000');
   const [branchCode, setBranchCode] = useState(isAdmin ? '' : user?.branchCode || '');
@@ -109,7 +140,7 @@ export default function ReportsPage() {
   const [regFormat, setRegFormat] = useState('detail');
   const [loaded, setLoaded] = useState({ tab: null, report: null });
   // Only show a report on the tab it was loaded for, so switching tabs never renders the wrong shape.
-  const viewKey = tab === 'flm' ? `flm:${flmId}` : tab;
+  const viewKey = tab === 'flm' ? `flm:${flmId}` : isBiz ? `${tab}:${bizId}` : tab;
   const report = loaded.tab === viewKey ? loaded.report : null;
   const [ratioTouched, setRatioTouched] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -118,20 +149,20 @@ export default function ReportsPage() {
 
   const params = () => {
     const p = { branchCode };
-    if (tab === 'flm') {
-      if (flmDef.period === 'day') p.date = date;
-      if (flmDef.period === 'month') p.month = month;
-      if (flmDef.period === 'quarter') p.quarter = quarter;
-      if (flmDef.period === 'range') Object.assign(p, { from, to });
-      if (flmDef.instrumentPick) p.instrument = instrument;
-      if (flmDef.usdPick) p.minUsd = minUsd;
+    if (pickDef) {
+      if (pickDef.period === 'day') p.date = date;
+      if (pickDef.period === 'month') p.month = month;
+      if (pickDef.period === 'quarter') p.quarter = quarter;
+      if (pickDef.period === 'range') Object.assign(p, { from, to });
+      if (pickDef.instrumentPick) p.instrument = instrument;
+      if (pickDef.usdPick) p.minUsd = minUsd;
     }
     if (tab === 'register') Object.assign(p, { from, to, type: regType, party: regParty, format: regFormat });
     // First view of the ratio tab: let the server pick the current quarter.
     if (tab === 'ratio' && ratioTouched) Object.assign(p, { from, to });
     return p;
   };
-  const path = { flm: `/reports/flm/${flmId}`, register: '/reports/register', ratio: '/reports/sales-purchase-ratio' }[tab];
+  const path = isBiz ? `/reports/business/${bizId}` : { flm: `/reports/flm/${flmId}`, register: '/reports/register', ratio: '/reports/sales-purchase-ratio' }[tab];
 
   const load = async () => {
     if (tab === 'dayclose') {
@@ -157,7 +188,7 @@ export default function ReportsPage() {
 
   useEffect(() => {
     load();
-  }, [tab, flmId]);
+  }, [tab, flmId, bizId]);
 
   // Each report row links back to its bill: open the bill's own PDF, as the Bills page does.
   const [billDoc, setBillDoc] = useState(null);
@@ -300,7 +331,7 @@ export default function ReportsPage() {
       <div>
         <h1 className="page-title">RBI Reports</h1>
         <p className="mt-2 text-xs text-slate-500">
-          FLM registers and statements built from your bills and stock ledger. Leave the branch blank for a consolidated view.
+          {isBiz ? BIZ_INTRO[tab] : 'FLM registers and statements built from your bills and stock ledger.'} Leave the branch blank for a consolidated view.
         </p>
       </div>
 
@@ -327,14 +358,25 @@ export default function ReportsPage() {
         </div>
       )}
 
+      {isBiz && (
+        <div className="bg-white rounded-xl border border-slate-200 p-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1">
+          {BIZ_LIST.filter((b) => b.group === tab).map((b) => (
+            <button key={b.id} onClick={() => setBizIds((m) => ({ ...m, [tab]: b.id }))} aria-pressed={bizId === b.id} className={`report-pick ${bizId === b.id ? 'is-active' : ''}`}>
+              <span className="code">{b.code}</span>
+              {b.name}
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-4">
         <div className="flex flex-wrap items-end gap-3">
           {branchInput}
-          {tab === 'flm' && flmDef.period === 'day' && labelled('As on', <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} />)}
-          {tab === 'flm' && flmDef.period === 'month' && labelled('Month', <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className={inputCls} />)}
-          {tab === 'flm' && flmDef.period === 'quarter' && labelled('Quarter', select(quarter, setQuarter, quarterOptions()))}
+          {pickDef?.period === 'day' && labelled('As on', <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} />)}
+          {pickDef?.period === 'month' && labelled('Month', <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className={inputCls} />)}
+          {pickDef?.period === 'quarter' && labelled('Quarter', select(quarter, setQuarter, quarterOptions()))}
           {tab === 'flm' && flmDef.usdPick && labelled('USD and above', <input type="number" min="1" value={minUsd} onChange={(e) => setMinUsd(e.target.value)} className={`${inputCls} w-32`} />)}
-          {(tab === 'register' || tab === 'ratio' || (tab === 'flm' && flmDef.period === 'range')) && (
+          {(tab === 'register' || tab === 'ratio' || pickDef?.period === 'range') && (
             <>
               {labelled('From', <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={inputCls} />)}
               {labelled('To', <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className={inputCls} />)}
@@ -394,6 +436,21 @@ export default function ReportsPage() {
           pageSize={10}
           testId="flm-pagination"
           notes={flmDef?.period === 'range' ? ['Click a bill number to open that bill. Late entries are shown on their deal date and say so in Remarks.'] : []}
+          renderCell={billCell}
+        />
+      )}
+
+      {isBiz && report && (
+        <PagedStatement
+          title={report.title}
+          statement={report.statement}
+          columns={report.columns}
+          rows={report.rows}
+          totalsRow={report.totalsRow}
+          paged={bizDef?.period !== 'day' && !BIZ_UNPAGED.has(bizId) && report.rows.length > 25}
+          listKey="bizReport"
+          pageSize={25}
+          testId="biz-pagination"
           renderCell={billCell}
         />
       )}
