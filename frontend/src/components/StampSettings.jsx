@@ -12,7 +12,7 @@ const SPOTS = [
 ];
 const PAGES = [['first', 'Tax invoice only (page 1)'], ['all', 'Every page']];
 const SIZE_OPTIONS = [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']];
-const SIZES = { small: 15, medium: 20, large: 26 }; // width on the small page, in %
+const SIZES = { small: 12, medium: 16, large: 20.8 }; // width on the small page, in %
 
 function Select({ label, options, ...props }) {
   return (

@@ -1137,15 +1137,17 @@ const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, w
 const drawBillOfSupply = drawCashMemo('bos');
 
 const STAMP_SIZES = { small: 64, medium: 84, large: 108 };
+// Every stamp prints at 80% of the size worked out below, including where space limits it.
+const STAMP_SCALE = 0.8;
 
 // Top-left corner of the stamp, in points from the top-left of the A4 page.
 // On page 1 the bottom spots sit under the TCS table; the stamp shrinks if that space is small.
 export const stampBox = (position, pageKey, wanted, anchors = {}) => {
   const margin = 28;
-  let size = wanted;
+  let size = wanted * STAMP_SCALE;
   const bottomEdge = PAGE_H - 14;
   if (position !== 'signatory' && position !== 'top-right' && pageKey === 'page1' && anchors.contentBottom) {
-    size = Math.max(40, Math.min(wanted, bottomEdge - anchors.contentBottom - 6));
+    size = Math.max(40, Math.min(wanted, bottomEdge - anchors.contentBottom - 6)) * STAMP_SCALE;
   }
   const bottomY = bottomEdge - size;
   const box = (x, y) => ({ x, y, size });
@@ -1158,7 +1160,7 @@ export const stampBox = (position, pageKey, wanted, anchors = {}) => {
   if (position === 'bottom-center') return box((PAGE_W - size) / 2, bottomY);
   if (position === 'top-right' && pageKey === 'page1' && anchors.qrLeft) {
     // Keep clear of the e-invoice QR code, which must stay scannable.
-    size = Math.min(wanted, 64);
+    size = Math.min(wanted, 64) * STAMP_SCALE;
     return box(anchors.qrLeft - 6 - size, 8);
   }
   if (position === 'top-right') return box(PAGE_W - margin - size, 26);
