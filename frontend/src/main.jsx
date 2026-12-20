@@ -5,6 +5,7 @@ import './index.css';
 import './pwa/installPrompt';
 import App from './App.jsx';
 
+document.documentElement.classList.remove('app-starting');
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <App />

@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import seoPlugin from './seo-plugin.js';
 
 // HoldOnn uses its own ports so it can run next to other projects:
 // app 5180, installable preview 5182, backend 5081. Override with HOLDONN_WEB_PORT / HOLDONN_API_PORT.
@@ -12,6 +13,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    seoPlugin(),
     VitePWA({
       registerType: 'prompt',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
@@ -43,10 +45,11 @@ export default defineConfig({
         // The app shell (JS, CSS, fonts, icons, the PDF viewer) is cached so the app opens instantly.
         // API calls are never cached: bills, rates and stock must always be live.
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,mjs}'],
-        globIgnores: ['**/inter-{cyrillic,cyrillic-ext,greek,greek-ext,vietnamese}-*'],
+        // Public pages come from the network; the installed app only needs its shell, app.html.
+        globIgnores: ['**/inter-{cyrillic,cyrillic-ext,greek,greek-ext,vietnamese}-*', 'index.html', 'features.html', 'features/**', 'faq.html', 'og-image.png'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-        navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api/],
+        navigateFallback: '/app.html',
+        navigateFallbackDenylist: [/^\/api/, /^\/(features|faq)(\/|$)/, /^\/(robots|llms|llms-full|llm)\.txt$/, /^\/sitemap\.xml$/],
         cleanupOutdatedCaches: true
       },
       devOptions: { enabled: false }

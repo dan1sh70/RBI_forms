@@ -1,10 +1,14 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Layout from './components/Layout';
 import LoginPage from './pages/LoginPage';
 import AccessPaused from './components/AccessPaused';
+import PublicPage from './pages/public/PublicPage';
+import RouteHead from './seo/RouteHead';
+import { PAGES } from './seo/site';
+import { isStandalone } from './pwa/installPrompt';
 import { ChooseOwnPassword, ForgotPasswordPage, ResetPasswordPage } from './pages/PasswordPages';
 const SecurityPage = lazy(() => import('./pages/SecurityPage'));
 const PlatformLayout = lazy(() => import('./pages/platform/PlatformLayout'));
@@ -72,12 +76,33 @@ const ProtectedRoute = ({ children }) => {
   return user ? children : <Navigate to="/login" replace />;
 };
 
+const usedAppBefore = () => {
+  try {
+    return !!localStorage.getItem('holdonn.usedApp');
+  } catch {
+    return false;
+  }
+};
+
+// "/" is the public home page for visitors, and the app for staff. The installed app, and devices
+// where someone has signed in before, never see the public page there.
+const HomeGate = ({ children }) => {
+  const { user } = useAuth();
+  const { pathname } = useLocation();
+  if (pathname === '/' && !user && !isStandalone() && !usedAppBefore()) return <PublicPage page={PAGES[0]} />;
+  return <ProtectedRoute>{children}</ProtectedRoute>;
+};
+
 export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
         <Toaster position="top-center" toastOptions={{ style: { borderRadius: 12, fontSize: 14 } }} />
+        <RouteHead />
         <Routes>
+          {PAGES.filter((p) => p.path !== '/').map((p) => (
+            <Route key={p.path} path={p.path} element={<PublicPage page={p} />} />
+          ))}
           <Route path="/login" element={<LoginPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -103,9 +128,9 @@ export default function App() {
           <Route
             path="/"
             element={
-              <ProtectedRoute>
+              <HomeGate>
                 <Layout />
-              </ProtectedRoute>
+              </HomeGate>
             }
           >
             <Route index element={<DashboardPage />} />
