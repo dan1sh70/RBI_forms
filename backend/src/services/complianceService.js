@@ -9,6 +9,10 @@ const isNonResident = (c = {}) =>
 
 const inr = (n) => `₹${Number(n).toLocaleString('en-IN')}`;
 
+// Dollars sold on a bill: USD lines as entered, so GST and our margin do not count; other currencies at the USD reference rate.
+const soldUsd = ({ items = [], usdRate = 0 }) =>
+  items.reduce((s, i) => s + (i.currency === 'USD' ? Number(i.peAmount || 0) : usdRate ? Number(i.amount || 0) / usdRate : 0), 0);
+
 /**
  * RBI and in-house checks on a bill. `blocks` stop the bill being issued; `warnings` are shown
  * to the user and saved on the bill.
@@ -41,10 +45,27 @@ export const checkCompliance = async ({ bill, customer, user, countryToVisit = '
       }).select('payment');
       earlierCash = others.reduce((s, i) => s + Number(i.payment?.cashInr || 0), 0);
     }
+    // RBI Master Direction on Money Changing Activities, Section V: the cash limit is the same when a company pays.
+    // At or above it, RBI lets the company pay from its own bank account.
+    const payBy =
+      bill.entity === 'Corporate'
+        ? 'The RBI cash limit is the same for companies. Take the rest by cheque or bank transfer from the company account.'
+        : 'Take the rest by cheque, card or bank transfer.';
     if (cash + earlierCash >= limit) {
       blocks.push(
-        `Cash for a journey must be below ${inr(limit)} (this bill ${inr(cash)}${earlierCash ? `, earlier today ${inr(earlierCash)}` : ''}). Take the rest by cheque, card or bank transfer.`
+        `Cash for a journey must be below ${inr(limit)} (this bill ${inr(cash)}${earlierCash ? `, earlier today ${inr(earlierCash)}` : ''}). ${payBy}`
       );
+    }
+    // Company rule (not RBI), same for individuals and corporates: card + bank transfer up to a USD value per retail bill.
+    const onlineLimit = company.saleOnlineLimitUsd ?? 2000;
+    const online = Number(bill.payment?.cardInr || 0) + Number(bill.payment?.bankTransferInr || 0);
+    if (!bill.isBulk && onlineLimit > 0 && online > 0 && bill.totalInvoiceValue > 0) {
+      const onlineUsd = Math.round(soldUsd(bill) * Math.min(1, online / bill.totalInvoiceValue) * 100) / 100;
+      if (onlineUsd > onlineLimit) {
+        blocks.push(
+          `Online payment (card and bank transfer) is limited to USD ${onlineLimit.toLocaleString('en-IN')} per bill (this bill about USD ${onlineUsd.toLocaleString('en-IN')}).`
+        );
+      }
     }
     // Liberalised Remittance Scheme: residents may take up to the limit (USD 250,000) per financial year.
     if (bill.lrs && !isNonResident(customer) && bill.usdEquivalent > 0) {

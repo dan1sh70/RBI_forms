@@ -232,7 +232,7 @@ const buildBill = async ({ body, customer, party = null, user, excludeId = null 
   };
 
   const compliance = await checkCompliance({
-    bill: { transactionType, counterpartyType, branchCode, invoiceDate, payment, totalInvoiceValue: bill.total, usdEquivalent, lrs: party ? null : lrs },
+    bill: { transactionType, counterpartyType, entity: body.entity, branchCode, invoiceDate, payment, totalInvoiceValue: bill.total, items: bill.items, usdRate: usdRef, isBulk: Boolean(party), usdEquivalent, lrs: party ? null : lrs },
     customer,
     user,
     countryToVisit: body.countryToVisit,
@@ -465,6 +465,7 @@ export const issueInvoice = async (req, res, next) => {
       body: {
         transactionType: invoice.transactionType,
         counterpartyType: invoice.counterpartyType,
+        entity: invoice.entity,
         lines: invoice.items.map((i) => ({ currency: i.currency, instrument: i.instrument, foreignAmount: i.peAmount, rate: i.rate, per: i.per, commissionPercent: i.commissionPercent })),
         invoiceDate: invoice.invoiceDate,
         branchCode: invoice.branchCode,

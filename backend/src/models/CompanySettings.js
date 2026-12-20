@@ -26,6 +26,7 @@ const companySettingsSchema = new mongoose.Schema(
     ffmcPlace: { type: String, default: 'Mumbai' },
     // RBI Master Direction on money changing: cash limits (editable in case RBI changes them)
     saleCashLimitInr: { type: Number, default: 50000 }, // customer may pay cash only BELOW this per journey
+    saleOnlineLimitUsd: { type: Number, default: 2000, min: 0 }, // company rule, not RBI: most a retail bill may take by card + bank transfer; 0 = no limit
     purchaseCashLimitUsdResident: { type: Number, default: 1000 }, // cash paid to a resident seller, per transaction
     purchaseCashLimitUsdNonResident: { type: Number, default: 3000 }, // cash paid to foreign visitors / NRIs
     lrsLimitUsd: { type: Number, default: 250000 }, // Liberalised Remittance Scheme, per resident PAN per financial year

@@ -248,6 +248,7 @@ export default function SettingsPage() {
           </p>
           {[
             ['saleCashLimitInr', 'Selling: customer may pay cash only below (INR, per journey)'],
+            ['saleOnlineLimitUsd', 'Selling: most a customer may pay by card or bank transfer (USD equivalent, per bill; our own rule, 0 for no limit)'],
             ['purchaseCashLimitUsdResident', 'Buying from a resident: most cash we may pay (USD equivalent, per transaction)'],
             ['purchaseCashLimitUsdNonResident', 'Buying from a foreign visitor or NRI: most cash we may pay (USD equivalent)'],
             ['lrsLimitUsd', 'LRS: most a resident PAN may take per financial year (USD)']
