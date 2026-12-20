@@ -96,3 +96,14 @@ at the first sign-in.
 - Five wrong attempts lock an account for 15 minutes. Failed sign-ins are in the audit log.
 - A superadmin can deactivate another one, reset their password or turn off their two-step sign-in.
 - If no superadmin can sign in: `npm run superadmin:reset -- email@example.com` on the server.
+
+## Public pages and search (SEO)
+
+The public pages (`/`, `/features`, `/features/*`, `/faq`) and all their tags come from one file, `frontend/src/seo/site.js`.
+To change the wording or add a page, edit that file and set its `updated` date. `npm run build` then writes
+(`frontend/seo-plugin.js`) each page as ready HTML, plus `sitemap.xml`, `robots.txt`, `llms.txt` and `llms-full.txt`.
+
+- Only describe what the app really does, and never add ratings or reviews that do not exist.
+- `contactEmail` and `contactPhone` at the top of the file are blank. Fill them in to show them on the site.
+- Sign-in and every app screen are served as `app.html` and marked `noindex`.
+- On a device where someone has signed in before, `/` opens sign-in, not the public home page. Use a private window to see it.

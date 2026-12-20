@@ -38,3 +38,24 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run build
+      # Run the real web server settings against the real build: a mistake here would take the site down.
+      - name: Web server and SEO check
+        run: |
+          docker run -d --name web --add-host backend:127.0.0.1 -p 8080:80 \
+            -v "$PWD/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \
+            -v "$PWD/dist:/usr/share/nginx/html:ro" nginx:alpine
+          sleep 2
+          docker exec web nginx -t
+          get() { curl -sS -D - "http://localhost:8080$1"; }
+          has() { get "$1" | grep -qi -- "$2" || { echo "FAIL $1: expected $2"; exit 1; }; }
+          for p in $(grep -o '<loc>[^<]*' dist/sitemap.xml | sed 's#<loc>https://holdonn.com##'); do
+            has "$p" "rel=\"canonical\" href=\"https://holdonn.com$p\""
+            has "$p" '<h1'
+            if get "$p" | grep -qi noindex; then echo "FAIL $p is noindex"; exit 1; fi
+          done
+          has /login 'x-robots-tag: noindex'
+          has /bills/new 'x-robots-tag: noindex'
+          has /features/ 'location: /features'
+          has /llm.txt 'location: /llms.txt'
+          has /llms.txt '# HoldOnn'
+          has /robots.txt 'Sitemap: https://holdonn.com/sitemap.xml'

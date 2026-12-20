@@ -169,7 +169,8 @@ export default function LoginPage() {
           </form>
 
           <p className="mt-5 text-center text-xs text-slate-400">
-            Authorised staff only. Ask your administrator for access.
+            Authorised staff only. Ask your administrator for access.{' '}
+            <Link to="/features" className="font-semibold text-teal-700 hover:underline">About HoldOnn</Link>
           </p>
         </div>
       </main>

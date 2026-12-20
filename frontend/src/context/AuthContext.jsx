@@ -18,6 +18,16 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
+  // Remember that this device is used for the app, so "/" opens sign-in instead of the public home page.
+  useEffect(() => {
+    if (!user) return;
+    try {
+      localStorage.setItem('holdonn.usedApp', '1');
+    } catch {
+      // Storage is blocked: the public home page shows first, which still has a Sign in button.
+    }
+  }, [user]);
+
   useEffect(() => {
     fetchMe();
     // A call came back "subscription expired / company suspended": reload who we are,
