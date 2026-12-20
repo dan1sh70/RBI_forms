@@ -440,7 +440,10 @@ const drawFormA2 = async (pdfDoc, page, fonts, { invoice, company = {}, warnings
   pair('e) Nationality:', cust.nationality, 'f) Residential status:', cust.residentialStatus);
   pair('g) E-mail ID:', cust.email, 'h) Mobile No:', cust.mobile);
   pair('i) Country of visit:', invoice.countryToVisit, 'j) Duration (No. of days):', a2.durationDays);
-  pair('k) Airline / Ticket No:', a2.airlineTicketNo, 'l) Date of travel:', travelDate);
+  cell(X0, 345, y, H, 'k) Airline / Ticket No:', a2.airlineTicketNo);
+  cell(345, 450, y, H, 'PNR No:', a2.pnrNo);
+  cell(450, X1, y, H, 'l) Date of travel:', travelDate);
+  y += H;
   pair('m) Remitter name:', remitter.name, 'n) Relationship:', remitter.relationship);
 
   // 2. What is being bought, straight from the bill

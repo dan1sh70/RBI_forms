@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PDFDocument } from 'pdf-lib';
+import Invoice from '../src/models/Invoice.js';
 import { PAGE_DRAWERS, PAGE_W, PAGE_H, embedBillFonts, formA2Lines, formA2Remitter } from '../src/services/billLayout.js';
 
 const item = (currency, instrument, peAmount, rate, per = 1) => ({ currency, instrument, peAmount, rate, per, amount: (peAmount * rate) / per });
@@ -35,5 +36,14 @@ test('Form A2 stays on one page for any number of currencies up to ten', async (
   const codes = ['USD', 'EUR', 'GBP', 'JPY', 'AUD', 'SGD', 'THB', 'AED', 'CHF', 'CAD'];
   for (let n = 1; n <= codes.length; n++) {
     assert.deepEqual(await draw({ items: codes.slice(0, n).map((c) => item(c, 'CN', 100, 80)), customerSnapshot: { fullName: 'Asha Rao' } }), [], `${n} currencies`);
+  }
+});
+
+test('The PNR number is kept on the bill, and Form A2 still draws with it', async () => {
+  const invoice = new Invoice({ formA2: { airlineTicketNo: 'INDIGO - 3121234567890', pnrNo: ' ab12cd ' } });
+  assert.equal(invoice.formA2.pnrNo, 'AB12CD');
+  // The widest six-letter PNR, and a ten-character one, both print whole beside the longest airline name.
+  for (const pnrNo of ['WWWWWW', 'AB12CD34EF']) {
+    assert.deepEqual(await draw({ formA2: { airlineTicketNo: 'SINGAPORE AIRLINES - 6181234567890', pnrNo, dateOfTravel: '2026-12-28' } }), []);
   }
 });

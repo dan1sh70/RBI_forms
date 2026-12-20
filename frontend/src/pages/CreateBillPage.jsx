@@ -119,6 +119,7 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
   const [formA2, setFormA2] = useState({
     durationDays: '',
     airlineTicketNo: '',
+    pnrNo: '',
     dateOfTravel: '',
     remitterName: '',
     relationship: 'Self',
@@ -1069,6 +1070,7 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
                 ))}
               </select>
               <input placeholder="Airline / Ticket No" value={formA2.airlineTicketNo} onChange={(e) => setFormA2({ ...formA2, airlineTicketNo: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />
+              <input placeholder="PNR No" aria-label="PNR No" maxLength={10} value={formA2.pnrNo} onChange={(e) => setFormA2({ ...formA2, pnrNo: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg font-mono uppercase" />
               <input placeholder="Beneficiary Name" value={formA2.beneficiaryName} onChange={(e) => setFormA2({ ...formA2, beneficiaryName: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
               <input placeholder="Beneficiary Bank Name" value={formA2.bankName} onChange={(e) => setFormA2({ ...formA2, bankName: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
               <input placeholder="Account / IBAN No" value={formA2.accountIbanNo} onChange={(e) => setFormA2({ ...formA2, accountIbanNo: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />

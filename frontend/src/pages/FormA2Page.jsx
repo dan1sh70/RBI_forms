@@ -25,6 +25,7 @@ export default function FormA2Page() {
     durationDays: '',
     airways: '',
     airlineTicketNo: '',
+    pnrNo: '',
     dateOfTravel: '',
     remitterName: '',
     relationship: 'SELF',
@@ -139,6 +140,7 @@ export default function FormA2Page() {
           {AIRWAYS_LIST.map((a) => <option key={a} value={a}>{a}</option>)}
         </select>
         <input placeholder="Airline / Ticket No" value={formA2.airlineTicketNo} onChange={(e) => setFormA2({ ...formA2, airlineTicketNo: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />
+        <input placeholder="PNR No" aria-label="PNR No" maxLength={10} value={formA2.pnrNo} onChange={(e) => setFormA2({ ...formA2, pnrNo: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg font-mono uppercase" />
         <input placeholder="Date of Travel" value={formA2.dateOfTravel} onChange={(e) => setFormA2({ ...formA2, dateOfTravel: e.target.value })} className="px-3 py-2 border border-slate-200 rounded-lg" />
         <input placeholder="Remitter Name" value={formA2.remitterName} onChange={(e) => setFormA2({ ...formA2, remitterName: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />
         <input placeholder="Relationship (e.g. SELF)" value={formA2.relationship} onChange={(e) => setFormA2({ ...formA2, relationship: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />

@@ -218,6 +218,7 @@ const invoiceSchema = new mongoose.Schema(
     formA2: {
       durationDays: { type: String, default: '' },
       airlineTicketNo: { type: String, default: '' },
+      pnrNo: { type: String, default: '', trim: true, uppercase: true },
       dateOfTravel: { type: String, default: '' },
       remitterName: { type: String, default: '' },
       relationship: { type: String, default: '' },
