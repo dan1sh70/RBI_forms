@@ -12,6 +12,7 @@ import { runWithTenant } from '../src/tenancy/context.js';
 import { provisionTenant } from '../src/services/tenantService.js';
 import { previewInvoice } from '../src/controllers/invoiceController.js';
 import { updateCompanySettings } from '../src/controllers/configController.js';
+import { placeOfSupplyText } from '../src/services/billLayout.js';
 import { errorHandler } from '../src/middleware/errorHandler.js';
 import { isInterState, stateLabel, stateOfGstin, supplierStateCode, toStateCode } from '../src/utils/gstState.js';
 
@@ -42,6 +43,13 @@ test('IGST only when the place of supply is known and is another state', () => {
   assert.equal(isInterState({ company, buyer: { stateCode: 'New York' } }), false);
   assert.equal(isInterState({ company, buyer: { stateCode: '19' }, placeOfSupply: 'MAHARASHTRA (27)' }), false);
   assert.equal(isInterState({ company: {}, buyer: { stateCode: '19' } }), false);
+});
+
+test('the printed place of supply agrees with the tax', () => {
+  const company = { defaultPlaceOfSupply: 'Maharashtra (27)' };
+  assert.equal(placeOfSupplyText({ customerSnapshot: { stateCode: '19' } }, company), 'West Bengal (19)');
+  assert.equal(placeOfSupplyText({ placeOfSupply: 'GOA (30)', customerSnapshot: { stateCode: '19' } }, company), 'GOA (30)');
+  assert.equal(placeOfSupplyText({}, company), 'Maharashtra (27)');
 });
 
 let mongo, server, base, tenant, admin, customer;

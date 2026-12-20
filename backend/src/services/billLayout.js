@@ -1,3 +1,4 @@
+import { stateLabel, stateOfGstin, toStateCode } from '../utils/gstState.js';
 import { rgb, StandardFonts } from 'pdf-lib';
 import sharp from 'sharp';
 import QRCode from 'qrcode';
@@ -8,6 +9,12 @@ import QRCode from 'qrcode';
  * No template PDF is needed. Coordinates are in points from the TOP-LEFT of an A4 page;
  * for text, `y` is the middle of the line.
  */
+
+// What was chosen on the bill, else the customer's own state, else ours: the same order the tax is worked out in.
+export const placeOfSupplyText = (invoice, company) =>
+  invoice.placeOfSupply ||
+  stateLabel(toStateCode(invoice.customerSnapshot?.stateCode) || stateOfGstin(invoice.customerSnapshot?.gstinUin)) ||
+  company.defaultPlaceOfSupply;
 
 export const PAGE_W = 595.28;
 export const PAGE_H = 841.89;
@@ -155,7 +162,7 @@ const drawTaxInvoice = async (pdfDoc, page, fonts, { invoice, company, warnings,
     ['DATE OF INVOICE', 249.2, fmtDate(invoice.invoiceDate)],
     ['MANUAL BILL REF', 260.3, invoice.manualBillRef],
     ['PAN NO', 271.4, company.panNo],
-    ['PLACE OF SUPPLY', 282.5, invoice.placeOfSupply || company.defaultPlaceOfSupply],
+    ['PLACE OF SUPPLY', 282.5, placeOfSupplyText(invoice, company)],
     ['DESCRIPTION OF SERVICE', 293.6, caps(invoice.descriptionOfService || 'Foreign Exchange Services')],
     ['RBI LICENSE NO.', 304.8, company.rbiLicenseNo],
     ['GST REF. NO.', 317.8, company.gstRefNo]
@@ -841,7 +848,7 @@ const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, w
   [
     ['INVOICE NO.', invoice.invoiceNumber || 'DRAFT'],
     ['DATE & TIME', `${fmtDate(invoice.invoiceDate)} ${time}`.trim()],
-    ['PLACE OF SUPPLY', invoice.placeOfSupply || [party.stateCode, party.state].filter(Boolean).join(' ') || company.defaultPlaceOfSupply],
+    ['PLACE OF SUPPLY', invoice.placeOfSupply || [party.stateCode, party.state].filter(Boolean).join(' ') || placeOfSupplyText(invoice, company)],
     ['MANUAL BILL REF', invoice.manualBillRef]
   ].forEach(([h, v], i) => {
     p.text(h, sc[i] + 5, sTop + 6, { size: 6.8, bold: true, color: MUTED });
