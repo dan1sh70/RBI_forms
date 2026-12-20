@@ -238,6 +238,7 @@ function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
           lines: usable,
           ...(backdated && late.date ? { backdate: { date: late.date, time: late.time } } : {}),
           branchCode: header.branchCode,
+          placeOfSupply,
           payment: paymentBody()
         });
         setPreview(data.bill);
@@ -249,7 +250,7 @@ function CorporateBillForm({ lastIssued, onNext, backdated = false }) {
     }, 300);
     return () => clearTimeout(timer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lines, transactionType, party?._id, header.branchCode, payment, late.date, late.time]);
+  }, [lines, transactionType, party?._id, header.branchCode, payment, late.date, late.time, placeOfSupply]);
 
   const payAllBy = (key) => setPayMode((m) => (m === key ? null : key));
   const payTotal = Math.round(preview?.totalInvoiceValue || 0);

@@ -5,7 +5,9 @@ import CorporateParty, { COUNTERPARTY_FOR_PARTY, BULK_TYPES, bulkTypeFor } from 
 import CurrencyConfig from '../models/CurrencyConfig.js';
 import CompanySettings from '../models/CompanySettings.js';
 import TcsRule from '../models/TcsRule.js';
+import Branch from '../models/Branch.js';
 import { AppError } from '../utils/AppError.js';
+import { isInterState } from '../utils/gstState.js';
 import { getFinancialYear, generateNextInvoiceNumber } from '../services/invoiceNumberService.js';
 import { amountToIndianWords } from '../utils/numberToWords.js';
 import { logAudit } from '../services/auditService.js';
@@ -182,14 +184,14 @@ const buildBill = async ({ body, customer, party = null, user, excludeId = null 
 
   const invoiceDate = body.invoiceDate ? new Date(body.invoiceDate) : new Date();
   const company = (await CompanySettings.findOne()) || {};
-  // The buyer's state: the GST code in the chosen place of supply (e.g. "WEST BENGAL (19)" or "19 WEST BENGAL"),
-  // else the party's or customer's state code. A different state from ours means IGST, not CGST + SGST.
-  const posCode = (String(body.placeOfSupply || '').match(/\b(\d{2})\b/) || [])[1];
-  const buyerState = posCode || (party || customer)?.stateCode;
+  const branchCode = (can(user, 'reports.consolidated') && body.branchCode ? body.branchCode : user.branchCode || 'HO').toUpperCase();
+  await assertBranchExists(branchCode);
+  // Same state: CGST + SGST. Different state: IGST. Our state is the billing branch's, else the company's.
+  const branch = await Branch.findOne({ code: branchCode });
   const interState =
     typeof body.interStateSupply === 'boolean'
       ? body.interStateSupply
-      : Boolean(buyerState && company.stateCode && String(buyerState).padStart(2, '0') !== String(company.stateCode).padStart(2, '0'));
+      : isInterState({ placeOfSupply: body.placeOfSupply, buyer: party || customer, company, branch });
 
   const purposeCode = body.formA2?.purposeCode || body.purposeCode || '';
   const purposeGroup = body.tourPackage ? 'tour_package' : purposeGroupFor(purposeCode, { educationLoan: Boolean(body.educationLoan) });
@@ -212,9 +214,6 @@ const buildBill = async ({ body, customer, party = null, user, excludeId = null 
   bill.items.forEach((i) => {
     i.si = transactionType === 'Sale' ? 'S' : 'P';
   });
-
-  const branchCode = (can(user, 'reports.consolidated') && body.branchCode ? body.branchCode : user.branchCode || 'HO').toUpperCase();
-  await assertBranchExists(branchCode);
 
   // If no split is given, the whole bill is treated as cash, so the RBI cash limits apply.
   const p = body.payment || {};
@@ -425,6 +424,7 @@ export const updateDraftInvoice = async (req, res, next) => {
       educationLoan: invoice.educationLoan,
       payment: invoice.payment,
       countryToVisit: invoice.countryToVisit,
+      placeOfSupply: invoice.placeOfSupply,
       ...req.body,
       // A draft keeps its date: a late entry is dated only when it is made, from the back-dated bill section.
       invoiceDate: invoice.invoiceDate
@@ -469,7 +469,7 @@ export const issueInvoice = async (req, res, next) => {
         lines: invoice.items.map((i) => ({ currency: i.currency, instrument: i.instrument, foreignAmount: i.peAmount, rate: i.rate, per: i.per, commissionPercent: i.commissionPercent })),
         invoiceDate: invoice.invoiceDate,
         branchCode: invoice.branchCode,
-        interStateSupply: invoice.interStateSupply,
+        placeOfSupply: invoice.placeOfSupply,
         totalOtherCharges: invoice.totalOtherCharges,
         formA2: invoice.formA2,
         educationLoan: invoice.educationLoan,

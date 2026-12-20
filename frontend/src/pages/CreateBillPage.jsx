@@ -243,6 +243,7 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
           formA2: { purposeCode },
           tourPackage,
           educationLoan,
+          placeOfSupply,
           tcsExempt: customer?.tcsExempt,
           tcsExemptionRemarks: customer?.tcsExemptionRemarks,
           countryToVisit,
@@ -257,7 +258,7 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
       }
     }, 350);
     return () => clearTimeout(previewTimer.current);
-  }, [lines, transactionType, counterpartyType, purposeCode, tourPackage, educationLoan, customer?._id, customer?.tcsExempt, customer?.stateCode, customer?.riskCategory, header.branchCode, payment, countryToVisit, late.date, late.time]);
+  }, [lines, transactionType, counterpartyType, purposeCode, tourPackage, educationLoan, customer?._id, customer?.tcsExempt, customer?.stateCode, customer?.riskCategory, header.branchCode, payment, countryToVisit, placeOfSupply, late.date, late.time]);
 
   const handlePanLookup = async () => {
     const pan = panInput.trim().toUpperCase();

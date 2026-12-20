@@ -5,6 +5,7 @@ import User from '../models/User.js';
 import Branch from '../models/Branch.js';
 import CompanySettings from '../models/CompanySettings.js';
 import { AppError } from '../utils/AppError.js';
+import { stateLabel, stateOfGstin } from '../utils/gstState.js';
 import { currentTenantId, runWithTenant } from '../tenancy/context.js';
 
 export const SUPPORT_LINE = 'Please contact HoldOnn support to renew.';
@@ -154,6 +155,9 @@ export const provisionTenant = async (tenant, { adminName, adminEmail, adminPass
         $set: {
           companyName: tenant.name,
           gstinNo: tenant.gstinNo || '',
+          // Not the Maharashtra default: a wrong state here charges IGST on local bills.
+          stateCode: stateOfGstin(tenant.gstinNo),
+          defaultPlaceOfSupply: stateLabel(stateOfGstin(tenant.gstinNo)),
           contactNo: tenant.contactPhone || '',
           emailId: tenant.contactEmail || '',
           address: tenant.city || '',

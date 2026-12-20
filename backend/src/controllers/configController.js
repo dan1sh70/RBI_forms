@@ -5,6 +5,7 @@ import User from '../models/User.js';
 import Payment from '../models/Payment.js';
 import AuditLog from '../models/AuditLog.js';
 import { AppError } from '../utils/AppError.js';
+import { stateLabel, stateOfGstin, toStateCode } from '../utils/gstState.js';
 import { logAudit } from '../services/auditService.js';
 import { assertBranchExists } from '../services/branchService.js';
 import { branchFilter, findInvoiceFor, seesAllBranches } from '../services/branchScope.js';
@@ -148,6 +149,9 @@ export const updateCompanySettings = async (req, res, next) => {
   try {
     if (req.body.logo !== undefined) req.body.logo = await normaliseLogo(req.body.logo);
     if (req.body.stamp !== undefined) req.body.stamp = await normaliseStamp(req.body.stamp);
+    // The GSTIN says which state we are registered in, so the state code and printed place of supply follow it.
+    const ownState = stateOfGstin(req.body.gstinNo) || toStateCode(req.body.stateCode);
+    if (ownState) Object.assign(req.body, { stateCode: ownState, defaultPlaceOfSupply: stateLabel(ownState) });
     let settings = await CompanySettings.findOne();
     const bdKey = (b) => JSON.stringify({ enabled: Boolean(b?.enabled), maxDaysBack: Number(b?.maxDaysBack || 0), numbering: b?.numbering || 'continue', whoCan: b?.whoCan || 'all' });
     const bdBefore = bdKey(settings?.backdating);
