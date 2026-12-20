@@ -4,6 +4,7 @@ import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import StampSettings from '../components/StampSettings';
 import CurrencySettings from '../components/CurrencySettings';
+import { readSmallImage } from '../utils/imageUpload';
 
 export default function SettingsPage() {
   const { user } = useAuth();
@@ -92,10 +93,12 @@ export default function SettingsPage() {
   const saveCompany = async (e) => {
     e.preventDefault();
     try {
-      await api.put('/settings/company', company);
+      const { data } = await api.put('/settings/company', company);
+      setCompany(data.settings); // show exactly what was stored
       toast.success('Company settings saved');
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Save failed');
+      const tooBig = err.response?.status === 413;
+      toast.error(tooBig ? 'Nothing was saved: the logo or stamp image is too large. Use a smaller image.' : err.response?.data?.message || 'Could not save. Check your connection and try again.');
     }
   };
 
@@ -136,9 +139,10 @@ export default function SettingsPage() {
                         e.target.value = '';
                         if (!f) return;
                         if (f.size > 3 * 1024 * 1024) return toast.error('Logo must be under 3 MB');
-                        const r = new FileReader();
-                        r.onload = () => setCompany((c) => ({ ...c, logo: r.result }));
-                        r.readAsDataURL(f);
+                        // Same size the server keeps (600 x 240).
+                        readSmallImage(f, 600, 240)
+                          .then((logo) => setCompany((c) => ({ ...c, logo })))
+                          .catch((err) => toast.error(err.message));
                       }} />
                   </label>
                   {company.logo && (

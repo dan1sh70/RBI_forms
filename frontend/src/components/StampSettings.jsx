@@ -1,4 +1,5 @@
 import toast from 'react-hot-toast';
+import { readSmallImage } from '../utils/imageUpload';
 import { Stamp, Upload, Trash2 } from 'lucide-react';
 
 // Spots the stamp can go, drawn on a small A4 page (left/top in % of the page).
@@ -38,9 +39,10 @@ export default function StampSettings({ company, setCompany, canEdit }) {
     e.target.value = '';
     if (!f) return;
     if (f.size > 3 * 1024 * 1024) return toast.error('Stamp must be under 3 MB');
-    const r = new FileReader();
-    r.onload = () => set({ stamp: r.result });
-    r.readAsDataURL(f);
+    // Same size the server keeps (500 x 500).
+    readSmallImage(f, 500, 500)
+      .then((stamp) => set({ stamp }))
+      .catch((err) => toast.error(err.message));
   };
 
   return (
