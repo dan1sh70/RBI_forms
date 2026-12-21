@@ -21,7 +21,7 @@ export default function FemaDeclarationPage() {
     bankTransferFrom: ''
   });
   const [ffmcOfficialNameDesignation, setFfmcOfficialNameDesignation] = useState('');
-  const [ffmcPlace, setFfmcPlace] = useState('MUMBAI');
+  const [ffmcPlace, setFfmcPlace] = useState('');
   const [customerSignature, setCustomerSignature] = useState('');
   const [ffmcOfficialSignature, setFfmcOfficialSignature] = useState('');
   const [submitting, setSubmitting] = useState(false);

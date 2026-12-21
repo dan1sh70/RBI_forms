@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import User from '../models/User.js';
 import CurrencyConfig from '../models/CurrencyConfig.js';
 import TaxConfig from '../models/TaxConfig.js';
-import CompanySettings from '../models/CompanySettings.js';
+import CompanySettings, { DEMO_COMPANY_DETAILS } from '../models/CompanySettings.js';
 import TcsRule from '../models/TcsRule.js';
 import Branch from '../models/Branch.js';
 import Invoice from '../models/Invoice.js';
@@ -29,6 +29,7 @@ export const seedDefaults = async () => {
   for (const tenant of await Tenant.find()) {
     await runWithTenant(tenant._id, () => seedTenantDefaults({ demo: String(tenant._id) === String(defaultTenant?._id) && defaultTenant.wasCreated }));
     await runWithTenant(tenant._id, backfillBranches);
+    if (!tenant.isDefault) await runWithTenant(tenant._id, clearDemoCompanyDetails);
   }
   await syncTenantIndexes();
 };
@@ -140,8 +141,26 @@ export const seedTenantDefaults = async ({ demo = false } = {}) => {
   }
 
   if ((await CompanySettings.countDocuments()) === 0) {
-    await CompanySettings.create({});
+    // Only the demo company gets sample details; a real company starts blank.
+    await CompanySettings.create(demo ? DEMO_COMPANY_DETAILS : {});
   }
+};
+
+/**
+ * Companies set up before the fix above were given the demo company's details (licence
+ * category, authorised official, RBI location, GST ref no…). Blank every field that still
+ * holds the demo value, so the company's own details are kept and the demo ones go away.
+ */
+export const clearDemoCompanyDetails = async () => {
+  const settings = await CompanySettings.findOne();
+  if (!settings) return;
+  // GSTIN, state and place of supply come from the company's own signup, so they are left alone.
+  const skip = new Set(['stateCode', 'defaultPlaceOfSupply']);
+  const unset = {};
+  for (const [key, demoValue] of Object.entries(DEMO_COMPANY_DETAILS)) {
+    if (!skip.has(key) && settings[key] === demoValue) unset[key] = '';
+  }
+  if (Object.keys(unset).length) await CompanySettings.updateOne({ _id: settings._id }, { $set: unset });
 };
 
 /**

@@ -62,3 +62,31 @@ test('details are saved together with a large logo and stamp', async () => {
   assert.match(now.logo, /^data:image\/png;base64,/);
   assert.match(now.stamp, /^data:image\/png;base64,/);
 });
+
+test('a new company starts without the demo company details', async () => {
+  const { default: CompanySettings } = await import('../src/models/CompanySettings.js');
+  const fresh = await Tenant.create({ name: 'Pearls Test Forex', code: 'PRLT', contactPhone: '1234567898', city: 'KOLKATA' });
+  await provisionTenant(fresh, { adminName: 'P', adminEmail: 'p@example.com', adminPassword: 'Testing#12345' });
+  const s = await runWithTenant(fresh._id, () => CompanySettings.findOne().lean());
+  assert.equal(s.companyName, 'Pearls Test Forex');
+  assert.equal(s.contactNo, '1234567898');
+  assert.equal(s.address, 'KOLKATA');
+  assert.equal(s.sacCode, '997157');
+  for (const key of ['licenceCategory', 'ffmcOfficialName', 'rbiLocation', 'gstRefNo', 'ffmcPlace', 'panNo', 'rbiLicenseNo', 'gstinNo', 'emailId']) {
+    assert.equal(s[key], '', `${key} should be blank`);
+  }
+});
+
+test('demo details already saved on a company are cleared, its own details kept', async () => {
+  const { clearDemoCompanyDetails } = await import('../src/config/seed.js');
+  const { default: CompanySettings, DEMO_COMPANY_DETAILS } = await import('../src/models/CompanySettings.js');
+  await runWithTenant(tenant._id, async () => {
+    await CompanySettings.updateOne({}, { $set: { licenceCategory: DEMO_COMPANY_DETAILS.licenceCategory, ffmcOfficialName: DEMO_COMPANY_DETAILS.ffmcOfficialName, contactNo: '1234567898', address: 'KOLKATA' } });
+    await clearDemoCompanyDetails();
+  });
+  const s = await load();
+  assert.equal(s.licenceCategory, '');
+  assert.equal(s.ffmcOfficialName, '');
+  assert.equal(s.contactNo, '1234567898');
+  assert.equal(s.address, 'KOLKATA');
+});
