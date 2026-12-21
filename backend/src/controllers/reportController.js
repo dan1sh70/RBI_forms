@@ -8,6 +8,7 @@ import { displayDate } from '../services/reportPdf.js';
 import { FLM_REPORTS, flmTitle, buildFlmReport } from '../services/flmReports.js';
 import { BUSINESS_REPORTS, buildBusinessReport } from '../services/businessReports.js';
 import { closeDay, reopenDay } from '../services/dayCloseService.js';
+import { buildCtrFinnet, buildStrFinnet } from '../services/finnetExport.js';
 import { can, assertCan } from '../services/permissions.js';
 
 // Staff see only their own branch; admins pick a branch, or leave it blank for all branches (consolidated).
@@ -149,6 +150,12 @@ export const businessReport = async (req, res, next) => {
   try {
     const report = await buildBusinessReport(req.params.id, req.query, branchFor(req));
     const { periodLine, meta, notes, ...table } = report.table;
+    // CTR and STR lists carry the FIU-IND registration they will be filed under.
+    if (['ctr', 'stralerts'].includes(report.def.id)) {
+      const fiu = (await CompanySettings.findOne().lean())?.fiu || {};
+      if (fiu.reid) meta.push(['FIU REID', fiu.reid]);
+      if (fiu.principalOfficer) meta.push(['Principal Officer', [fiu.principalOfficer, fiu.principalOfficerDesignation].filter(Boolean).join(', ')]);
+    }
     const head = await letterhead({ meta, notes, lines: [periodLine, ...notes] });
     if (req.query.export) {
       const out = { ...table, ...forExport(head) };
@@ -157,6 +164,40 @@ export const businessReport = async (req, res, next) => {
       return send(res, out, req.query.export, base);
     }
     res.json({ success: true, report: { id: report.def.id, from: report.from, to: report.to, branchCode: report.branchCode, periodLine, statement: head.statement, notes, ...table } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// FIU-IND FINnet 2.0 bulk upload files (admins only: STRs must not be seen by the counter).
+const sendZip = (res, out) => {
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', `attachment; filename="${out.fileName}"`);
+  res.setHeader('X-Finnet-Warnings', encodeURIComponent(JSON.stringify(out.warnings.slice(0, 50))));
+  res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, X-Finnet-Warnings');
+  return res.send(out.zip);
+};
+
+export const finnetCtr = async (req, res, next) => {
+  try {
+    const branchCode = branchFor(req);
+    const month = String(req.query.month || '');
+    const out = await buildCtrFinnet({ month, branchCode });
+    if (!out.zip) throw new AppError('No cash transactions to report for this month, so there is nothing to upload', 400);
+    await logAudit({ user: req.user, action: 'EXPORT_FINNET_CTR', resourceType: 'Report', details: { month, branchCode: branchCode || 'ALL', reports: out.reports }, req });
+    return sendZip(res, out);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const finnetStr = async (req, res, next) => {
+  try {
+    const { billIds = [], billNumbers = [], reportRefNo = '', gos = {} } = req.body || {};
+    const list = (v) => (Array.isArray(v) ? v : String(v || '').split(/[\s,]+/));
+    const out = await buildStrFinnet({ billIds: list(billIds), billNumbers: list(billNumbers), reportRefNo, gos, branchCode: branchFor(req) });
+    await logAudit({ user: req.user, action: 'EXPORT_FINNET_STR', resourceType: 'Report', details: { reportRefNo: out.reportRefNo, bills: out.bills }, req });
+    return sendZip(res, out);
   } catch (err) {
     next(err);
   }

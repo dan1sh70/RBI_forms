@@ -43,7 +43,7 @@ import {
   listFormSubmissions,
   createFormSubmission
 } from '../controllers/formController.js';
-import { flm1, flm8, flmCatalog, flmReport, businessCatalog, businessReport, register, ratio, listDayCloses, createDayClose, deleteDayClose } from '../controllers/reportController.js';
+import { flm1, flm8, flmCatalog, flmReport, businessCatalog, businessReport, finnetCtr, finnetStr, register, ratio, listDayCloses, createDayClose, deleteDayClose } from '../controllers/reportController.js';
 import { listBranches, upsertBranch, listFyLocks, lockFy, unlockFy } from '../controllers/branchController.js';
 import { listParties, getParty, createParty, updateParty } from '../controllers/corporatePartyController.js';
 import { generateForInvoice, sendInvoice, integrationStatus, listPdfDocuments, streamPdfDocument } from '../controllers/pdfController.js';
@@ -92,6 +92,8 @@ router.get('/reports/flm', flmCatalog);
 router.get('/reports/flm/:id', flmReport);
 router.get('/reports/business', businessCatalog);
 router.get('/reports/business/:id', businessReport);
+router.get('/reports/finnet/ctr', authorize('admin'), finnetCtr);
+router.post('/reports/finnet/str', authorize('admin'), finnetStr);
 router.get('/reports/flm1', flm1);
 router.get('/reports/flm8', flm8);
 router.get('/reports/register', register);

@@ -186,6 +186,27 @@ export default function SettingsPage() {
               className="w-full px-3 py-2 border border-slate-200 rounded-lg"
             />
           </div>
+          <div className="sm:col-span-2 pt-3 border-t border-slate-100" data-testid="fiu-settings">
+            <h3 className="text-sm font-semibold text-slate-800">FIU-IND registration (FINnet 2.0)</h3>
+            <p className="text-[11px] text-slate-500">For cash (CTR) and suspicious (STR) transaction reports under PMLA. Shown on those reports.</p>
+          </div>
+          {[
+            ['reid', 'FIU Reporting Entity ID (FIU REID)'],
+            ['principalOfficer', 'Principal Officer'],
+            ['principalOfficerDesignation', 'Principal Officer designation'],
+            ['principalOfficerEmail', 'Principal Officer email'],
+            ['principalOfficerMobile', 'Principal Officer mobile'],
+            ['designatedDirector', 'Designated Director']
+          ].map(([key, label]) => (
+            <div key={key}>
+              <label className="block text-xs font-medium text-slate-600 mb-1">{label}</label>
+              <input
+                value={company.fiu?.[key] || ''}
+                onChange={(e) => setCompany({ ...company, fiu: { ...(company.fiu || {}), [key]: e.target.value } })}
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+              />
+            </div>
+          ))}
           {user?.role === 'admin' && (
             <div className="sm:col-span-2 flex justify-end">
               <button type="submit" className="px-4 py-2 bg-navy-800 text-white rounded-lg font-medium">
