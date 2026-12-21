@@ -90,3 +90,23 @@ test('demo details already saved on a company are cleared, its own details kept'
   assert.equal(s.contactNo, '1234567898');
   assert.equal(s.address, 'KOLKATA');
 });
+
+test('demo details are cleared once; the same words typed later survive restarts', async () => {
+  const { seedDefaults } = await import('../src/config/seed.js');
+  const { default: CompanySettings } = await import('../src/models/CompanySettings.js');
+  const typed = { licenceCategory: 'Authorised Full Fledged Money Changer', rbiLocation: 'RBI Mumbai', ffmcPlace: 'Mumbai' };
+  const read = (t) => runWithTenant(t._id, () => CompanySettings.findOne().lean());
+  const type = (t) => runWithTenant(t._id, () => CompanySettings.updateOne({}, { $set: typed }));
+  // An older company: no marker in the database.
+  await Tenant.collection.updateOne({ _id: tenant._id }, { $unset: { demoDetailsCleared: '' } });
+  await type(tenant);
+  await seedDefaults();
+  for (const key of Object.keys(typed)) assert.equal((await read(tenant))[key], '');
+  await type(tenant);
+  // A company made after the fix is never touched.
+  const fresh = await Tenant.create({ name: 'Mumbai Test Forex', code: 'MUMT' });
+  await provisionTenant(fresh, { adminName: 'M', adminEmail: 'm@example.com', adminPassword: 'Testing#12345' });
+  await type(fresh);
+  await seedDefaults();
+  for (const t of [tenant, fresh]) for (const [key, v] of Object.entries(typed)) assert.equal((await read(t))[key], v);
+});

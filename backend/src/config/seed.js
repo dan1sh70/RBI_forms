@@ -26,10 +26,16 @@ export const seedDefaults = async () => {
   await ensureDefaultPlans();
   const defaultTenant = await migrateToTenants();
   await ensureSuperadmin();
+  // Asked of the database, because a loaded document already shows the schema default.
+  const uncleared = new Set((await Tenant.find({ isDefault: { $ne: true }, demoDetailsCleared: { $exists: false } }).distinct('_id')).map(String));
   for (const tenant of await Tenant.find()) {
     await runWithTenant(tenant._id, () => seedTenantDefaults({ demo: String(tenant._id) === String(defaultTenant?._id) && defaultTenant.wasCreated }));
     await runWithTenant(tenant._id, backfillBranches);
-    if (!tenant.isDefault) await runWithTenant(tenant._id, clearDemoCompanyDetails);
+    // Once per company: a real one may type the same words (RBI Mumbai, Mumbai), and they must survive restarts.
+    if (uncleared.has(String(tenant._id))) {
+      await runWithTenant(tenant._id, clearDemoCompanyDetails);
+      await Tenant.updateOne({ _id: tenant._id }, { $set: { demoDetailsCleared: true } });
+    }
   }
   await syncTenantIndexes();
 };

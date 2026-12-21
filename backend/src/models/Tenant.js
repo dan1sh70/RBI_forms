@@ -47,6 +47,8 @@ const tenantSchema = new mongoose.Schema(
     renewals: { type: [renewalSchema], default: [] },
     notes: { type: String, default: '' },
     isDefault: { type: Boolean, default: false }, // the company the pre-existing data was moved into
+    // Companies made before new ones started blank lack this in the database; startup clears their demo details once, then sets it.
+    demoDetailsCleared: { type: Boolean, default: true },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null }
   },
   { timestamps: true }
