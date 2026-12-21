@@ -72,9 +72,10 @@ const companySettingsSchema = new mongoose.Schema(
       // 'all': every user may make them (in their own branch); 'admins': administrators only.
       whoCan: { type: String, enum: ['all', 'admins'], default: 'all' }
     },
-    // Printed bill layout (Advanced, Bill template). Corporate bills have one layout for now.
+    // Printed bill layout (Advanced, Bill template). Retail and corporate bills have one layout each.
+    // 'classic' stays allowed only so companies saved before it was removed still load; it prints as Modern.
     billTemplate: {
-      retail: { type: String, enum: ['classic', 'modern'], default: 'classic' }
+      retail: { type: String, enum: ['classic', 'modern'], default: 'modern' }
     }
   },
   { timestamps: true }

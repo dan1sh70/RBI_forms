@@ -155,7 +155,7 @@ export const updateCompanySettings = async (req, res, next) => {
     let settings = await CompanySettings.findOne();
     const bdKey = (b) => JSON.stringify({ enabled: Boolean(b?.enabled), maxDaysBack: Number(b?.maxDaysBack || 0), numbering: b?.numbering || 'continue', whoCan: b?.whoCan || 'all' });
     const bdBefore = bdKey(settings?.backdating);
-    const templateBefore = settings?.billTemplate?.retail || 'classic';
+    const templateBefore = settings?.billTemplate?.retail || 'modern';
     if (!settings) {
       settings = await CompanySettings.create(req.body);
     } else {
@@ -164,7 +164,7 @@ export const updateCompanySettings = async (req, res, next) => {
     }
     await logAudit({ user: req.user, action: 'UPDATE_COMPANY_SETTINGS', resourceType: 'CompanySettings', resourceId: settings._id, req });
     // Switching back-dated bills on or off, or changing how far back, gets its own audit line.
-    if ((settings.billTemplate?.retail || 'classic') !== templateBefore) {
+    if ((settings.billTemplate?.retail || 'modern') !== templateBefore) {
       await logAudit({ user: req.user, action: 'UPDATE_BILL_TEMPLATE', resourceType: 'CompanySettings', resourceId: settings._id, details: { retail: settings.billTemplate.retail, was: templateBefore }, req });
     }
     if (bdKey(settings.backdating) !== bdBefore) {

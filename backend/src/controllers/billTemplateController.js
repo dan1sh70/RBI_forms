@@ -7,7 +7,7 @@ import { AppError } from '../utils/AppError.js';
 export const listBillTemplates = async (req, res, next) => {
   try {
     const company = await CompanySettings.findOne();
-    res.json({ success: true, templates: BILL_TEMPLATES, current: { retail: company?.billTemplate?.retail || 'classic', corporate: 'modern' } });
+    res.json({ success: true, templates: BILL_TEMPLATES, current: { retail: 'modern', corporate: 'modern' } });
   } catch (err) {
     next(err);
   }
@@ -77,7 +77,7 @@ export const previewBillTemplate = async (req, res, next) => {
     const fonts = await embedBillFonts(pdfDoc);
     const page = pdfDoc.addPage([PAGE_W, PAGE_H]);
     const anchors = {};
-    const draw = corporate ? PAGE_DRAWERS.bos : id === 'modern' ? PAGE_DRAWERS.memo : PAGE_DRAWERS.page1;
+    const draw = corporate ? PAGE_DRAWERS.bos : PAGE_DRAWERS.page1;
     await draw(pdfDoc, page, fonts, { invoice: sampleInvoice(corporate), company, lrsHistory: [], warnings: [], anchors });
     await drawStamp(pdfDoc, page, 'page1', company, anchors, []);
     const bytes = await pdfDoc.save();

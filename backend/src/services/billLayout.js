@@ -134,229 +134,6 @@ class Painter {
   }
 }
 
-// ---------------- Page 1: Tax Invoice - Cash Memo ----------------
-// Fields the printed bill shows in capitals, whatever case they were typed in.
-const caps = (v) => (v == null || v === '' ? v : String(v).toUpperCase());
-
-const drawTaxInvoice = async (pdfDoc, page, fonts, { invoice, company, warnings, anchors = {} }) => {
-  const p = new Painter(page, fonts, warnings);
-  const cust = invoice.customerSnapshot || {};
-  const L = 7.5; // label size
-
-
-  // The money changer's own logo, top-left (uploaded in Settings > Company)
-  if (company.logo) await p.image(pdfDoc, company.logo, 16, 36, 150, 70, { resize: false });
-  p.text('TAX INVOICE - CASH MEMO', 236, 82, { size: 12, bold: true, align: 'center' });
-  p.line(14, 120, 579);
-
-  // Left block: the money changer
-  const left = [
-    ['GSTIN NO.', 127.5, company.gstinNo],
-    ['SAC CODE', 139.3, company.sacCode],
-    ['STATE CODE', 151, company.stateCode],
-    ['COMPANY', 162.8, caps(company.companyName)],
-    ['Contact No', 181, company.contactNo],
-    ['ADDRESS', 203.4, null],
-    ['EMAIL ID', 225.6, company.emailId],
-    ['INVOICE NO.', 237.4, invoice.invoiceNumber || 'DRAFT'],
-    ['DATE OF INVOICE', 249.2, fmtDate(invoice.invoiceDate)],
-    ['MANUAL BILL REF', 260.3, invoice.manualBillRef],
-    ['PAN NO', 271.4, company.panNo],
-    ['PLACE OF SUPPLY', 282.5, placeOfSupplyText(invoice, company)],
-    ['DESCRIPTION OF SERVICE', 293.6, caps(invoice.descriptionOfService || 'Foreign Exchange Services')],
-    ['RBI LICENSE NO.', 304.8, company.rbiLicenseNo],
-    ['GST REF. NO.', 317.8, company.gstRefNo]
-  ];
-  left.forEach(([label, y, v]) => {
-    p.text(label, 16, y, { size: L, bold: true });
-    p.text(':', 114, y, { size: L, bold: true });
-    if (v) p.value(v, 122, y, { size: 8, maxWidth: 182, bold: label === 'INVOICE NO.' || label === 'COMPANY' });
-  });
-  p.wrap(caps(company.address), 122, 203.4, 182, { size: 7.5, lineGap: 8.6, maxLines: 2 });
-
-  // Right block: the customer
-  const rx = 310;
-  const vx = 410;
-  p.text('DETAILS OF PERSON WHOM THE INVOICE IS BILLED', rx, 127.5, { size: L, bold: true });
-  const right = [
-    ['PARTY NAME', 139.3, invoice.partyName || 'INDIVIDUAL'],
-    ['PAX NAME', 151, cust.fullName],
-    ['PAN NO.', 162.8, cust.panNumber],
-    ['ADDRESS', 181, null],
-    ['STATE CODE', 212.6, cust.stateCode],
-    ['GSTIN/UIN', 225.6, cust.gstinUin],
-    ['CONTACT NO.', 238, cust.mobile],
-    ['NATIONALITY', 249.8, cust.nationality],
-    ['PASSPORT NO.', 262.2, cust.passportNumber],
-    ['COUNTRY TO BE VISITED', 283.8, invoice.countryToVisit],
-    ['PURPOSE OF VISIT', 294.3, caps(invoice.purposeOfVisit)],
-    ['PAID BY NAME', 305.4, invoice.paidByName || cust.fullName],
-    ['PAID BY PAN', 334.2, invoice.paidByPan || cust.panNumber]
-  ];
-  right.forEach(([label, y, v]) => {
-    p.text(label, rx, y, { size: L, bold: true });
-    if (v) p.value(v, vx, y, { size: 8, maxWidth: 169, bold: label === 'PARTY NAME' });
-  });
-  p.wrap(cust.residentialAddress, vx, 181, 169, { size: 7.5, lineGap: 8.6, maxLines: 3 });
-
-  // Currency lines
-  const items = invoice.items?.length ? invoice.items : [];
-  const ic = [14, 70.6, 155.7, 186.4, 280, 353, 393.7, 510, 580];
-  const top = 342.7;
-  const headH = 13;
-  const rowH = 12.5;
-  const nRows = Math.max(1, Math.min(items.length, 4));
-  if (items.length > 4) warnings.push('Only the first 4 currency lines fit on the tax invoice');
-  const rowsY = [top, top + headH];
-  for (let i = 0; i < nRows; i++) rowsY.push(rowsY[rowsY.length - 1] + rowH);
-  const totalBottom = rowsY[rowsY.length - 1] + rowH;
-  p.grid(ic, rowsY);
-  // Total row: one merged cell up to TAXABLE VALUE
-  p.line(ic[0], totalBottom, ic[8], totalBottom, 0.8);
-  [ic[0], ic[6], ic[7], ic[8]].forEach((x) => p.line(x, rowsY[rowsY.length - 1], x, totalBottom, 0.8));
-  ['SR.NO', 'CURRENCY', 'SX', 'PE AMOUNT', 'RATE', 'PER', 'TAXABLE VALUE', 'AMOUNT'].forEach((h, i) => p.text(h, ic[i] + 3, top + headH / 2, { size: 7.5, bold: true }));
-  items.slice(0, 4).forEach((it, i) => {
-    const y = rowsY[i + 1] + rowH / 2;
-    p.value(it.srNo || i + 1, ic[0] + 3, y, { size: 8 });
-    p.value(`${it.currency}${it.instrument && it.instrument !== 'CN' ? ` (${it.instrument})` : ''}`, ic[1] + 3, y, { size: 8 });
-    p.value(it.si || (invoice.transactionType === 'Purchase' ? 'P' : 'S'), ic[2] + 3, y, { size: 8 });
-    p.value(Number(it.peAmount).toLocaleString('en-IN'), ic[4] - 3, y, { size: 8, align: 'right' });
-    p.value(it.rate, ic[5] - 3, y, { size: 8, align: 'right' });
-    p.value(it.per || 1, ic[6] - 3, y, { size: 8, align: 'right' });
-    p.value(plain(it.taxableValue), ic[7] - 3, y, { size: 8, align: 'right' });
-    p.value(plain(it.amount), ic[8] - 3, y, { size: 8, align: 'right' });
-  });
-  const totY = rowsY[rowsY.length - 1] + rowH / 2;
-  p.text('Total', ic[6] - 3, totY, { size: 7.5, align: 'right' });
-  p.value(plain(items.reduce((s, i) => s + Number(i.taxableValue || 0), 0)), ic[7] - 3, totY, { size: 8, align: 'right' });
-  p.value(plain(invoice.baseAmount ?? invoice.grossInr), ic[8] - 3, totY, { size: 8, align: 'right', bold: true });
-
-  // Taxes
-  const tTop = totalBottom + 13.5;
-  const taxes = invoice.taxes?.length ? invoice.taxes : [];
-  const taxRows = Math.max(2, taxes.length);
-  const tRows = [tTop, tTop + 13];
-  for (let i = 0; i < taxRows; i++) tRows.push(tRows[tRows.length - 1] + 12.5);
-  p.grid([14, 510, 580], tRows);
-  p.text('TAX CODE DESCRIPTION', 17, tTop + 6.5, { size: 7.5, bold: true });
-  p.text('AMOUNT', 513, tTop + 6.5, { size: 7.5, bold: true });
-  taxes.forEach((t, i) => {
-    const y = tRows[i + 1] + 6.25;
-    p.value(t.name, 17, y, { size: 8 });
-    p.value(plain(t.amount), 577, y, { size: 8, align: 'right' });
-  });
-  const tb = tRows[tRows.length - 1];
-
-  const otherCharges = Number(invoice.totalCommission || 0) + Number(invoice.tcs?.amount || 0) + Number(invoice.totalOtherCharges || 0);
-  const totals = [
-    ['TOTAL TAXES', 8.5, plain(invoice.totalTaxes)],
-    ['TOTAL OTHER CHARGES', 25.5, plain(otherCharges)],
-    ['R OFF', 41.2, plain(invoice.roundOff)],
-    ['TOTAL INVOICE VALUE IN FIGURE', 56.2, money(invoice.totalInvoiceValue)]
-  ];
-  totals.forEach(([label, dy, v]) => {
-    p.text(label, 16, tb + dy, { size: L, bold: true });
-    p.value(v, 577, tb + dy, { size: label.startsWith('TOTAL INVOICE') ? 9 : 8, align: 'right', bold: label.startsWith('TOTAL INVOICE') });
-  });
-  // What makes up "other charges", in small print so the customer can see it
-  const parts = [];
-  if (invoice.totalCommission) parts.push(`commission ${plain(invoice.totalCommission)}`);
-  if (invoice.tcs?.amount) parts.push(`TCS @${invoice.tcs.rate}% ${plain(invoice.tcs.amount)}`);
-  if (invoice.totalOtherCharges) parts.push(`other ${plain(invoice.totalOtherCharges)}`);
-  if (parts.length) p.value(`(${parts.join(', ')})`, 130, tb + 25.5, { size: 6.5, color: VALUE_INK });
-  p.text('TOTAL INVOICE VALUE IN WORDS', 16, tb + 74.5, { size: L, bold: true });
-  p.value(invoice.totalInvoiceValueInWords, 160, tb + 74.5, { size: 8, maxWidth: 418 });
-
-  // Electronic reference: one row per way the customer paid / was paid
-  const pay = invoice.payment || {};
-  const fema = invoice.femaDeclaration?.paymentDetails || {};
-  const er = invoice.electronicReference || {};
-  const rp = invoice.transactionType === 'Purchase' ? 'P' : 'R';
-  const receipts = [
-    ['cashInr', 'C', 'CASH', '', '', ''],
-    ['cardInr', 'B', 'CARD', '', '', fema.bankNameBranch || ''],
-    ['chequeInr', 'B', 'CHQ/DD', fema.chequeDdNo, fema.dated, fema.drawnOn || fema.bankNameBranch],
-    ['bankTransferInr', 'B', 'NEFT/RTGS', '', '', fema.bankTransferFrom]
-  ]
-    .filter(([k]) => Number(pay[k]) > 0)
-    .map(([k, cb, code, chq, chqdt, drawn]) => ({ cb, code, amount: pay[k], chq, chqdt, drawn }));
-  if (!receipts.length && er.amount) receipts.push({ cb: er.cb, code: er.code, amount: er.amount, chq: er.chqNo, chqdt: er.chqDt, drawn: er.drawnOn });
-  p.text('ELECTRONIC REFERENCE NO.', 16, tb + 107.7, { size: L });
-  if (invoice.issuedAt || invoice.invoiceNumber) p.value(er.receiptNo || '', 130, tb + 107.7, { size: 8 });
-  const ec = [14, 109.9, 190.3, 230.9, 274, 310.7, 351.9, 407.4, 450.6, 516, 580];
-  const eTop = tb + 119.7;
-  const eRows = [eTop, eTop + 12.5];
-  const nReceipts = Math.max(1, Math.min(receipts.length, 4));
-  for (let i = 0; i < nReceipts; i++) eRows.push(eRows[eRows.length - 1] + 12.5);
-  p.grid(ec, eRows);
-  ['Receipt Date', 'Receipt No', 'Bank', 'R/P', 'CB', 'Code', 'Amount', 'Chqno', 'Chqdt', 'Drawnon'].forEach((h, i) => p.text(h, ec[i] + 3, eTop + 6.25, { size: 7.5, bold: true }));
-  receipts.slice(0, 4).forEach((r, i) => {
-    const y = eRows[i + 1] + 6.25;
-    p.value(er.receiptDate || fmtDate(invoice.invoiceDate), ec[0] + 3, y, { size: 7.5 });
-    p.value(er.receiptNo || invoice.invoiceNumber || '', ec[1] + 3, y, { size: 7, maxWidth: ec[2] - ec[1] - 5 });
-    p.value(er.bank || '', ec[2] + 3, y, { size: 7.5, maxWidth: ec[3] - ec[2] - 5 });
-    p.value(rp, ec[3] + 3, y, { size: 7.5 });
-    p.value(r.cb, ec[4] + 3, y, { size: 7.5 });
-    p.value(r.code, ec[5] + 3, y, { size: 6.5, maxWidth: ec[6] - ec[5] - 4 });
-    p.value(plain(r.amount), ec[7] - 3, y, { size: 7.5, align: 'right' });
-    p.value(r.chq, ec[7] + 3, y, { size: 7, maxWidth: ec[8] - ec[7] - 5 });
-    p.value(r.chqdt, ec[8] + 3, y, { size: 7, maxWidth: ec[9] - ec[8] - 5 });
-    p.value(r.drawn, ec[9] + 3, y, { size: 7, maxWidth: ec[10] - ec[9] - 5 });
-  });
-  const eb = eRows[eRows.length - 1];
-
-  p.line(14, eb + 13.5, 579);
-  p.text(`Whether tax is payable under RCM: ${invoice.reverseCharge ? 'Yes' : 'No'}`, 16, eb + 24, { size: 7.5, bold: true });
-
-  // GST e-invoice QR and IRN (B2B bills): in the free space beside the RCM lines
-  const ei = invoice.einvoice || {};
-  if (ei.status === 'generated' && ei.signedQrCode) {
-    const qrPng = await QRCode.toBuffer(ei.signedQrCode, { errorCorrectionLevel: 'L', margin: 1, width: 300 });
-    const qr = await pdfDoc.embedPng(qrPng);
-    page.drawImage(qr, { x: 525, y: PAGE_H - 112, width: 54, height: 54 });
-    anchors.qrLeft = 525;
-    p.text(`IRN: ${ei.irn}`, 210, eb + 24, { size: 6 });
-    p.text(`Ack No: ${ei.ackNo}  Ack Dt: ${new Date(ei.ackDate).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}${ei.mode === 'sandbox' ? '  (SANDBOX)' : ''}`, 210, eb + 33, { size: 6 });
-  }
-
-  // Signatures
-  const sl = eb + 51.5;
-  anchors.signatoryTop = sl;
-  await p.image(pdfDoc, invoice.signatures?.customerSignature, 40, sl - 15, 110, 14);
-  await p.image(pdfDoc, invoice.signatures?.authorisedSignatory, 450, sl - 15, 110, 14);
-  p.line(14, sl, 173);
-  p.line(429, sl, 580);
-  p.text('Signature of customer', 52, sl + 10, { size: 7.5, bold: true });
-  p.text('Authorised Signatory', 470, sl + 10, { size: 7.5, bold: true });
-
-  // TCS annexure
-  const an = invoice.tcsAnnexure || {};
-  p.text('ANNEXURE (Details of the TCS)', 297.6, sl + 61, { size: 15, bold: true, align: 'center' });
-  const ac = [14, 43.2, 112.5, 174.6, 242, 310, 376.7, 443.4, 510, 580];
-  const aTop = sl + 77;
-  p.grid(ac, [aTop, aTop + 19.5, aTop + 38]);
-  ['ID', 'Trans Type', 'BillDate', 'Party Code', 'Pan Number', 'Brnch Code', 'Bill Number', 'Bill Amount', 'TCS Collected'].forEach((h, i) =>
-    p.text(h, (ac[i] + ac[i + 1]) / 2, aTop + 9.75, { size: 7.5, bold: true, align: 'center' })
-  );
-  if (invoice.invoiceNumber) {
-    const ay = aTop + 28.75;
-    const cells = [
-      an.id || '1',
-      caps(an.transType || invoice.transactionType),
-      an.billDate || fmtDate(invoice.invoiceDate),
-      an.partyCode || String(invoice.customerId || '').slice(-6).toUpperCase(),
-      an.panNumber || cust.panNumber,
-      an.branchCode || invoice.branchCode,
-      an.billNumber || invoice.invoiceNumber,
-      plain(an.billAmount || invoice.grossInr),
-      plain(an.tcsCollected ?? invoice.tcs?.amount)
-    ];
-    cells.forEach((v, i) => p.value(v, (ac[i] + ac[i + 1]) / 2, ay, { size: 7, align: 'center', maxWidth: ac[i + 1] - ac[i] - 4 }));
-  }
-  anchors.contentBottom = aTop + 38;
-  if (aTop + 38 > PAGE_H - 20) warnings.push('Tax invoice page is very full');
-};
-
 // ---------------- Page 2: Form A2 ----------------
 // Same look as the modern tax invoice, with shaded headings and ruled boxes, but no company header:
 // the header is not part of Form A2. The lettered
@@ -1191,23 +968,22 @@ export const embedBillFonts = async (pdfDoc) => ({
 });
 
 export const PAGE_DRAWERS = {
-  page1: drawTaxInvoice,
+  page1: drawCashMemo('tax'), // Tax Invoice - Cash Memo, the one retail bill layout
   page2: drawFormA2,
   page3: async (pdfDoc, page, fonts, ctx) => drawAnnexure(page, fonts, ctx),
   page4: drawFema,
-  bos: drawBillOfSupply,
-  memo: drawCashMemo('tax') // page 1 in the "Modern" retail bill template
+  bos: drawBillOfSupply
 };
 
 // Bill templates a company can choose from (Advanced, Bill template). Page 1 of a retail bill changes;
 // Form A2, the Annexure and the FEMA declaration keep their fixed RBI layouts.
 export const BILL_TEMPLATES = {
   retail: [
-    { id: 'classic', name: 'Classic', description: 'The full RBI-style Tax Invoice - Cash Memo, laid out like the pre-printed bill book.' },
     { id: 'modern', name: 'Modern', description: 'A cleaner one-page cash memo with shaded tables, a logo watermark and GST shown line by line.' }
   ],
   corporate: [
     { id: 'modern', name: 'Modern', description: 'Bill of Supply - Cash Memo for trades with other dealers (GST-exempt).' }
   ]
 };
-export const retailPage1Drawer = (company) => (company?.billTemplate?.retail === 'modern' ? PAGE_DRAWERS.memo : PAGE_DRAWERS.page1);
+// The Classic layout was removed, so every retail bill prints page 1 in the Modern layout.
+export const retailPage1Drawer = () => PAGE_DRAWERS.page1;

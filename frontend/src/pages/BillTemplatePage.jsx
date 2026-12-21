@@ -11,7 +11,7 @@ export default function BillTemplatePage() {
   const { can } = useAuth();
   const canChange = can('bills.template');
   const [data, setData] = useState(null);
-  const [showing, setShowing] = useState({ kind: 'retail', id: 'classic' });
+  const [showing, setShowing] = useState({ kind: 'retail', id: 'modern' });
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
