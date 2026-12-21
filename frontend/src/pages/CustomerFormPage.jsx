@@ -3,6 +3,8 @@ import { useNavigate, useParams, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { ArrowLeft, Save } from 'lucide-react';
 import api from '../api/client';
+import { useExpiredIdDialog } from '../components/ExpiredIdDialog';
+import { todayYmd, pastExpiryMessage } from '../utils/idExpiry';
 import { MOBILE_INPUT_PROPS, onlyMobileDigits } from '../utils/billSpeed';
 
 const emptyCustomer = {
@@ -27,6 +29,13 @@ export default function CustomerFormPage() {
   const isEdit = Boolean(id);
   const navigate = useNavigate();
   const [form, setForm] = useState(emptyCustomer);
+  const expiredPopup = useExpiredIdDialog();
+  // A passport expiry date already past cannot be picked: show the pop-up and clear the field.
+  const pickPassportExpiry = (value) => {
+    const msg = pastExpiryMessage(value, 'Passport');
+    if (msg) expiredPopup.show(msg);
+    setForm((f) => ({ ...f, passportExpiryDate: msg ? '' : value }));
+  };
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -108,11 +117,11 @@ export default function CustomerFormPage() {
         </div>
         <div>
           <label className="block text-xs font-medium text-slate-700 mb-1">Passport Issue Date</label>
-          <input type="date" value={form.passportIssueDate} onChange={(e) => setForm({ ...form, passportIssueDate: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+          <input type="date" value={form.passportIssueDate} max={todayYmd()} onChange={(e) => setForm({ ...form, passportIssueDate: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
         </div>
         <div>
           <label className="block text-xs font-medium text-slate-700 mb-1">Passport Expiry Date</label>
-          <input type="date" value={form.passportExpiryDate} onChange={(e) => setForm({ ...form, passportExpiryDate: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+          <input type="date" value={form.passportExpiryDate} min={todayYmd()} onChange={(e) => pickPassportExpiry(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
         </div>
         <div>
           <label className="block text-xs font-medium text-slate-700 mb-1">Place of Issue</label>
@@ -131,6 +140,7 @@ export default function CustomerFormPage() {
           </button>
         </div>
       </form>
+      {expiredPopup.dialog}
     </div>
   );
 }

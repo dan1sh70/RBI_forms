@@ -8,6 +8,8 @@ import StateSelect, { StateCodeSelect } from '../components/StateSelect';
 import PdfPreviewModal from '../components/PdfPreviewModal';
 import { useAuth } from '../context/AuthContext';
 import BackdateCard, { useBackdatePolicy, backdateProblem, backdateReady } from '../components/BackdateCard';
+import ExpiredIdDialog from '../components/ExpiredIdDialog';
+import { todayYmd, pastExpiryMessage, expiredIdMessages } from '../utils/idExpiry';
 import { enterToAdvance, focusField, loadDefaults, saveDefaults, printPdf, MOBILE_RE, PIN_RE, onlyMobileDigits } from '../utils/billSpeed';
 
 const COUNTERPARTIES = [
@@ -68,6 +70,9 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
   const { policy: latePolicy } = useBackdatePolicy(backdated);
   const [late, setLate] = useState({ date: '', time: '', reason: '' });
   const [lateErrors, setLateErrors] = useState(false);
+  // Pop-up for an expired passport or ID; a bill cannot be made on one.
+  const [expiredMsgs, setExpiredMsgs] = useState([]);
+  const billYmd = () => (backdated && late.date ? late.date : todayYmd());
   const defaults = useRef(loadDefaults(DEFAULTS_KEY)).current;
   const [panInput, setPanInput] = useState('');
   const [matches, setMatches] = useState([]);
@@ -286,6 +291,11 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
     setCustomer(c);
     setPanInput(c.panNumber || '');
     toast.success(`Loaded customer: ${c.fullName}`);
+    const expired = expiredIdMessages(c, billYmd());
+    if (expired.length) {
+      setEditKyc(true);
+      setExpiredMsgs(expired);
+    }
     loadLastBill(c._id);
     setTimeout(() => focusField(firstAmountRef.current), 50);
   };
@@ -475,7 +485,9 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
           passportExpiryDate: f.passportExpiryDate
         }));
         setKycMore(true);
-        if (f.valid) toast.success(`Passport ${f.passportNumber} read and its check digits match. Add the issue date and place.`);
+        const scanExpired = pastExpiryMessage(f.passportExpiryDate, 'Passport', billYmd());
+        if (scanExpired) setExpiredMsgs([scanExpired]);
+        else if (f.valid) toast.success(`Passport ${f.passportNumber} read and its check digits match. Add the issue date and place.`);
         else toast(`Passport read, but some check digits do not match. Compare the fields with the passport carefully.`, { icon: '⚠️' });
       }
     } catch (err) {
@@ -485,6 +497,14 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
     }
   };
   const dateVal = (v) => (v ? String(v).slice(0, 10) : '');
+  // An expiry date already past cannot be picked: show the pop-up and clear the field.
+  const pickExpiry = (field, value, docName) => {
+    const msg = pastExpiryMessage(value, docName, billYmd());
+    if (msg) {
+      setCust({ [field]: '' });
+      setExpiredMsgs([msg]);
+    } else setCust({ [field]: value });
+  };
 
   // Keyboard: Ctrl/Cmd+Enter issue, Ctrl/Cmd+S draft, Alt+N add currency, F2 jump to PAN.
   const actionsRef = useRef({});
@@ -530,15 +550,17 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
       if (c.pinCode && (c.country || 'India') === 'India' && !PIN_RE.test(c.pinCode)) p.push({ id: 'kyc-pin', label: '6-digit PIN code', kyc: true });
       if (c.payerPan && !PAN_RE.test(c.payerPan)) p.push({ id: 'payer-pan', label: 'Payer PAN format', kyc: true });
       if (c.tcsExempt && !String(c.tcsExemptionRemarks || '').trim()) p.push({ id: 'kyc-tcs-remarks', label: 'TCS exemption remark', kyc: true });
+      if (pastExpiryMessage(c.passportExpiryDate, 'Passport', billYmd())) p.push({ id: 'kyc-passport-expiry', label: 'Valid passport (expired)', kyc: true, expired: true });
+      if (pastExpiryMessage(c.otherIdValidTill, c.otherIdType || 'ID', billYmd())) p.push({ id: 'kyc-other-id-expiry', label: `Valid ${c.otherIdType || 'ID'} (expired)`, kyc: true, expired: true });
     }
     if (!lines.some((l) => Number(l.foreignAmount) > 0)) p.push({ id: 'fe-amount-0', label: 'Currency amount' });
     return p;
-  }, [customer, lines]);
+  }, [customer, lines, late.date]);
   const invalid = (id) => showErrors && problems.some((x) => x.id === id);
   const goToProblem = (prob) => {
     if (!prob) return;
     if (prob.kyc && customer?._id && !editKyc) setEditKyc(true);
-    if (['kyc-pin', 'payer-pan', 'kyc-tcs-remarks'].includes(prob.id)) setKycMore(true);
+    if (['kyc-pin', 'payer-pan', 'kyc-tcs-remarks', 'kyc-passport-expiry', 'kyc-other-id-expiry'].includes(prob.id)) setKycMore(true);
     setTimeout(() => {
       const el = document.getElementById(prob.id);
       el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -558,6 +580,12 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
     }
     if (problems.length) {
       setShowErrors(true);
+      const expiredProb = problems.find((x) => x.expired);
+      if (expiredProb) {
+        goToProblem(expiredProb);
+        setExpiredMsgs(expiredIdMessages(customer, billYmd()));
+        return;
+      }
       goToProblem(problems[0]);
       return toast.error(`Still needed: ${problems.map((x) => x.label).join(', ')}`);
     }
@@ -803,7 +831,7 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
                 )}
                 {(customer._id || kycMore) && (<>
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                  <Field label="Date of birth"><input type="date" value={dateVal(customer.dateOfBirth)} onChange={(e) => setCust({ dateOfBirth: e.target.value })} className={inputCls} /></Field>
+                  <Field label="Date of birth"><input type="date" max={todayYmd()} value={dateVal(customer.dateOfBirth)} onChange={(e) => setCust({ dateOfBirth: e.target.value })} className={inputCls} /></Field>
                   <Field label="Email"><input value={customer.email || ''} onChange={(e) => setCust({ email: e.target.value })} className={inputCls} /></Field>
                   <Field label="Occupation"><input value={customer.occupation || ''} onChange={(e) => setCust({ occupation: e.target.value })} className={inputCls} /></Field>
                   <Field label="Nationality"><input value={customer.nationality || ''} onChange={(e) => setCust({ nationality: e.target.value })} className={inputCls} /></Field>
@@ -825,11 +853,11 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <Field label="Passport no."><input value={customer.passportNumber || ''} onChange={(e) => setCust({ passportNumber: e.target.value.toUpperCase() })} className={`${inputCls} font-mono`} /></Field>
                   <Field label="Issued at"><input value={customer.passportPlaceOfIssue || ''} onChange={(e) => setCust({ passportPlaceOfIssue: e.target.value })} className={inputCls} /></Field>
-                  <Field label="Issue date"><input type="date" value={dateVal(customer.passportIssueDate)} onChange={(e) => setCust({ passportIssueDate: e.target.value })} className={inputCls} /></Field>
-                  <Field label="Expiry date"><input type="date" value={dateVal(customer.passportExpiryDate)} onChange={(e) => setCust({ passportExpiryDate: e.target.value })} className={inputCls} /></Field>
+                  <Field label="Issue date"><input type="date" max={todayYmd()} value={dateVal(customer.passportIssueDate)} onChange={(e) => setCust({ passportIssueDate: e.target.value })} className={inputCls} /></Field>
+                  <Field label="Expiry date"><input id="kyc-passport-expiry" data-testid="kyc-passport-expiry" type="date" min={billYmd()} value={dateVal(customer.passportExpiryDate)} onChange={(e) => pickExpiry('passportExpiryDate', e.target.value, 'Passport')} className={`${inputCls} ${invalid('kyc-passport-expiry') ? errCls : ''}`} /></Field>
                   <Field label="Other ID type">{sel(customer.otherIdType || '', (v) => setCust({ otherIdType: v }), ID_TYPES)}</Field>
                   <Field label="ID no."><input value={customer.otherIdNumber || ''} onChange={(e) => setCust({ otherIdNumber: e.target.value.toUpperCase() })} className={inputCls} /></Field>
-                  <Field label="Valid till"><input type="date" value={dateVal(customer.otherIdValidTill)} onChange={(e) => setCust({ otherIdValidTill: e.target.value })} className={inputCls} /></Field>
+                  <Field label="Valid till"><input id="kyc-other-id-expiry" data-testid="kyc-other-id-expiry" type="date" min={billYmd()} value={dateVal(customer.otherIdValidTill)} onChange={(e) => pickExpiry('otherIdValidTill', e.target.value, customer.otherIdType || 'ID')} className={`${inputCls} ${invalid('kyc-other-id-expiry') ? errCls : ''}`} /></Field>
                   <Field label="Aadhaar–PAN seeding">
                     {sel(customer.aadhaarSeedingStatus || 'unknown', (v) => setCust({ aadhaarSeedingStatus: v }), [
                       { id: 'unknown', label: 'Not checked' },
@@ -1285,6 +1313,7 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
       {previewDoc && (
         <PdfPreviewModal documentId={previewDoc._id} fileName={previewDoc.fileName} onClose={() => setPreviewDoc(null)} />
       )}
+      <ExpiredIdDialog messages={expiredMsgs} onClose={() => setExpiredMsgs([])} />
     </div>
   );
 }

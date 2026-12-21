@@ -3,6 +3,7 @@ import CompanySettings from '../models/CompanySettings.js';
 import CurrencyConfig from '../models/CurrencyConfig.js';
 import { can } from './permissions.js';
 import { istDayStart, istDayEnd, toIstYmd } from './reportService.js';
+import { expiredIds } from './idValidity.js';
 
 const isNonResident = (c = {}) =>
   /non/i.test(c.residentialStatus || '') || (c.nationality && !/^indian?$/i.test(String(c.nationality).trim()));
@@ -23,6 +24,9 @@ export const checkCompliance = async ({ bill, customer, user, countryToVisit = '
   const company = (await CompanySettings.findOne()) || {};
   const cash = Number(bill.payment?.cashInr || 0);
   const isPublic = bill.counterpartyType === 'public';
+
+  // KYC must rest on a valid document: no bill on a passport or ID that has expired by the bill date.
+  if (customer) expiredIds(customer, bill.invoiceDate || new Date()).forEach((x) => blocks.push(x.message));
 
   if (customer?.riskCategory === 'HIGH' && !can(user, 'invoice.issueHighRisk', bill.branchCode)) {
     blocks.push('High-risk customer: a branch manager or admin must issue this bill. Save it as a draft for approval.');
@@ -82,7 +86,6 @@ export const checkCompliance = async ({ bill, customer, user, countryToVisit = '
       warnings.push('Foreign exchange for private visits is not released for travel to Nepal or Bhutan.');
     }
     if (customer && !customer.passportNumber && !customer.otherIdNumber) warnings.push('No passport or other ID on file for this traveller.');
-    if (customer?.passportExpiryDate && new Date(customer.passportExpiryDate) < new Date()) warnings.push('The passport on file has expired.');
   }
 
   if (isPublic && bill.transactionType === 'Purchase' && cash > 0) {

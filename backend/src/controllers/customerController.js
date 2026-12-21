@@ -4,9 +4,12 @@ import { findCustomerByPan, searchCustomers } from '../services/customerService.
 import { logAudit } from '../services/auditService.js';
 import { branchFilter, customerFilter, findCustomerFor, linkCustomerToBranch, seesAllBranches } from '../services/branchScope.js';
 import { isValidPan, ageOn } from '../services/forexCalc.js';
+import { expiredIds, ymdOf } from '../services/idValidity.js';
 
 // KYC checks for the Add New Pax screen. Returns a message, or null when the data is fine.
-const kycProblem = (c) => {
+// `changed` lists the dated ID fields entered in this request; only those are refused when already
+// expired, so an old record can still be edited (its bills are blocked until the ID is renewed).
+const kycProblem = (c, changed = ['passportExpiryDate', 'otherIdValidTill']) => {
   if (c.panNumber !== undefined && !isValidPan(c.panNumber)) return 'Please enter a valid PAN (e.g. ABCDE1234F)';
   if (typeof c.payerPan === 'string') c.payerPan = c.payerPan.replace(/\s+/g, '').toUpperCase();
   if (c.payerPan && !isValidPan(c.payerPan)) return "Payer PAN must look like ABCDE1234F. Leave it empty if the pax pays.";
@@ -20,6 +23,9 @@ const kycProblem = (c) => {
   if (c.passportIssueDate && c.passportExpiryDate && new Date(c.passportExpiryDate) <= new Date(c.passportIssueDate)) {
     return 'Passport expiry date must be after the issue date';
   }
+  if (c.passportIssueDate && ymdOf(c.passportIssueDate) > ymdOf(new Date())) return 'Passport issue date cannot be in the future';
+  const expired = expiredIds(c).find((x) => changed.includes(x.field));
+  if (expired) return expired.message;
   if (c.pinCode && (c.country || 'India') === 'India' && !/^[1-9][0-9]{5}$/.test(c.pinCode)) return 'Please enter a 6-digit PIN code';
   if (c.tcsExempt && !String(c.tcsExemptionRemarks || '').trim()) return 'Give a remark for the TCS exemption';
   return null;
@@ -109,9 +115,11 @@ export const updateCustomer = async (req, res, next) => {
     }
     if (typeof updates.payerPan === 'string') updates.payerPan = updates.payerPan.replace(/\s+/g, '').toUpperCase();
 
+    const sameDay = (a, b) => ymdOf(a) === ymdOf(b);
+    const changedIds = ['passportExpiryDate', 'otherIdValidTill'].filter((f) => f in updates && !sameDay(updates[f], customer[f]));
     Object.assign(customer, updates);
     if (!customer.residentialAddress) customer.residentialAddress = composeAddress(customer);
-    const problem = kycProblem(customer.toObject());
+    const problem = kycProblem(customer.toObject(), changedIds);
     if (problem) return next(new AppError(problem, 400));
     await customer.save();
 

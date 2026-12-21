@@ -4,6 +4,8 @@ import toast from 'react-hot-toast';
 import { Search, UserPlus, Edit3, CheckCircle2, X } from 'lucide-react';
 import Pagination, { usePaging } from '../components/Pagination';
 import api from '../api/client';
+import { useExpiredIdDialog } from '../components/ExpiredIdDialog';
+import { todayYmd, pastExpiryMessage } from '../utils/idExpiry';
 import { MOBILE_INPUT_PROPS, onlyMobileDigits } from '../utils/billSpeed';
 
 const emptyCustomer = {
@@ -29,6 +31,13 @@ export default function CustomersPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(emptyCustomer);
+  const expiredPopup = useExpiredIdDialog();
+  // A passport expiry date already past cannot be picked: show the pop-up and clear the field.
+  const pickPassportExpiry = (value) => {
+    const msg = pastExpiryMessage(value, 'Passport');
+    if (msg) expiredPopup.show(msg);
+    setForm((f) => ({ ...f, passportExpiryDate: msg ? '' : value }));
+  };
   const [saving, setSaving] = useState(false);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -259,7 +268,7 @@ export default function CustomersPage() {
                 <input
                   type="date"
                   value={form.passportIssueDate}
-                  onChange={(e) => setForm({ ...form, passportIssueDate: e.target.value })}
+                  max={todayYmd()} onChange={(e) => setForm({ ...form, passportIssueDate: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg"
                 />
               </div>
@@ -268,7 +277,7 @@ export default function CustomersPage() {
                 <input
                   type="date"
                   value={form.passportExpiryDate}
-                  onChange={(e) => setForm({ ...form, passportExpiryDate: e.target.value })}
+                  min={todayYmd()} onChange={(e) => pickPassportExpiry(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg"
                 />
               </div>
@@ -308,6 +317,7 @@ export default function CustomersPage() {
           </div>
         </div>
       )}
+      {expiredPopup.dialog}
     </div>
   );
 }
