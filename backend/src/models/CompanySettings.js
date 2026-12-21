@@ -45,6 +45,15 @@ const companySettingsSchema = new mongoose.Schema(
     defaultPlaceOfSupply: { type: String, default: 'Maharashtra (27)' },
     ffmcOfficialName: { type: String, default: '' },
     ffmcPlace: { type: String, default: '' },
+    // FIU-IND registration on FINGate 2.0 (FINnet), for CTR / STR filing under PMLA
+    fiu: {
+      reid: { type: String, default: '' }, // FIU Reporting Entity ID (FIU REID) given on registration
+      principalOfficer: { type: String, default: '' },
+      principalOfficerDesignation: { type: String, default: '' },
+      principalOfficerEmail: { type: String, default: '' },
+      principalOfficerMobile: { type: String, default: '' },
+      designatedDirector: { type: String, default: '' }
+    },
     // RBI Master Direction on money changing: cash limits (editable in case RBI changes them)
     saleCashLimitInr: { type: Number, default: 50000 }, // customer may pay cash only BELOW this per journey
     saleOnlineLimitUsd: { type: Number, default: 2000, min: 0 }, // company rule, not RBI: most a retail bill may take by card + bank transfer; 0 = no limit

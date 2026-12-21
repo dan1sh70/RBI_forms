@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Download, FileSpreadsheet, Lock, Unlock, RefreshCw, Printer, DollarSign } from 'lucide-react';
+import { Download, FileSpreadsheet, Lock, Unlock, RefreshCw, Printer, DollarSign, FileArchive, ShieldAlert } from 'lucide-react';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import PdfPreviewModal from '../components/PdfPreviewModal';
 import { Statement, StatementTable, showDate } from '../components/ReportStatement';
 import Pagination, { useClientPage } from '../components/Pagination';
+import FinnetStrModal from '../components/FinnetStrModal';
+import { downloadFinnet } from '../utils/finnetDownload';
 
 const istToday = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
 const fmt = (n) => (typeof n === 'number' ? n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : n ?? '');
@@ -146,6 +148,10 @@ export default function ReportsPage() {
   const [loading, setLoading] = useState(false);
   const [closes, setCloses] = useState(null);
   const [closeDate, setCloseDate] = useState(istToday());
+  // FIU-IND FINnet upload files (admins): CTR for the month, STR from the bills ticked in the red-flag list.
+  const [finnetNotes, setFinnetNotes] = useState(null);
+  const [strBills, setStrBills] = useState([]);
+  const [strOpen, setStrOpen] = useState(false);
 
   const params = () => {
     const p = { branchCode };
@@ -232,6 +238,17 @@ export default function ReportsPage() {
     }
   };
 
+  const finnetCtr = async () => {
+    try {
+      const warnings = await downloadFinnet('get', '/reports/finnet/ctr', { params: { month, branchCode } });
+      setFinnetNotes(warnings);
+      toast.success('CTR file downloaded. Upload it on FINGate under Bulk Data Upload.');
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
+  const toggleStrBill = (billNo) => setStrBills((list) => (list.includes(billNo) ? list.filter((b) => b !== billNo) : [...list, billNo]));
+
   const doClose = async () => {
     try {
       await api.post('/day-close', { branchCode: branchCode || user?.branchCode, businessDate: closeDate });
@@ -262,6 +279,18 @@ export default function ReportsPage() {
     </button>
   );
   const billCell = (c, r) => (c.key === 'billNo' && r.invoiceId ? billLink(r) : undefined);
+  // Red-flag list: admins tick the bills that go into an STR.
+  const bizCell = (c, r) => {
+    if (bizId === 'stralerts' && isAdmin && c.key === 'srNo' && r.billNo) {
+      return (
+        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+          <input type="checkbox" checked={strBills.includes(r.billNo)} onChange={() => toggleStrBill(r.billNo)} aria-label={`Put bill ${r.billNo} in the STR`} />
+          {r.srNo}
+        </label>
+      );
+    }
+    return billCell(c, r);
+  };
   const registerCell = (c, r) => {
     if (c.key === 'billNo') {
       return (
@@ -412,9 +441,35 @@ export default function ReportsPage() {
               <button onClick={print} className={exportBtn}>
                 <Printer className="w-4 h-4 text-slate-600" /> Print
               </button>
+              {isAdmin && bizId === 'ctr' && tab === 'compliance' && (
+                <button onClick={finnetCtr} className={exportBtn} data-testid="finnet-ctr">
+                  <FileArchive className="w-4 h-4 text-navy-700" /> FINnet upload file
+                </button>
+              )}
+              {isAdmin && bizId === 'stralerts' && tab === 'compliance' && (
+                <button onClick={() => setStrOpen(true)} className={exportBtn} data-testid="finnet-str-open">
+                  <ShieldAlert className="w-4 h-4 text-rose-700" /> Prepare STR{strBills.length ? ` (${strBills.length})` : ''}
+                </button>
+              )}
             </div>
           )}
         </div>
+
+        {isAdmin && tab === 'compliance' && (bizId === 'ctr' || bizId === 'stralerts') && (
+          <p className="text-xs text-slate-500">
+            {bizId === 'ctr'
+              ? 'FINnet upload file: a zip for FIU-IND\'s FINGate 2.0 portal (Bulk Data Upload, report type CTR, line of business as registered). Due by the 15th of next month.'
+              : 'Tick the bills you have decided are suspicious, then Prepare STR to make the FINnet upload file with your grounds of suspicion.'}{' '}
+            Customers go in as non-customers with simplified KYC (KCS1 / KCS2), since a walk-in holds no account with you. Branch codes must match the
+            branches in your FINGate profile.
+          </p>
+        )}
+        {finnetNotes && bizId === 'ctr' && finnetNotes.length > 0 && (
+          <div className="rounded-lg bg-amber-50 ring-1 ring-amber-200 p-3 text-xs text-amber-900 space-y-1" data-testid="finnet-warnings">
+            <p className="font-semibold">Check these before you upload</p>
+            <ul className="list-disc pl-4 space-y-0.5">{finnetNotes.map((w) => <li key={w}>{w}</li>)}</ul>
+          </div>
+        )}
 
         {tab === 'dayclose' && (
           <p className="text-xs text-slate-500">
@@ -451,7 +506,7 @@ export default function ReportsPage() {
           listKey="bizReport"
           pageSize={25}
           testId="biz-pagination"
-          renderCell={billCell}
+          renderCell={bizCell}
         />
       )}
 
@@ -530,6 +585,8 @@ export default function ReportsPage() {
           />
         </Statement>
       )}
+
+      {strOpen && <FinnetStrModal billNumbers={strBills} branchCode={branchCode} onClose={() => setStrOpen(false)} />}
 
       {billDoc && <PdfPreviewModal documentId={billDoc._id} fileName={billDoc.fileName} onClose={() => setBillDoc(null)} />}
 

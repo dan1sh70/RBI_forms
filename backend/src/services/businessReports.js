@@ -44,17 +44,17 @@ export const CTR_THRESHOLD_INR = 1000000;
 // RBI cash limit for a journey: below INR 50,000. Splitting a deal to stay under it is a red flag.
 const CASH_LIMIT_INR = 50000;
 
-const billsBetween = async ({ from, to, branchCode, statuses = ['issued'], extra = {} }) => {
+export const billsBetween = async ({ from, to, branchCode, statuses = ['issued'], extra = {} }) => {
   const match = { status: { $in: statuses }, invoiceDate: { $gte: istDayStart(from), $lt: istDayEnd(to) }, ...extra };
   if (branchCode) match.branchCode = String(branchCode).toUpperCase();
-  return Invoice.find(match).sort({ invoiceDate: 1, invoiceNumber: 1 }).populate('customerId', 'riskCategory residentialStatus stateCode gstinUin').lean();
+  return Invoice.find(match).sort({ invoiceDate: 1, invoiceNumber: 1 }).populate('customerId', 'riskCategory residentialStatus stateCode gstinUin dateOfBirth buildingFlat streetName location city state country pinCode mobile otherIdType otherIdNumber').lean();
 };
 
-const nameOf = (inv) => (inv.partyId ? inv.partySnapshot?.partyName : inv.customerSnapshot?.fullName) || '';
-const panOf = (inv) => String((inv.partyId ? inv.partySnapshot?.panNumber : inv.customerSnapshot?.panNumber) || '').toUpperCase();
+export const nameOf = (inv) => (inv.partyId ? inv.partySnapshot?.partyName : inv.customerSnapshot?.fullName) || '';
+export const panOf = (inv) => String((inv.partyId ? inv.partySnapshot?.panNumber : inv.customerSnapshot?.panNumber) || '').toUpperCase();
 const gstinOf = (inv) => String((inv.partyId ? inv.partySnapshot?.gstinUin : inv.customerSnapshot?.gstinUin) || '').toUpperCase();
 // One key per person or party, so several bills of the same customer add up.
-const personKey = (inv) => panOf(inv) || (inv.partyId ? `PARTY:${inv.partyId}` : inv.customerId?._id ? `CUST:${inv.customerId._id}` : `BILL:${inv._id}`);
+export const personKey = (inv) => panOf(inv) || (inv.partyId ? `PARTY:${inv.partyId}` : inv.customerId?._id ? `CUST:${inv.customerId._id}` : `BILL:${inv._id}`);
 const taxOf = (inv, code) => r2((inv.taxes || []).filter((t) => t.code === code).reduce((s, t) => s + t.amount, 0));
 
 /**
@@ -288,7 +288,12 @@ const lrsDaily = async ({ from, to, branchCode }) => {
   };
 };
 
-const ctrReport = async ({ from, to, branchCode }) => {
+/**
+ * The CTR's people: everyone whose cash deals in the period include one above Rs 10 lakh, or whose
+ * cash received or paid adds up to more than Rs 10 lakh. Each comes with all their cash bills.
+ * The FINnet upload file (finnetExport.js) is built from the same list, so the two always match.
+ */
+export const ctrPeople = async ({ from, to, branchCode }) => {
   const bills = await billsBetween({ from, to, branchCode });
   const people = new Map();
   for (const inv of bills) {
@@ -302,10 +307,12 @@ const ctrReport = async ({ from, to, branchCode }) => {
     p.bills.push({ inv, cash });
     people.set(k, p);
   }
+  return [...people.values()].filter((p) => p.maxSingle > CTR_THRESHOLD_INR || p.received > CTR_THRESHOLD_INR || p.paid > CTR_THRESHOLD_INR);
+};
+
+const ctrReport = async ({ from, to, branchCode }) => {
   const rows = [];
-  for (const p of people.values()) {
-    const reportable = p.maxSingle > CTR_THRESHOLD_INR || p.received > CTR_THRESHOLD_INR || p.paid > CTR_THRESHOLD_INR;
-    if (!reportable) continue;
+  for (const p of await ctrPeople({ from, to, branchCode })) {
     for (const { inv, cash } of p.bills) {
       rows.push({
         srNo: rows.length + 1,
