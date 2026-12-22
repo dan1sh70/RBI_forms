@@ -11,6 +11,8 @@ export const ROLE_PERMISSIONS = {
     'bills.template': 'all',
     'stock.transfer': 'all',
     'stock.opening': 'all',
+    'cash.entry': 'all', // cash book and expenses
+    'cash.cancel': 'all',
     'day.close': 'all',
     'day.reopen': 'all',
     'fy.lock': 'all',
@@ -26,6 +28,8 @@ export const ROLE_PERMISSIONS = {
     'invoice.reverse': 'own',
     'invoice.backdate': 'own',
     'stock.transfer': 'own',
+    'cash.entry': 'own',
+    'cash.cancel': 'own',
     'day.close': 'own',
     'day.reopen': 'own'
   },
@@ -34,6 +38,7 @@ export const ROLE_PERMISSIONS = {
     'invoice.issue': 'own',
     'invoice.backdate': 'own',
     'stock.transfer': 'own',
+    'cash.entry': 'own',
     'day.close': 'own'
   },
   vendor: {

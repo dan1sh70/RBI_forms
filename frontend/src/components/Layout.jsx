@@ -28,7 +28,9 @@ import {
   History,
   KeyRound,
   LayoutTemplate,
-  ChevronDown
+  ChevronDown,
+  Wallet,
+  ReceiptText
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { InstallButton, OfflineBanner, UpdatePrompt } from '../pwa/PwaUi';
@@ -55,6 +57,8 @@ const navGroups = [
     title: 'Money',
     items: [
       { to: '/stock', label: 'Currency Stock', icon: Coins },
+      { to: '/cash-book', label: 'Cash Book', icon: Wallet, permission: 'cash.entry' },
+      { to: '/expenses', label: 'Expenses', icon: ReceiptText, permission: 'cash.entry' },
       { to: '/payments', label: 'Payments', icon: CreditCard },
       { to: '/reports', label: 'RBI Reports', icon: BarChart3 }
     ]
@@ -102,6 +106,8 @@ const titles = {
   '/bills': 'All Bills',
   '/customers': 'Customers',
   '/stock': 'Currency Stock',
+  '/cash-book': 'Cash Book',
+  '/expenses': 'Expenses',
   '/payments': 'Payments',
   '/reports': 'RBI Reports',
   '/forms': 'Form Management',

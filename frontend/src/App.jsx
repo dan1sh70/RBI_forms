@@ -32,6 +32,8 @@ const PaymentsPage = lazy(() => import('./pages/PaymentsPage'));
 const StaffPage = lazy(() => import('./pages/StaffPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const StockPage = lazy(() => import('./pages/StockPage'));
+const CashBookPage = lazy(() => import('./pages/CashBookPage'));
+const ExpensesPage = lazy(() => import('./pages/ExpensesPage'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage'));
 const CustomerFormPage = lazy(() => import('./pages/CustomerFormPage'));
 const TaxInvoiceFormPage = lazy(() => import('./pages/TaxInvoiceFormPage'));
@@ -148,6 +150,8 @@ export default function App() {
             <Route path="corporate/bills/new" element={<CreateCorporateBillPage />} />
             <Route path="corporate/bills" element={<BillsPage corporate />} />
             <Route path="stock" element={<StockPage />} />
+            <Route path="cash-book" element={<CashBookPage />} />
+            <Route path="expenses" element={<ExpensesPage />} />
             <Route path="reports" element={<ReportsPage />} />
             <Route path="forms" element={<FormBuilderPage />} />
             <Route path="forms/tax-invoice" element={<TaxInvoiceFormPage />} />

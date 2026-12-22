@@ -47,6 +47,7 @@ import { flm1, flm8, flmCatalog, flmReport, businessCatalog, businessReport, fin
 import { listBranches, upsertBranch, listFyLocks, lockFy, unlockFy } from '../controllers/branchController.js';
 import { listParties, getParty, createParty, updateParty } from '../controllers/corporatePartyController.js';
 import { generateForInvoice, sendInvoice, integrationStatus, listPdfDocuments, streamPdfDocument } from '../controllers/pdfController.js';
+import { addCashEntry, cancelEntry, cashEntryOptions, listCashEntries } from '../controllers/cashEntryController.js';
 
 const router = Router();
 
@@ -86,6 +87,12 @@ router.get('/stock/balances', listBalances);
 router.get('/stock/ledger', listLedger);
 router.post('/stock/transfers', createTransfer);
 router.post('/stock/opening', requirePermission('stock.opening'), createOpeningStock);
+
+// Cash book (cash in, cash out) and expenses
+router.get('/cash-entries/options', requirePermission('cash.entry'), cashEntryOptions);
+router.get('/cash-entries', requirePermission('cash.entry'), listCashEntries);
+router.post('/cash-entries', requirePermission('cash.entry'), addCashEntry);
+router.post('/cash-entries/:id/cancel', requirePermission('cash.cancel'), cancelEntry);
 
 // RBI reports and day-end close
 router.get('/reports/flm', flmCatalog);

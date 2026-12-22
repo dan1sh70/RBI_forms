@@ -32,6 +32,7 @@ const BIZ_LIST = [
   { id: 'stralerts', group: 'compliance', code: 'STR', name: 'Red Flags for Suspicious Transactions', period: 'range' },
   { id: 'cashbook', group: 'accounts', code: 'Book', name: 'Cash Book', period: 'range' },
   { id: 'bankbook', group: 'accounts', code: 'Book', name: 'Bank Book (card, cheque, transfer)', period: 'range' },
+  { id: 'expenses', group: 'accounts', code: 'Exp', name: 'Expense Register', period: 'range' },
   { id: 'journal', group: 'accounts', code: 'Ledger', name: 'Journal (Day Book)', period: 'range' },
   { id: 'trialbalance', group: 'accounts', code: 'Ledger', name: 'Trial Balance', period: 'range' },
   { id: 'pl', group: 'accounts', code: 'P&L', name: 'Profit & Loss (currency-wise)', period: 'range' }
@@ -41,7 +42,7 @@ const BIZ_UNPAGED = new Set(['pl', 'trialbalance']);
 const BIZ_INTRO = {
   gst: 'GST worked out on each bill under CGST Rule 32(2)(b), totalled the way GSTR-1 and GSTR-3B ask for it.',
   compliance: 'LRS daily return for RBI CIMS, and the cash and suspicious transaction reports FIU-IND expects from a money changer.',
-  accounts: 'Books built from your issued bills: cash and bank books, journal, trial balance and currency-wise profit.'
+  accounts: 'Books built from your bills, cash entries and expenses: cash and bank books, expenses, journal, trial balance and net profit.'
 };
 
 const INSTRUMENTS = [

@@ -7,14 +7,16 @@ import { stateLabel, stateOfGstin, toStateCode } from '../utils/gstState.js';
 import { displayDate } from './reportPdf.js';
 import { istDayStart, istDayEnd, toIstYmd } from './reportService.js';
 import { monthBounds } from './flmReports.js';
+import { categoryOf } from '../config/cashCategories.js';
+import { describeEntry, entriesBetween, movesOf } from './cashEntryService.js';
 
 /**
  * Reports beyond the RBI FLM set, in three groups:
  *   gst         GST summary for GSTR-1 / GSTR-3B, bill-wise GST register, TCS register
  *   compliance  LRS daily return (CIMS), FIU-IND cash transaction report, red-flag list for STRs
- *   accounts    cash book, bank book, journal, trial balance, currency-wise profit and loss
+ *   accounts    cash book, bank book, expense register, journal, trial balance, currency-wise profit and loss
  *
- * Everything is worked out from issued bills and the stock ledger, and comes back in the same
+ * Everything is worked out from issued bills, the stock ledger and the cash and expense entries, and comes back in the same
  * table shape as the FLM reports (see reportExport.js), so the screen, Excel and PDF all match.
  *
  * period: day | range | month
@@ -28,6 +30,7 @@ export const BUSINESS_REPORTS = [
   { id: 'stralerts', group: 'compliance', code: 'STR', name: 'Red Flags for Suspicious Transactions', period: 'range' },
   { id: 'cashbook', group: 'accounts', code: 'Book', name: 'Cash Book', period: 'range' },
   { id: 'bankbook', group: 'accounts', code: 'Book', name: 'Bank Book (card, cheque, transfer)', period: 'range' },
+  { id: 'expenses', group: 'accounts', code: 'Exp', name: 'Expense Register', period: 'range' },
   { id: 'journal', group: 'accounts', code: 'Ledger', name: 'Journal (Day Book)', period: 'range' },
   { id: 'trialbalance', group: 'accounts', code: 'Ledger', name: 'Trial Balance', period: 'range' },
   { id: 'pl', group: 'accounts', code: 'P&L', name: 'Profit & Loss (currency-wise)', period: 'range' }
@@ -484,36 +487,71 @@ export const journalFor = (inv) => {
   return lines;
 };
 
+/** The two sides of a cash or expense entry. An expense not paid in cash leaves the bank. */
+export const journalForEntry = (e) => {
+  const other = categoryOf(e)?.account || 'Other cash receipts and payments';
+  const money = e.type === 'expense' && e.mode !== 'Cash' ? ACCOUNTS.bank : ACCOUNTS.cash;
+  const [dr, cr] = e.type === 'cash_in' ? [money, other] : [other, money];
+  return [
+    { account: dr, debit: e.amount, credit: 0 },
+    { account: cr, debit: 0, credit: e.amount }
+  ];
+};
+
+// Bills and cash / expense entries of a period as one list of vouchers, in date order.
+const vouchersBetween = async (q) => {
+  const [bills, entries] = await Promise.all([billsBetween(q), entriesBetween(q)]);
+  return [
+    ...bills.map((inv) => ({ at: inv.invoiceDate, no: inv.invoiceNumber, link: { invoiceId: String(inv._id) }, narration: narrationOf(inv), lines: journalFor(inv) })),
+    ...entries.map((e) => ({ at: e.entryDate, no: e.voucherNo, link: { entryId: String(e._id) }, narration: describeEntry(e), lines: journalForEntry(e) }))
+  ].sort((a, b) => a.at - b.at);
+};
+
 const narrationOf = (inv) => `${inv.transactionType === 'Sale' ? 'Sold to' : 'Bought from'} ${nameOf(inv) || 'customer'}`;
 
+const MODE_LABELS = { cash: 'Cash', card: 'Card', cheque: 'Cheque', bank: 'Transfer' };
+
 const moneyBook = async ({ from, to, branchCode, modes, title }) => {
-  const [before, bills] = await Promise.all([
-    billsBetween({ from: '2000-01-01', to: prevDay(from), branchCode }),
-    billsBetween({ from, to, branchCode })
+  const earlier = { from: '2000-01-01', to: prevDay(from), branchCode };
+  const [billsBefore, entriesBefore, bills, entries] = await Promise.all([
+    billsBetween(earlier),
+    entriesBetween(earlier),
+    billsBetween({ from, to, branchCode }),
+    entriesBetween({ from, to, branchCode })
   ]);
-  const net = (inv) => {
+  const netBill = (inv) => {
     const s = settlementOf(inv);
     const amt = modes.reduce((t, m) => t + s[m], 0);
-    return inv.transactionType === 'Sale' ? amt : -amt;
+    return r2(inv.transactionType === 'Sale' ? amt : -amt);
   };
-  let balance = r2(before.reduce((t, inv) => t + net(inv), 0));
-  const opening = balance;
-  const rows = [{ date: from, particulars: 'Opening balance (from bills)', balance, _bold: true }];
-  for (const inv of bills) {
-    const n = r2(net(inv));
-    if (!n) continue;
-    balance = r2(balance + n);
-    const s = settlementOf(inv);
-    rows.push({
-      date: toIstYmd(inv.invoiceDate),
-      invoiceId: String(inv._id),
-      billNo: inv.invoiceNumber,
-      particulars: narrationOf(inv),
-      mode: modes.filter((m) => s[m]).map((m) => ({ cash: 'Cash', card: 'Card', cheque: 'Cheque', bank: 'Transfer' })[m]).join(', '),
-      receipt: n > 0 ? n : 0,
-      payment: n < 0 ? -n : 0,
-      balance
-    });
+  const netEntry = (e) => {
+    const m = movesOf(e);
+    return r2(modes.reduce((t, k) => t + (m[k] || 0), 0));
+  };
+  const opening = r2(billsBefore.reduce((t, inv) => t + netBill(inv), 0) + entriesBefore.reduce((t, e) => t + netEntry(e), 0));
+  const lines = [
+    ...bills.map((inv) => {
+      const s = settlementOf(inv);
+      return {
+        at: inv.invoiceDate,
+        net: netBill(inv),
+        row: { invoiceId: String(inv._id), billNo: inv.invoiceNumber, particulars: narrationOf(inv), mode: modes.filter((m) => s[m]).map((m) => MODE_LABELS[m]).join(', ') }
+      };
+    }),
+    ...entries.map((e) => ({
+      at: e.entryDate,
+      net: netEntry(e),
+      row: { entryId: String(e._id), entryType: e.type, branchCode: e.branchCode, billNo: e.voucherNo, particulars: describeEntry(e), mode: e.type === 'expense' ? e.mode : 'Cash' }
+    }))
+  ]
+    .filter((l) => l.net)
+    .sort((a, b) => a.at - b.at);
+
+  let balance = opening;
+  const rows = [{ date: from, particulars: 'Opening balance', balance, _bold: true }];
+  for (const { at, net, row } of lines) {
+    balance = r2(balance + net);
+    rows.push({ date: toIstYmd(at), ...row, receipt: net > 0 ? net : 0, payment: net < 0 ? -net : 0, balance });
   }
   const columns = [
     col('date', 'Date', 10, { date: true }),
@@ -525,59 +563,97 @@ const moneyBook = async ({ from, to, branchCode, modes, title }) => {
     col('balance', 'Balance', 13, { number: true })
   ];
   const body = rows.slice(1);
+  const receipt = sum(body, 'receipt');
+  const payment = sum(body, 'payment');
   return {
     columns,
     rows,
-    totalsRow: { particulars: 'Closing balance', receipt: sum(body, 'receipt'), payment: sum(body, 'payment'), balance },
+    totalsRow: { particulars: 'Closing balance', receipt, payment, balance },
+    balances: { opening, receipt, payment, closing: balance },
     notes: [
-      `${title} from issued bills: opening ${fmtInr(opening)}, closing ${fmtInr(balance)}.`,
-      'Only money moved by bills is here. Expenses, deposits to the bank and cash brought in are not recorded in HoldOnn.'
+      `${title}: opening ${fmtInr(opening)}, closing ${fmtInr(balance)}.`,
+      'From issued bills, cash in / cash out entries and expenses. Reversed bills and cancelled entries are left out.'
     ]
+  };
+};
+
+const expenseRegister = async ({ from, to, branchCode }) => {
+  const entries = await entriesBetween({ from, to, branchCode, type: 'expense' });
+  const rows = entries.map((e, i) => ({
+    srNo: i + 1,
+    date: toIstYmd(e.entryDate),
+    voucherNo: e.voucherNo,
+    branch: e.branchCode,
+    category: categoryOf(e)?.label || e.category,
+    party: e.party,
+    note: e.note,
+    mode: e.mode,
+    referenceNo: e.referenceNo,
+    amount: e.amount
+  }));
+  const columns = [
+    col('srNo', 'Sr.', 4, { align: 'right' }),
+    col('date', 'Date', 10, { date: true }),
+    col('voucherNo', 'Voucher', 14, { nowrap: true }),
+    col('branch', 'Branch', 9, { nowrap: true }),
+    col('category', 'Expense', 20),
+    col('party', 'Paid to', 16),
+    col('note', 'Note', 20),
+    col('mode', 'Paid by', 10),
+    col('referenceNo', 'Reference', 12),
+    col('amount', 'Amount', 12, { number: true })
+  ];
+  return {
+    columns,
+    rows,
+    totalsRow: { category: `Total (${rows.length} expense${rows.length === 1 ? '' : 's'})`, amount: sum(rows, 'amount') },
+    notes: ['Cancelled expenses are left out.']
   };
 };
 
 const prevDay = (ymd) => toIstYmd(new Date(istDayStart(ymd).getTime() - 1));
 
 const journal = async ({ from, to, branchCode }) => {
-  const bills = await billsBetween({ from, to, branchCode });
+  const vouchers = await vouchersBetween({ from, to, branchCode });
   const rows = [];
-  for (const inv of bills) {
-    const lines = journalFor(inv);
-    lines.forEach((l, i) => {
+  for (const v of vouchers) {
+    v.lines.forEach((l, i) => {
       rows.push({
-        date: i === 0 ? toIstYmd(inv.invoiceDate) : '',
-        invoiceId: i === 0 ? String(inv._id) : undefined,
-        billNo: i === 0 ? inv.invoiceNumber : '',
+        ...(i === 0 ? v.link : {}),
+        date: i === 0 ? toIstYmd(v.at) : '',
+        billNo: i === 0 ? v.no : '',
         account: l.credit ? `    To ${l.account}` : l.account,
         debit: l.debit || '',
         credit: l.credit || ''
       });
     });
-    rows.push({ date: '', billNo: '', account: `(${narrationOf(inv)})`, debit: '', credit: '' });
+    rows.push({ date: '', billNo: '', account: `(${v.narration})`, debit: '', credit: '' });
   }
   const columns = [col('date', 'Date', 10, { date: true }), col('billNo', 'Voucher / Bill', 14, { nowrap: true }), col('account', 'Account', 34), col('debit', 'Debit', 13, { number: true }), col('credit', 'Credit', 13, { number: true })];
   return {
     columns,
     rows,
-    totalsRow: { account: `Total (${bills.length} vouchers)`, debit: sum(rows, 'debit'), credit: sum(rows, 'credit') },
-    notes: ['One voucher per issued bill. Reversed bills are left out.']
+    totalsRow: { account: `Total (${vouchers.length} vouchers)`, debit: sum(rows, 'debit'), credit: sum(rows, 'credit') },
+    notes: ['One voucher per issued bill, cash entry and expense. Reversed bills and cancelled entries are left out.']
   };
 };
 
 const trialBalance = async ({ from, to, branchCode }) => {
-  const bills = await billsBetween({ from, to, branchCode });
+  const vouchers = await vouchersBetween({ from, to, branchCode });
   const acc = new Map();
-  for (const inv of bills) {
-    for (const l of journalFor(inv)) {
+  for (const v of vouchers) {
+    for (const l of v.lines) {
       const a = acc.get(l.account) || { debit: 0, credit: 0 };
       a.debit = r2(a.debit + l.debit);
       a.credit = r2(a.credit + l.credit);
       acc.set(l.account, a);
     }
   }
+  // Bill accounts in their usual order, then the cash entry and expense accounts by name.
   const order = Object.values(ACCOUNTS);
+  const rank = (name) => (order.includes(name) ? order.indexOf(name) : order.length);
   const rows = [...acc.entries()]
-    .sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]))
+    .sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0]))
     .map(([account, a], i) => {
       const net = r2(a.debit - a.credit);
       return { srNo: i + 1, account, debit: a.debit, credit: a.credit, drBalance: net > 0 ? net : 0, crBalance: net < 0 ? -net : 0 };
@@ -594,7 +670,7 @@ const trialBalance = async ({ from, to, branchCode }) => {
     columns,
     rows,
     totalsRow: { account: 'Total', debit: sum(rows, 'debit'), credit: sum(rows, 'credit'), drBalance: sum(rows, 'drBalance'), crBalance: sum(rows, 'crBalance') },
-    notes: ['Movements in the period from issued bills. Opening balances and expenses are not included.']
+    notes: ['Movements in the period from issued bills, cash entries and expenses. Balances from before the period are not included.']
   };
 };
 
@@ -734,6 +810,13 @@ export const profitAndLoss = async ({ from, to, branchCode }) => {
   const roundOff = r2(bills.reduce((t, inv) => t + journalFor(inv).filter((l) => l.account === ACCOUNTS.roundOff).reduce((s, l) => s + l.credit - l.debit, 0), 0));
   const tradingMargin = sum(rows, 'margin');
   const net = r2(tradingMargin + commission + other + roundOff);
+  const spent = new Map();
+  for (const e of await entriesBetween({ from, to, branchCode, type: 'expense' })) {
+    const label = categoryOf(e)?.label || e.category;
+    spent.set(label, r2((spent.get(label) || 0) + e.amount));
+  }
+  const expenses = r2([...spent.values()].reduce((t, v) => t + v, 0));
+  const netProfit = r2(net - expenses);
 
   const columns = [
     col('currency', 'Currency', 9, { nowrap: true }),
@@ -754,16 +837,20 @@ export const profitAndLoss = async ({ from, to, branchCode }) => {
     { currency: 'Add: commission income', margin: commission },
     { currency: 'Add: other charges collected', margin: other },
     { currency: 'Add / less: round off', margin: roundOff },
-    { currency: 'Profit before expenses', margin: net, _bold: true }
+    { currency: 'Profit before expenses', margin: net, _bold: true },
+    ...[...spent.entries()].sort((a, b) => b[1] - a[1]).map(([label, amount]) => ({ currency: `Less: ${label}`, margin: -amount })),
+    { currency: netProfit < 0 ? 'Net loss' : 'Net profit', margin: netProfit, _bold: true }
   ];
   return {
     columns,
     rows: [...rows, ...summary],
     totalsRow: null,
-    profit: { tradingMargin, commission, other, roundOff, net },
+    profit: { tradingMargin, commission, other, roundOff, net, expenses, netProfit },
     notes: [
       'Stock is valued at weighted average cost. GST and TCS are not income and are left out.',
-      'Salaries, rent and other expenses are not recorded in HoldOnn: take them off this figure for the net profit.',
+      expenses
+        ? 'Expenses are the ones entered under Expenses for this period. Cash in and cash out entries are not income or expense.'
+        : 'No expenses are entered for this period, so net profit is the same as profit before expenses. Add them under Expenses.',
       unpricedOpening ? `${unpricedOpening} opening stock entr${unpricedOpening === 1 ? 'y has' : 'ies have'} no rate and ${unpricedOpening === 1 ? 'is' : 'are'} valued at today's buying rate. Enter opening stock with its rate for an exact figure.` : '',
       unvalued ? `${unvalued} opening stock entr${unvalued === 1 ? 'y has' : 'ies have'} no rate and the currency has no buying rate set, so ${unvalued === 1 ? 'it counts' : 'they count'} at zero cost.` : ''
     ].filter(Boolean)
@@ -781,6 +868,7 @@ const BUILDERS = {
   stralerts: strAlerts,
   cashbook: (q) => moneyBook({ ...q, modes: ['cash'], title: 'Cash' }),
   bankbook: (q) => moneyBook({ ...q, modes: ['card', 'cheque', 'bank'], title: 'Bank' }),
+  expenses: expenseRegister,
   journal,
   trialbalance: trialBalance,
   pl: profitAndLoss
