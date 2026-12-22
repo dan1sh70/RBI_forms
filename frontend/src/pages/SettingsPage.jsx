@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import LogoSize from '../components/LogoSize';
 import StampSettings from '../components/StampSettings';
 import CurrencySettings from '../components/CurrencySettings';
 import { readSmallImage } from '../utils/imageUpload';
@@ -152,6 +153,7 @@ export default function SettingsPage() {
               )}
               <div className="text-[11px] text-slate-500">PNG with a transparent or white background works best. Click Save below to keep it.</div>
             </div>
+            {company.logo && <LogoSize company={company} setCompany={setCompany} canEdit={user?.role === 'admin'} />}
           </div>
           <StampSettings company={company} setCompany={setCompany} canEdit={user?.role === 'admin'} />
           {[

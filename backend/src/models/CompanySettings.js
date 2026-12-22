@@ -25,6 +25,7 @@ export const DEMO_COMPANY_DETAILS = {
 const companySettingsSchema = new mongoose.Schema(
   {
     logo: { type: String, default: '' }, // PNG data URL, printed top-left on the tax invoice
+    logoSize: { type: Number, default: 100, min: 50, max: 200 }, // printed size on bills, % of the normal size
     stamp: { type: String, default: '' }, // optional PNG data URL, printed on bills
     stampPosition: { type: String, enum: ['signatory', 'bottom-right', 'bottom-center', 'bottom-left', 'top-right'], default: 'signatory' },
     stampPages: { type: String, enum: ['first', 'all'], default: 'first' },

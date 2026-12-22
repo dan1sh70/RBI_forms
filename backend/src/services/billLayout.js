@@ -1,5 +1,5 @@
 import { stateLabel, stateOfGstin, toStateCode } from '../utils/gstState.js';
-import { rgb, StandardFonts } from 'pdf-lib';
+import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
 import sharp from 'sharp';
 import QRCode from 'qrcode';
 
@@ -560,12 +560,52 @@ const drawWatermark = async (pdfDoc, page, fonts, company, warnings) => {
 // Bill to another FFMC / AD / RMC, as one A4 page: company header, supplier and billed-to boxes,
 // currency table, totals, receipt details, signatures and the TCS annexure, over a faint logo watermark.
 // It is a Bill of Supply: inter se sale/purchase of foreign currency amongst authorised dealers is GST-exempt.
+// Logo size on the bill, set in Settings > Company as a percentage of the normal size.
+export const LOGO_SIZE = { min: 50, max: 200, normal: 100 };
+export const logoScale = (percent) => Math.min(LOGO_SIZE.max, Math.max(LOGO_SIZE.min, Number(percent) || LOGO_SIZE.normal)) / 100;
+
+// Width and height of the logo picture, or null when there is none or it cannot be read.
+const logoDimensions = async (dataUrl) => {
+  if (!dataUrl || !String(dataUrl).startsWith('data:image')) return null;
+  try {
+    const { width, height } = await sharp(Buffer.from(String(dataUrl).split(',')[1], 'base64')).metadata();
+    return { width, height };
+  } catch {
+    return null;
+  }
+};
+
+// Where the logo prints: 84 x 64 points at normal size. A taller one first uses the free space above it.
+export const logoBox = (logo, scale) => {
+  if (!logo) return { w: 0, h: 0, top: 26 };
+  const k = Math.min(84 / logo.width, 64 / logo.height) * scale;
+  const h = logo.height * k;
+  return { w: logo.width * k, h, top: Math.max(12, Math.min(26, 90 - h)) };
+};
+
+// How far down the page a cash memo reaches with the logo at this scale.
+const cashMemoEnd = async (kind, { invoice, company, scale }) => {
+  const scratch = await PDFDocument.create();
+  const anchors = {};
+  await drawCashMemo(kind)(scratch, scratch.addPage([PAGE_W, PAGE_H]), await embedBillFonts(scratch), {
+    invoice: { ...invoice, signatures: {} }, company, warnings: [], anchors, measureAt: scale
+  });
+  return anchors.contentBottom;
+};
+
 /**
  * The one-page cash memo layout. kind 'bos': the corporate Bill of Supply (GST-exempt dealer trade).
  * kind 'tax': the same clean layout as a retail Tax Invoice (the "Modern" bill template), with GST.
  */
-const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, warnings, anchors = {} }) => {
+const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, warnings, anchors = {}, measureAt = 0 }) => {
   const tax = kind === 'tax';
+  // measureAt: a trial run at that logo scale, only to learn where the content ends (nothing on it is kept).
+  const logo = await logoDimensions(company.logo);
+  let scale = measureAt || logoScale(company.logoSize);
+  if (!measureAt && logo) {
+    // A large logo makes the header taller. On a very full bill it is reduced, never below normal, to stay on one page.
+    while (scale > 1 && (await cashMemoEnd(kind, { invoice, company, scale })) > PAGE_H - 20) scale = Math.max(1, scale - 0.1);
+  }
   // A bulk trade with an individual or corporate (not a dealer) carries GST.
   const gst = tax || Number(invoice.totalTaxes || 0) > 0;
   const p = new Painter(page, fonts, warnings);
@@ -594,29 +634,35 @@ const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, w
     return edges[edges.length - 1];
   };
 
-  await drawWatermark(pdfDoc, page, fonts, company, warnings);
+  if (!measureAt) await drawWatermark(pdfDoc, page, fonts, company, warnings);
 
-  // Header: logo left, company centred, bill title under it
-  if (company.logo) await p.image(pdfDoc, company.logo, X0, 26, 84, 64, { resize: false });
-  const cx = 335;
-  p.text(upper(company.companyName), cx, 36, { size: 14, bold: true, align: 'center', maxWidth: 400 });
+  // Header: logo left, company centred in the space beside it, bill title under it
+  const box = logoBox(logo, scale);
+  if (logo && !measureAt) await p.image(pdfDoc, company.logo, X0, box.top, box.w, box.h, { resize: false });
+  const textLeft = Math.max(135, X0 + box.w + 10);
+  const textW = 535 - textLeft;
+  const cx = textLeft + textW / 2;
+  let nameSize = 14;
+  while (textW < 400 && nameSize > 9 && p.width(upper(company.companyName), nameSize, true) > textW) nameSize -= 0.5;
+  p.text(upper(company.companyName), cx, 36, { size: nameSize, bold: true, align: 'center', maxWidth: textW });
   let hy = 51;
   if (company.licenceCategory) {
-    p.text(upper(company.licenceCategory), cx, hy, { size: 8.5, bold: true, align: 'center', maxWidth: 400, color: MUTED });
+    p.text(upper(company.licenceCategory), cx, hy, { size: 8.5, bold: true, align: 'center', maxWidth: textW, color: MUTED });
     hy += 11;
   }
-  hy += (p.wrap(company.address, cx, hy, 400, { size: 8, lineGap: 9.5, maxLines: 2, color: INK, align: 'center' }) - 1) * 9.5 + 10;
+  hy += (p.wrap(company.address, cx, hy, textW, { size: 8, lineGap: 9.5, maxLines: textW < 400 ? 3 : 2, color: INK, align: 'center' }) - 1) * 9.5 + 10;
   const contact = [company.contactNo && `Ph: ${company.contactNo}`, company.emailId && `Email: ${company.emailId}`].filter(Boolean).join('   |   ');
-  if (contact) p.text(contact, cx, hy, { size: 7.5, align: 'center', maxWidth: 400 });
-  p.line(X0, 98, X1, 98, 1.2);
+  if (contact) p.text(contact, cx, hy, { size: 7.5, align: 'center', maxWidth: textW });
+  const headEnd = Math.max(98, box.top + box.h + 6, textW < 400 ? hy + 7 : 0);
+  p.line(X0, headEnd, X1, headEnd, 1.2);
   // Bulk dealer trades print as a Purchase Memo or a Sell Memo (a GST Bill of Supply).
-  p.text(tax ? 'TAX INVOICE - CASH MEMO' : isSale ? 'SELL MEMO' : 'PURCHASE MEMO', 297.6, 110, { size: 12, bold: true, align: 'center' });
-  p.text(tax ? (isSale ? '(Sale of foreign currency)' : '(Purchase of foreign currency)') : `(${gst ? 'Tax Invoice' : 'Bill of Supply'} - Bulk ${isSale ? 'Sale' : 'Purchase'} of foreign currency)`, 297.6, 122, { size: 7, align: 'center', color: MUTED });
-  if (invoice.status === 'draft') p.text('DRAFT - NOT ISSUED', X1, 110, { size: 8, bold: true, align: 'right', color: rgb(0.75, 0.1, 0.1) });
-  if (invoice.status === 'reversed') p.text('REVERSED', X1, 110, { size: 9, bold: true, align: 'right', color: rgb(0.75, 0.1, 0.1) });
+  p.text(tax ? 'TAX INVOICE - CASH MEMO' : isSale ? 'SELL MEMO' : 'PURCHASE MEMO', 297.6, headEnd + 12, { size: 12, bold: true, align: 'center' });
+  p.text(tax ? (isSale ? '(Sale of foreign currency)' : '(Purchase of foreign currency)') : `(${gst ? 'Tax Invoice' : 'Bill of Supply'} - Bulk ${isSale ? 'Sale' : 'Purchase'} of foreign currency)`, 297.6, headEnd + 24, { size: 7, align: 'center', color: MUTED });
+  if (invoice.status === 'draft') p.text('DRAFT - NOT ISSUED', X1, headEnd + 12, { size: 8, bold: true, align: 'right', color: rgb(0.75, 0.1, 0.1) });
+  if (invoice.status === 'reversed') p.text('REVERSED', X1, headEnd + 12, { size: 9, bold: true, align: 'right', color: rgb(0.75, 0.1, 0.1) });
 
   // Strip: the four things people look for first
-  const sTop = 132;
+  const sTop = headEnd + 34;
   const sc = [X0, 161, 298, 435, X1];
   const when = invoice.issuedAt || invoice.invoiceDate;
   const time = when ? new Date(when).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }) : '';
