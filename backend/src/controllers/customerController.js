@@ -1,5 +1,6 @@
 import Customer from '../models/Customer.js';
 import { AppError } from '../utils/AppError.js';
+import { validateIndianPan, validateIndianPassport } from '../services/idValidity.js';
 import { findCustomerByPan, searchCustomers } from '../services/customerService.js';
 import { logAudit } from '../services/auditService.js';
 import { branchFilter, customerFilter, findCustomerFor, linkCustomerToBranch, seesAllBranches } from '../services/branchScope.js';
@@ -80,6 +81,10 @@ export const getCustomer = async (req, res, next) => {
 
 export const createCustomer = async (req, res, next) => {
   try {
+    const panCheck = validateIndianPan(req.body.panNumber, req.body.fullName);
+    if (!panCheck.valid) return next(new AppError(panCheck.reason, 400));
+    const ppCheck = validateIndianPassport(req.body.passportNumber, req.body.passportExpiryDate);
+    if (!ppCheck.valid) return next(new AppError(ppCheck.reason, 400));
     const payload = {
       ...withoutSystemFields(req.body),
       branchCodes: [req.user.branchCode],
