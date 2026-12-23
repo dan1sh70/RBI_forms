@@ -7,6 +7,7 @@ import CompanySettings from '../models/CompanySettings.js';
 import TcsRule from '../models/TcsRule.js';
 import Branch from '../models/Branch.js';
 import { AppError } from '../utils/AppError.js';
+import { checkPassport75DayLimit } from '../services/complianceService.js';
 import { isInterState } from '../utils/gstState.js';
 import { getFinancialYear, generateNextInvoiceNumber } from '../services/invoiceNumberService.js';
 import { amountToIndianWords } from '../utils/numberToWords.js';
@@ -374,6 +375,14 @@ export const createInvoice = async (req, res, next) => {
       riskCategory: req.body.riskCategory || customer?.riskCategory || 'LOW',
       createdBy: req.user._id
     });
+
+    if (customer?.passportNumber) {
+      const ppLimit = await checkPassport75DayLimit({
+        passportNumber: customer.passportNumber,
+        currentAmountInr: computed.totalInvoiceValue
+      });
+      if (!ppLimit.allowed) return next(new AppError(ppLimit.message, 400));
+    }
 
     if (req.body.issueImmediately) {
       await issue(invoice, req.user, compliance);
