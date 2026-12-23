@@ -23,7 +23,9 @@ import {
   createOrganisation,
   updateOrganisation,
   listOrganisationEmployees,
-  createOrganisationEmployee
+  createOrganisationEmployee,
+  listOrganisationBranches,
+  createOrganisationBranch
 } from '../controllers/organisationController.js';
 
 // The superadmin portal: companies, subscriptions, plans and the platform audit log.
@@ -45,6 +47,8 @@ router.post('/organisations', createOrganisation);
 router.put('/organisations/:id', updateOrganisation);
 router.get('/organisations/:id/employees', listOrganisationEmployees);
 router.post('/organisations/:id/employees', createOrganisationEmployee);
+router.get('/organisations/:id/branches', listOrganisationBranches);
+router.post('/organisations/:id/branches', createOrganisationBranch);
 router.get('/plans', listPlans);
 router.post('/plans', upsertPlan);
 router.put('/plans/:id', upsertPlan);
