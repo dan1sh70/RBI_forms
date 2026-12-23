@@ -1,6 +1,5 @@
 import Invoice from '../models/Invoice.js';
 import CompanySettings from '../models/CompanySettings.js';
-import Invoice from '../models/Invoice.js';
 import CurrencyConfig from '../models/CurrencyConfig.js';
 import { can } from './permissions.js';
 import { istDayStart, istDayEnd, toIstYmd } from './reportService.js';
