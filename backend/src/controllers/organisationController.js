@@ -63,38 +63,6 @@ export const listOrganisations = async (req, res, next) => {
   }
 };
 
-export const listOrganisationBranches = async (req, res, next) => {
-  try {
-    const org = await Organisation.findById(req.params.id);
-    if (!org) return next(new AppError('Organisation not found', 404));
-    const filter = org.tenantId ? { tenantId: org.tenantId } : {};
-    const items = await Branch.find(filter).sort({ code: 1 });
-    res.json({ success: true, items });
-  } catch (err) {
-    next(err);
-  }
-};
-
-export const createOrganisationBranch = async (req, res, next) => {
-  try {
-    const org = await Organisation.findById(req.params.id);
-    if (!org) return next(new AppError('Organisation not found', 404));
-    const { code, name, address = '', stateCode = '', gstin = '' } = req.body;
-    if (!code || !name) return next(new AppError('Branch code and name are required', 400));
-    const branch = await Branch.create({
-      code: code.toUpperCase().trim(),
-      name: name.trim(),
-      address,
-      stateCode,
-      gstin,
-      ...(org.tenantId ? { tenantId: org.tenantId } : {})
-    });
-    res.status(201).json({ success: true, branch });
-  } catch (err) {
-    next(err);
-  }
-};
-
 export const createOrganisation = async (req, res, next) => {
   let org;
   try {
@@ -141,38 +109,6 @@ export const createOrganisation = async (req, res, next) => {
   }
 };
 
-export const listOrganisationBranches = async (req, res, next) => {
-  try {
-    const org = await Organisation.findById(req.params.id);
-    if (!org) return next(new AppError('Organisation not found', 404));
-    const filter = org.tenantId ? { tenantId: org.tenantId } : {};
-    const items = await Branch.find(filter).sort({ code: 1 });
-    res.json({ success: true, items });
-  } catch (err) {
-    next(err);
-  }
-};
-
-export const createOrganisationBranch = async (req, res, next) => {
-  try {
-    const org = await Organisation.findById(req.params.id);
-    if (!org) return next(new AppError('Organisation not found', 404));
-    const { code, name, address = '', stateCode = '', gstin = '' } = req.body;
-    if (!code || !name) return next(new AppError('Branch code and name are required', 400));
-    const branch = await Branch.create({
-      code: code.toUpperCase().trim(),
-      name: name.trim(),
-      address,
-      stateCode,
-      gstin,
-      ...(org.tenantId ? { tenantId: org.tenantId } : {})
-    });
-    res.status(201).json({ success: true, branch });
-  } catch (err) {
-    next(err);
-  }
-};
-
 const EDITABLE = ['name', 'rbiLicenseNo', 'gstinNo', 'address', 'contactNo'];
 
 export const updateOrganisation = async (req, res, next) => {
@@ -192,38 +128,6 @@ export const updateOrganisation = async (req, res, next) => {
   }
 };
 
-export const listOrganisationBranches = async (req, res, next) => {
-  try {
-    const org = await Organisation.findById(req.params.id);
-    if (!org) return next(new AppError('Organisation not found', 404));
-    const filter = org.tenantId ? { tenantId: org.tenantId } : {};
-    const items = await Branch.find(filter).sort({ code: 1 });
-    res.json({ success: true, items });
-  } catch (err) {
-    next(err);
-  }
-};
-
-export const createOrganisationBranch = async (req, res, next) => {
-  try {
-    const org = await Organisation.findById(req.params.id);
-    if (!org) return next(new AppError('Organisation not found', 404));
-    const { code, name, address = '', stateCode = '', gstin = '' } = req.body;
-    if (!code || !name) return next(new AppError('Branch code and name are required', 400));
-    const branch = await Branch.create({
-      code: code.toUpperCase().trim(),
-      name: name.trim(),
-      address,
-      stateCode,
-      gstin,
-      ...(org.tenantId ? { tenantId: org.tenantId } : {})
-    });
-    res.status(201).json({ success: true, branch });
-  } catch (err) {
-    next(err);
-  }
-};
-
 export const listOrganisationEmployees = async (req, res, next) => {
   try {
     const { org } = await findOrganisation(req.params.id);
@@ -238,38 +142,6 @@ export const listOrganisationEmployees = async (req, res, next) => {
       success: true,
       items: employees.map((e) => ({ ...e, invoiceCount: counts[String(e._id)]?.n || 0, totalVolumeInr: counts[String(e._id)]?.volume || 0 }))
     });
-  } catch (err) {
-    next(err);
-  }
-};
-
-export const listOrganisationBranches = async (req, res, next) => {
-  try {
-    const org = await Organisation.findById(req.params.id);
-    if (!org) return next(new AppError('Organisation not found', 404));
-    const filter = org.tenantId ? { tenantId: org.tenantId } : {};
-    const items = await Branch.find(filter).sort({ code: 1 });
-    res.json({ success: true, items });
-  } catch (err) {
-    next(err);
-  }
-};
-
-export const createOrganisationBranch = async (req, res, next) => {
-  try {
-    const org = await Organisation.findById(req.params.id);
-    if (!org) return next(new AppError('Organisation not found', 404));
-    const { code, name, address = '', stateCode = '', gstin = '' } = req.body;
-    if (!code || !name) return next(new AppError('Branch code and name are required', 400));
-    const branch = await Branch.create({
-      code: code.toUpperCase().trim(),
-      name: name.trim(),
-      address,
-      stateCode,
-      gstin,
-      ...(org.tenantId ? { tenantId: org.tenantId } : {})
-    });
-    res.status(201).json({ success: true, branch });
   } catch (err) {
     next(err);
   }
