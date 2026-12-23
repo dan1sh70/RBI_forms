@@ -1,5 +1,6 @@
 import Invoice from '../models/Invoice.js';
 import CompanySettings from '../models/CompanySettings.js';
+import Invoice from '../models/Invoice.js';
 import CurrencyConfig from '../models/CurrencyConfig.js';
 import { can } from './permissions.js';
 import { istDayStart, istDayEnd, toIstYmd } from './reportService.js';
@@ -111,4 +112,31 @@ export const checkCompliance = async ({ bill, customer, user, countryToVisit = '
     warnings.push('PAN not linked with Aadhaar: TCS may be due at a higher rate for an inoperative PAN.');
   }
   return { blocks, warnings };
+};
+
+export const checkPassport75DayLimit = async ({ passportNumber, currentAmountInr = 0, excludeInvoiceId = null }) => {
+  const pp = String(passportNumber || '').trim().toUpperCase();
+  if (!pp) return { allowed: true, recentTotal: 0 };
+
+  const cutoff = new Date(Date.now() - 75 * 24 * 60 * 60 * 1000);
+  const filter = {
+    'customerSnapshot.passportNumber': pp,
+    status: { $ne: 'cancelled' },
+    invoiceDate: { $gte: cutoff }
+  };
+  if (excludeInvoiceId) filter._id = { $ne: excludeInvoiceId };
+
+  const recent = await Invoice.find(filter).select('totalInvoiceValue');
+  const recentTotal = recent.reduce((sum, inv) => sum + Number(inv.totalInvoiceValue || 0), 0);
+  const combined = recentTotal + Number(currentAmountInr || 0);
+
+  if (recent.length > 0 && combined >= 50000) {
+    return {
+      allowed: false,
+      recentTotal,
+      combined,
+      message: `Compliance block: Passport ${pp} already has ₹${recentTotal.toLocaleString('en-IN')} in the last 75 days (2.5 months). Combined total ₹${combined.toLocaleString('en-IN')} reaches/exceeds ₹50,000.`
+    };
+  }
+  return { allowed: true, recentTotal, combined };
 };
