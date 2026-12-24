@@ -416,6 +416,10 @@ export const createInvoice = async (req, res, next) => {
 
 export const updateDraftInvoice = async (req, res, next) => {
   try {
+    const settings = await CompanySettings.findOne();
+    if (!settings?.billEditUnlocked && req.user.role !== 'superadmin') {
+      return next(new AppError('Bill editing is locked. Contact Super Admin to unlock.', 403));
+    }
     const invoice = await findInvoiceFor(req.user, req.params.id);
     if (invoice.status !== 'draft') {
       return next(new AppError('Only draft bills can be edited. Reverse an issued bill instead.', 400));
