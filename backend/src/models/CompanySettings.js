@@ -77,7 +77,9 @@ const companySettingsSchema = new mongoose.Schema(
     // 'classic' stays allowed only so companies saved before it was removed still load; it prints as Modern.
     billTemplate: {
       retail: { type: String, enum: ['classic', 'modern'], default: 'modern' }
-    }
+    },
+    backdateUnlocked: { type: Boolean, default: false },
+    billEditUnlocked: { type: Boolean, default: false }
   },
   { timestamps: true }
 );
