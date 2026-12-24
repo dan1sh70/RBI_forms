@@ -105,6 +105,10 @@ router.get('/reports/flm1', flm1);
 router.get('/reports/flm8', flm8);
 router.get('/reports/register', register);
 router.get('/reports/sales-purchase-ratio', ratio);
+router.get('/reports/audit-gst', authorize('ca'), (req, res, next) => {
+  req.query.type = 'gst_summary';
+  return register(req, res, next);
+});
 router.get('/day-close', listDayCloses);
 router.post('/day-close', createDayClose);
 router.delete('/day-close/:branchCode/:businessDate', requirePermission('day.reopen'), deleteDayClose);
