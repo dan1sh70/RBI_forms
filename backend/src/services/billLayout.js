@@ -578,9 +578,9 @@ const logoDimensions = async (dataUrl) => {
 // Where the logo prints: 84 x 64 points at normal size. A taller one first uses the free space above it.
 export const logoBox = (logo, scale) => {
   if (!logo) return { w: 0, h: 0, top: 26 };
-  const k = Math.min(84 / logo.width, 64 / logo.height) * scale;
+  const k = Math.min(112 / logo.width, 82 / logo.height) * scale;
   const h = logo.height * k;
-  return { w: logo.width * k, h, top: Math.max(12, Math.min(26, 90 - h)) };
+  return { w: logo.width * k, h, top: Math.max(10, Math.min(24, 96 - h)) };
 };
 
 // How far down the page a cash memo reaches with the logo at this scale.
@@ -644,7 +644,7 @@ const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, w
   const cx = textLeft + textW / 2;
   let nameSize = 14;
   while (textW < 400 && nameSize > 9 && p.width(upper(company.companyName), nameSize, true) > textW) nameSize -= 0.5;
-  p.text(upper(company.companyName), cx, 36, { size: nameSize, bold: true, align: 'center', maxWidth: textW });
+  p.text(upper(company.companyName), 297.6, 36, { size: nameSize, bold: true, align: 'center', maxWidth: textW });
   let hy = 51;
   if (company.licenceCategory) {
     p.text(upper(company.licenceCategory), cx, hy, { size: 8.5, bold: true, align: 'center', maxWidth: textW, color: MUTED });
