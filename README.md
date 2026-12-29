@@ -77,6 +77,10 @@ The 4-page bill (Tax Invoice - Cash Memo, Form A2, Annexure, FEMA declaration) i
 - **Corporate Bills** (`/corporate/bills`): the All Bills list filtered to corporate bills, with issue, PDF, send and reverse.
 - API: `/api/corporate-parties`; `POST /api/invoices` with `partyId` instead of `customerId`; `GET /api/invoices?billKind=bill_of_supply`.
 
+## Licence renewal reminder
+
+Settings > Company has the renewal date of the company's FFMC / AD licence. From 3 months before it (calendar months, Indian time) every user of that company sees a strip at the top of every screen; it turns red in the last 30 days and stays after the date until an administrator enters the new one. It can be hidden for the day, but not once the date has passed. Rules: `backend/src/services/licenceReminder.js`; API: `GET /api/licence-reminder`.
+
 ## Selling HoldOnn to several companies (superadmin portal)
 
 Each forex company is a separate *company* (tenant). Its bills, customers, stock, branches,

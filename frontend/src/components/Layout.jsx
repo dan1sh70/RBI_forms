@@ -35,6 +35,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { InstallButton, OfflineBanner, UpdatePrompt } from '../pwa/PwaUi';
 import { SubscriptionBanner } from './AccessPaused';
+import LicenceReminder from './LicenceReminder';
 
 const navGroups = [
   {
@@ -455,6 +456,7 @@ export default function Layout() {
           )}
         </header>
         <SubscriptionBanner />
+        <LicenceReminder />
         <OfflineBanner />
 
         <main

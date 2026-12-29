@@ -11,6 +11,7 @@ import { assertBranchExists } from '../services/branchService.js';
 import { branchFilter, findInvoiceFor, seesAllBranches } from '../services/branchScope.js';
 import { getBalances } from '../services/stockService.js';
 import { assertUserSeat } from '../services/tenantService.js';
+import { cleanRenewalDate, licenceReminder } from '../services/licenceReminder.js';
 
 // Agency owners (agency_admin) are set up in the superadmin portal, with their organisation.
 const COMPANY_ROLES = ['admin', 'manager', 'staff', 'vendor'];
@@ -121,6 +122,17 @@ export const getCompanySettings = async (req, res, next) => {
   }
 };
 
+// What every user of the company sees from 3 months before the RBI licence is due for renewal.
+// People of an agency inside the company work under the agency's own licence, so they get none.
+export const getLicenceReminder = async (req, res, next) => {
+  try {
+    const settings = req.user.organisationId ? null : await CompanySettings.findOne().select('licenceRenewalDate rbiLicenseNo licenceCategory').lean();
+    res.json({ success: true, reminder: licenceReminder(settings) });
+  } catch (err) {
+    next(err);
+  }
+};
+
 // The logo is stored as a small PNG (max 600 x 240) so bills stay light.
 export const normaliseLogo = async (logo) => {
   if (logo === '' || logo === null) return '';
@@ -147,6 +159,7 @@ const normaliseStamp = async (stamp) => {
 
 export const updateCompanySettings = async (req, res, next) => {
   try {
+    if (req.body.licenceRenewalDate !== undefined) req.body.licenceRenewalDate = cleanRenewalDate(req.body.licenceRenewalDate);
     if (req.body.logo !== undefined) req.body.logo = await normaliseLogo(req.body.logo);
     if (req.body.stamp !== undefined) req.body.stamp = await normaliseStamp(req.body.stamp);
     // The GSTIN says which state we are registered in, so the state code and printed place of supply follow it.

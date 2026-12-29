@@ -39,6 +39,7 @@ const companySettingsSchema = new mongoose.Schema(
     emailId: { type: String, default: '' },
     panNo: { type: String, default: '' },
     rbiLicenseNo: { type: String, default: '' },
+    licenceRenewalDate: { type: String, default: '' }, // YYYY-MM-DD; the app reminds the company from 3 months before (licenceReminder.js)
     licenceCategory: { type: String, default: '' }, // printed under the name on the corporate memo
     rbiLocation: { type: String, default: '' }, // RBI regional office that issued the licence
     cinNo: { type: String, default: '' }, // Company Identification Number, printed in the memo footer

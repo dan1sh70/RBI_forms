@@ -29,6 +29,7 @@ import {
   upsertCurrency,
   getCompanySettings,
   updateCompanySettings,
+  getLicenceReminder,
   listStaff,
   createStaff,
   updateStaffStatus,
@@ -154,6 +155,7 @@ router.put('/currencies/:id', requirePermission('rates.edit'), upsertCurrency);
 
 router.get('/settings/company', getCompanySettings);
 router.put('/settings/company', authorize('admin'), updateCompanySettings);
+router.get('/licence-reminder', getLicenceReminder);
 
 // Staff & Audit (Admin only)
 router.get('/staff', authorize('admin'), listStaff);

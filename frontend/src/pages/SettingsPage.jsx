@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import LogoSize from '../components/LogoSize';
 import StampSettings from '../components/StampSettings';
 import CurrencySettings from '../components/CurrencySettings';
+import { refreshLicenceReminder } from '../components/LicenceReminder';
 import { readSmallImage } from '../utils/imageUpload';
 
 export default function SettingsPage() {
@@ -96,6 +97,7 @@ export default function SettingsPage() {
     try {
       const { data } = await api.put('/settings/company', company);
       setCompany(data.settings); // show exactly what was stored
+      refreshLicenceReminder();
       toast.success('Company settings saved');
     } catch (err) {
       const tooBig = err.response?.status === 413;
@@ -164,20 +166,26 @@ export default function SettingsPage() {
             ['panNo', 'Company PAN'],
             ['rbiLicenseNo', 'RBI License No.'],
             ['licenceCategory', 'Licence category (e.g. AD Cat-II)'],
+            ['licenceRenewalDate', 'FFMC / AD licence renewal date', 'date'],
             ['rbiLocation', 'RBI Location (e.g. RBI Mumbai)'],
             ['cinNo', 'CIN'],
             ['gstRefNo', 'GST Ref No.'],
             ['contactNo', 'Contact No.'],
             ['emailId', 'Email ID'],
             ['ffmcOfficialName', 'FFMC Authorised Official']
-          ].map(([key, label]) => (
+          ].map(([key, label, type = 'text']) => (
             <div key={key}>
               <label className="block text-xs font-medium text-slate-600 mb-1">{label}</label>
               <input
+                type={type}
+                aria-label={label}
                 value={company[key] || ''}
                 onChange={(e) => setCompany({ ...company, [key]: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-200 rounded-lg"
               />
+              {key === 'licenceRenewalDate' && (
+                <p className="mt-1 text-[11px] text-slate-500">Everyone in your company sees a reminder in the app from 3 months before this date.</p>
+              )}
             </div>
           ))}
           <div className="sm:col-span-2">
