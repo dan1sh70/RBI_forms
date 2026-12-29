@@ -110,16 +110,6 @@ class Painter {
     this.page.drawLine({ start: { x: cx - 3, y: PAGE_H - cy }, end: { x: cx - 0.8, y: PAGE_H - cy - 2.6 }, thickness: 1.3, color: VALUE_INK });
     this.page.drawLine({ start: { x: cx - 0.8, y: PAGE_H - cy - 2.6 }, end: { x: cx + 3.6, y: PAGE_H - cy + 3.4 }, thickness: 1.3, color: VALUE_INK });
   }
-  // A label followed by a ruled line up to `lineEnd`, with the value written on the line.
-  field(label, x, y, lineEnd, value, { size = 9.9, valueOpts = {} } = {}) {
-    const w = this.text(label, x, y, { size });
-    const start = x + w + 3;
-    this.line(start, y + 4.5, lineEnd);
-    if (value !== undefined && value !== null && String(value) !== '') {
-      this.value(value, start + 3, y - 0.5, { maxWidth: lineEnd - start - 4, ...valueOpts });
-    }
-    return start;
-  }
   async image(pdfDoc, dataUrl, x, yTop, w, h, { resize = true } = {}) {
     if (!dataUrl || !String(dataUrl).startsWith('data:image')) return;
     try {
@@ -167,20 +157,21 @@ export const formA2Remitter = (invoice) => {
   return { name, relationship: self ? given || 'Self' : /^self$/i.test(given) ? '' : given };
 };
 
-const drawFormA2 = async (pdfDoc, page, fonts, { invoice, company = {}, warnings }) => {
-  const p = new Painter(page, fonts, warnings);
-  const cust = invoice.customerSnapshot || {};
-  const a2 = invoice.formA2 || {};
-  const X0 = 24;
-  const X1 = 571;
-  const MID = 297.6;
-  const shade = (x1, y1, x2, y2) => page.drawRectangle({ x: x1, y: PAGE_H - y2, width: x2 - x1, height: y2 - y1, color: SHADE, opacity: 0.85 });
+// The look shared by pages 2 to 4: shaded section headings over thin ruled boxes, with small labels.
+const X0 = 24;
+const X1 = 571;
+const MID = 297.6;
+const boxedForm = (p) => {
+  const bar = (y, h = 15) => {
+    p.page.drawRectangle({ x: X0, y: PAGE_H - y - h, width: X1 - X0, height: h, color: SHADE, opacity: 0.85 });
+    p.rect(X0, y, X1, y + h, 0.6);
+    return y + h;
+  };
   const section = (y, title, note) => {
-    shade(X0, y, X1, y + 15);
-    p.rect(X0, y, X1, y + 15, 0.6);
+    const end = bar(y);
     const w = p.text(title, X0 + 5, y + 7.5, { size: 8.6, bold: true });
     if (note) p.text(note, X0 + 5 + w + 6, y + 7.5, { size: 7, color: MUTED });
-    return y + 15;
+    return end;
   };
   // Boxed label and value. Every box prints even when empty, so it can be completed by hand.
   const cell = (x1, x2, y, h, label, value, { lines = 1 } = {}) => {
@@ -191,6 +182,21 @@ const drawFormA2 = async (pdfDoc, page, fonts, { invoice, company = {}, warnings
     if (lines > 1) p.wrap(value, vx, y + 8.5, x2 - vx - 4, { size: 8.2, lineGap: 9.5, maxLines: lines });
     else p.value(value, vx, y + h / 2, { size: 8.4, maxWidth: x2 - vx - 4 });
   };
+  // A full-width box holding fixed wording, one entry per printed line. Returns the bottom of the box.
+  const paragraph = (y, textLines, opts = {}) => {
+    const end = y + textLines.length * 11.5 + 8;
+    p.rect(X0, y, X1, end, 0.5);
+    textLines.forEach((t, i) => p.text(t, X0 + 6, y + 9.75 + i * 11.5, { size: 8.8, ...opts }));
+    return end;
+  };
+  return { bar, section, cell, paragraph };
+};
+
+const drawFormA2 = async (pdfDoc, page, fonts, { invoice, company = {}, warnings }) => {
+  const p = new Painter(page, fonts, warnings);
+  const cust = invoice.customerSnapshot || {};
+  const a2 = invoice.formA2 || {};
+  const { section, cell } = boxedForm(p);
 
   const lines = formA2Lines(invoice.items);
   const summary = lines.map((r) => `${r.currency} ${r.amount.toLocaleString('en-IN')}`).join(', ');
@@ -350,180 +356,188 @@ const OTHER_PURPOSES = [
 
 const drawAnnexure = (page, fonts, { invoice, warnings }) => {
   const p = new Painter(page, fonts, warnings);
+  const { bar, section, cell, paragraph } = boxedForm(p);
   const anx = invoice.annexure || {};
   const code = invoice.formA2?.purposeCode || '';
-  p.text('Annexure', 55.6, 63.4, { size: 9, bold: true });
-  const c = [45.8, 160.2, 215.8, 528.4, 548];
-  const rows = [72, 103.3, 121, 140.6, 161.5, 183, 212.6, 243.3, 263, 282.5, 475.5];
-  p.grid(c, rows, 0.9);
-  p.text('Purpose Group Name', 52, 87.6, { size: 8, bold: true });
-  p.text('Purpose', 165, 83.5, { size: 8, bold: true });
-  p.text('Code', 165, 92, { size: 8, bold: true });
-  p.text('Description', 221, 87.6, { size: 8, bold: true });
-  PURPOSES.forEach((pp, i) => {
-    const y1 = rows[i + 1];
-    const y2 = rows[i + 2];
-    const mid = (y1 + y2) / 2;
-    const groups = [].concat(pp.group || []);
-    groups.forEach((g, k) => p.text(g, 52, mid - ((groups.length - 1) * 9.4) / 2 + k * 9.4, { size: 8.2, bold: true }));
-    p.text(pp.code, 165, mid, { size: 8.4, bold: true });
+  p.text('Annexure', MID, 64, { size: 13, bold: true, align: 'center' });
+
+  // Purpose codes, with a tick against the one on Form A2
+  const c = [X0, 140, 205, 541, X1];
+  const lineGap = 9.6;
+  const top = 78;
+  const rows = [top, bar(top)];
+  ['Purpose Group Name', 'Purpose Code', 'Description'].forEach((h, i) => p.text(h, c[i] + 5, top + 7.5, { size: 7.6, bold: true }));
+  PURPOSES.forEach((pp) => {
     const t = [].concat(pp.text);
-    t.forEach((line, k) => p.text(line, 221, mid - ((t.length - 1) * 9.4) / 2 + k * 9.4, { size: 8.3, bold: true }));
-    if (pp.code === code) p.tick(538.2, mid);
+    const y1 = rows[rows.length - 1];
+    const y2 = y1 + (t.length > 1 ? 26 : 17);
+    const mid = (y1 + y2) / 2;
+    const centred = (list, x, size) => list.forEach((line, k) => p.text(line, x, mid + (k - (list.length - 1) / 2) * lineGap, { size }));
+    centred([].concat(pp.group || []), c[0] + 5, 8.2);
+    p.text(pp.code, c[1] + 5, mid, { size: 8.2, bold: true });
+    centred(t, c[2] + 5, 8.2);
+    if (pp.code === code) p.tick((c[3] + c[4]) / 2, mid);
+    rows.push(y2);
   });
-  OTHER_PURPOSES.forEach((line, i) => p.text(line.trim(), line.startsWith(' ') ? 241.5 : 233, 301 + i * 9.6, { size: 8.3, bold: true }));
-  p.text('Additional Information declared by the Applicant', 297.6, 495, { size: 10, bold: true, align: 'center' });
-  p.text('1. Details of foreign exchange required: (Specify currency & Amount)', 34, 522, { size: 10, bold: true });
-  const notes = anx.currencyNotes || (invoice.items || []).filter((i) => (i.instrument || 'CN') === 'CN').map((i) => `${i.currency} ${Number(i.peAmount).toLocaleString('en-IN')}`).join(', ');
-  const cards = anx.travelCard || (invoice.items || []).filter((i) => i.instrument === 'CARD').map((i) => `${i.currency} ${Number(i.peAmount).toLocaleString('en-IN')}`).join(', ');
-  p.field('a) Currency Notes:', 34, 541.5, 561, notes);
-  p.field('b) Travel card:', 34, 562.4, 561, cards);
-  p.line(34, 577, 561, 577, 1.4);
-  p.text('2. Purpose of Travel: (tick appropriate purpose)', 34, 593, { size: 10, bold: true });
+  const listTop = rows[rows.length - 1];
+  OTHER_PURPOSES.forEach((line, i) => p.text(line.trim(), c[2] + (line.startsWith(' ') ? 23 : 14), listTop + 10 + i * lineGap, { size: 8.2 }));
+  rows.push(listTop + 20 + (OTHER_PURPOSES.length - 1) * lineGap);
+  p.grid(c, rows, 0.5);
+
+  let y = rows[rows.length - 1] + 18;
+  p.text('Additional Information declared by the Applicant', MID, y, { size: 10, bold: true, align: 'center' });
+  const H = 19;
+  const amounts = (instrument) => (invoice.items || []).filter((i) => (i.instrument || 'CN') === instrument).map((i) => `${i.currency} ${Number(i.peAmount).toLocaleString('en-IN')}`).join(', ');
+  y = section(y + 11, '1. Details of foreign exchange required:', '(Specify currency & Amount)');
+  cell(X0, X1, y, H, 'a) Currency Notes:', anx.currencyNotes || amounts('CN'));
+  cell(X0, X1, y + H, H, 'b) Travel card:', anx.travelCard || amounts('CARD'));
+
+  y = section(y + 2 * H + 7, '2. Purpose of Travel:', '(tick appropriate purpose)');
   const cb = anx.purposeCheckboxes || {};
+  const option = (x1, x2, row, key, label, span = 1) => {
+    p.rect(x1, y + row * H, x2, y + (row + span) * H, 0.5);
+    const mid = y + (row + 0.5) * H;
+    p.checkbox(x1 + 6, mid, Boolean(cb[key]));
+    return x1 + 19 + p.text(label, x1 + 19, mid, { size: 8.2 });
+  };
   [
-    ['leisureTravel', 'Leisure Travel', 36, 610],
-    ['higherStudies', 'Higher Studies', 36, 624.6],
-    ['employment', 'Employment*', 36, 639],
-    ['emigration', 'Emigration*', 36, 652.7],
-    ['medicalTreatment', 'Medical Treatment abroad', 36, 667],
-    ['filmShooting', 'Film Shooting', 307, 610],
-    ['crewWages', 'Disbursement of Crew Wages', 307, 624.6],
-    ['others', 'Others (Specify)', 307, 639]
-  ].forEach(([k, label, x, y]) => {
-    p.checkbox(x, y, Boolean(cb[k]));
-    p.text(label, x + 12, y, { size: 9.6 });
-  });
-  p.line(304, 654, 566);
-  p.value(cb.othersSpecify, 310, 649, { maxWidth: 250 });
-  p.text('Name and address of the hospital where the treatment is proposed to be undertaken:', 49, 679, { size: 9.6 });
-  p.line(34, 703, 566);
-  p.line(34, 719.4, 566);
-  p.wrap(anx.hospitalNameAddress, 38, 697.5, 525, { size: 8.5, lineGap: 16.4, maxLines: 2 });
-  p.text('I undertake to submit statement of expenses incurred for medical treatment, with necessary supporting, as stipulated by', 34, 740, { size: 9.6 });
-  p.text('Reserve Bank of India within 15 days of my return to India.', 34, 752, { size: 9.6 });
-  p.line(34, 765, 566, 765, 1.4);
-  p.text('*iii & iv Foreign exchange to be released only prior to first departure from India (reload of cards not allowed)', 34, 777, { size: 9.6, bold: true });
+    ['leisureTravel', 'Leisure Travel'],
+    ['higherStudies', 'Higher Studies'],
+    ['employment', 'Employment*'],
+    ['emigration', 'Emigration*'],
+    ['medicalTreatment', 'Medical Treatment abroad']
+  ].forEach(([key, label], i) => option(X0, MID, i, key, label));
+  option(MID, X1, 0, 'filmShooting', 'Film Shooting');
+  option(MID, X1, 1, 'crewWages', 'Disbursement of Crew Wages');
+  const othersX = option(MID, X1, 2, 'others', 'Others (Specify)', 3) + 6;
+  p.wrap(cb.othersSpecify, othersX, y + 2.5 * H, X1 - othersX - 5, { size: 8.2, lineGap: 11, maxLines: 4 });
+  y += 5 * H;
+
+  p.rect(X0, y, X1, y + 42, 0.5);
+  p.text('Name and address of the hospital where the treatment is proposed to be undertaken:', X0 + 5, y + 9.5, { size: 7.6 });
+  p.wrap(anx.hospitalNameAddress, X0 + 5, y + 22, X1 - X0 - 10, { size: 8.4, lineGap: 11, maxLines: 2 });
+  y = paragraph(y + 42, [
+    'I undertake to submit statement of expenses incurred for medical treatment, with necessary supporting, as stipulated by',
+    'Reserve Bank of India within 15 days of my return to India.'
+  ]);
+  paragraph(y, ['*iii & iv Foreign exchange to be released only prior to first departure from India (reload of cards not allowed)'], { bold: true });
 };
 
 // ---------------- Page 4: FEMA declaration ----------------
-const drawFema = async (pdfDoc, page, fonts, { invoice, company, lrsHistory = [], warnings }) => {
+const drawFema = async (pdfDoc, page, fonts, { invoice, company, lrsHistory = [], warnings, anchors = {} }) => {
   const p = new Painter(page, fonts, warnings);
+  const { section, cell, paragraph } = boxedForm(p);
   const cust = invoice.customerSnapshot || {};
   const fema = invoice.femaDeclaration || {};
   const pay = fema.paymentDetails || {};
-  const S = 9.8;
-  const x = 25;
-  p.text('Declaration under section 10 (5) of FEMA 1999', 297.6, 50.4, { size: 11.5, bold: true, align: 'center', underline: true });
-  [
+  const S = 8.8;
+  const H = 20;
+  const gap = 8;
+  p.text('Declaration under section 10 (5) of FEMA 1999', MID, 64, { size: 13, bold: true, align: 'center' });
+  let y = paragraph(78, [
     'I hereby declare that the transaction, the details of which are specifically mentioned above and the purpose thereof will not',
     'involve and is not designed for the purpose of any contravention or evasion of the provisions of the Foreign Exchange',
     'Management Act 1999 or any rule, regulation, notification, direction or order issued there under.'
-  ].forEach((t, i) => p.text(t, x, 76.5 + i * 12.8, { size: S }));
-  p.text('2. Details of the remittances made/transactions effected under the LRS in the current financial year (April-March)', x, 129, { size: S });
+  ]);
 
   // LRS history: this customer's earlier purchases this year (from our own books)
-  const c = [25, 67.4, 106.6, 161.5, 573];
-  const rowsShown = lrsHistory.length > 2 ? 1 : Math.max(1, lrsHistory.length);
-  const rowH = 26.8 / rowsShown;
-  const rows = [143, 176.6];
-  for (let i = 0; i < rowsShown; i++) rows.push(rows[rows.length - 1] + rowH);
-  p.grid(c, rows, 0.9);
-  p.text('Sl.', 29, 154, { size: S, bold: true });
-  p.text('No', 29, 165, { size: S, bold: true });
-  p.text('Date', 74, 159.8, { size: S, bold: true });
-  p.text('Amount', 112, 159.8, { size: S, bold: true });
-  p.text('Name and Address of AD Branch/FFMC through which the transaction has been', 166, 154, { size: S, bold: true });
-  p.text('effected', 166, 165, { size: S, bold: true });
+  y = section(y + gap, '2. Details of the remittances made/transactions effected under the LRS in the current financial year (April-March)');
+  const c = [X0, 60, 125, 190, X1];
   const ffmc = `${company.companyName || ''}, ${company.address || ''}`;
+  const usd = (n) => `USD ${Math.round(Number(n || 0)).toLocaleString('en-IN')}`;
+  let history = lrsHistory.map((h, i) => [i + 1, fmtDate(h.date), usd(h.usd), `${h.invoiceNumber}, ${ffmc}`]);
   if (lrsHistory.length > 2) {
     const total = lrsHistory.reduce((s, h) => s + Number(h.usd || 0), 0);
-    const y = rows[1] + rowH / 2;
-    p.value(`1-${lrsHistory.length}`, 29, y, { size: 7.5 });
-    p.value(`${fmtDate(lrsHistory[0].date)} on`, 69, y, { size: 6.5 });
-    p.value(`USD ${Math.round(total).toLocaleString('en-IN')}`, 109, y, { size: 7 });
-    p.value(`${lrsHistory.length} purchases from ${ffmc}`, 165, y, { size: 7, maxWidth: 404 });
-  } else if (lrsHistory.length) {
-    lrsHistory.forEach((h, i) => {
-      const y = rows[i + 1] + rowH / 2;
-      p.value(i + 1, 29, y, { size: 7.5 });
-      p.value(fmtDate(h.date), 69, y, { size: 6.8 });
-      p.value(`USD ${Math.round(h.usd).toLocaleString('en-IN')}`, 109, y, { size: 7 });
-      p.value(`${h.invoiceNumber}, ${ffmc}`, 165, y, { size: 7, maxWidth: 404 });
-    });
-  } else {
-    p.value('NIL', 165, rows[1] + rowH / 2, { size: 8 });
-  }
+    history = [[`1-${lrsHistory.length}`, `${fmtDate(lrsHistory[0].date)} on`, usd(total), `${lrsHistory.length} purchases from ${ffmc}`]];
+  } else if (!lrsHistory.length) history = [['', '', '', 'NIL']];
+  const rows = [y, y + 14];
+  history.forEach(() => rows.push(rows[rows.length - 1] + H));
+  p.grid(c, rows, 0.5);
+  ['Sl. No', 'Date', 'Amount', 'Name and Address of AD Branch/FFMC through which the transaction has been effected'].forEach((h, i) => p.text(h, c[i] + 5, y + 7, { size: 7.4, bold: true }));
+  history.forEach((cells, ri) => {
+    const mid = rows[ri + 1] + H / 2;
+    cells.slice(0, 3).forEach((v, i) => p.value(v, c[i] + 5, mid, { size: 7.6, maxWidth: c[i + 1] - c[i] - 8 }));
+    // A long address takes a second line instead of being cut.
+    const room = X1 - c[3] - 10;
+    const long = p.width(upper(cells[3]), 7.6) > room;
+    p.wrap(cells[3], c[3] + 5, long ? mid - 4.3 : mid, room, { size: 7.6, lineGap: 8.6, maxLines: 2 });
+  });
+  y = rows[rows.length - 1];
 
-  [
+  y = paragraph(y, [
     '3. The total amount of foreign exchange purchased from or remitted through, all sources in India during this financial year',
     'including this application is within USD 2,50,000 the annual limit prescribed by Reserve Bank of India for the said purpose',
     'and certify that the foreign exchange will not be used for prohibited purposes.'
-  ].forEach((t, i) => p.text(t, x, 220.5 + i * 12.6, { size: S }));
-  p.text('4. The address appearing on my Passport is my correct permanent address OR I am submitting separate address proof.', x, 273.4, { size: S });
-  p.text('5. I am neither a Politically Exposed Person (PEP) nor related to any of the PEPs.', x, 295.6, { size: S });
-  p.text('Declaration by Foreign Passport Holder', x, 321.8, { size: S, bold: true });
+  ]);
+  y = paragraph(y, ['4. The address appearing on my Passport is my correct permanent address OR I am submitting separate address proof.']);
+  y = paragraph(y, ['5. I am neither a Politically Exposed Person (PEP) nor related to any of the PEPs.']);
 
-  // 6. Only for a foreign passport holder
+  // 6. Only for a foreign passport holder. The blanks are measured, so the wording fills the box.
+  y = section(y + gap, 'Declaration by Foreign Passport Holder');
   const foreign = cust.nationality && !/^indian?$/i.test(String(cust.nationality).trim());
-  // 6. lines are laid out by measuring, so the right edge lines up like the printed form
-  const w6 = p.text('6. I.', x, 344.7, { size: S });
-  const tail = '(Country name) Passport';
-  const tailW = p.width(tail, S);
-  p.text(tail, 573, 344.7, { size: S, align: 'right' });
-  const holder = ', holder of';
-  const hW = p.width(holder, S);
-  const l1s = x + w6 + 4;
-  const l1e = 222;
-  p.line(l1s, 349, l1e);
-  p.text(holder, l1e + 1, 344.7, { size: S });
-  p.line(l1e + hW + 5, 349, 573 - tailW - 4);
-  const wNo = p.text('No.', x, 357.7, { size: S });
-  p.line(x + wNo + 4, 362, 220);
-  p.text('(hereby declare that I am permanently resident in India and not availing of', 224, 357.7, { size: S });
-  p.text('facilities for remittance of my Salary, Savings etc., abroad in terms of the existing regulations under FEMA 1999.', x, 370.8, { size: S });
-  if (foreign) {
-    p.value(cust.fullName, l1s + 3, 343.5, { size: 8, maxWidth: l1e - l1s - 4 });
-    p.value(cust.nationality, l1e + hW + 8, 343.5, { size: 8, maxWidth: 573 - tailW - l1e - hW - 14 });
-    p.value(cust.passportNumber, x + wNo + 7, 356.5, { size: 8, maxWidth: 160 });
-  }
-  p.line(25, 397, 573, 397, 1.2);
+  const x = X0 + 6;
+  const right = X1 - 6;
+  p.rect(X0, y, X1, y + 50, 0.5);
+  const blank = (x1, x2, ly, value) => {
+    p.line(x1, ly + 4.5, x2, ly + 4.5, 0.5);
+    if (foreign) p.value(value, x1 + 3, ly - 0.5, { size: 8.4, maxWidth: x2 - x1 - 4 });
+  };
+  const l1 = y + 11;
+  const l2 = y + 25.5;
+  const nameEnd = 235;
+  const w6 = p.text('6. I.', x, l1, { size: S });
+  blank(x + w6 + 4, nameEnd, l1, cust.fullName);
+  const wHolder = p.text(', holder of', nameEnd + 1, l1, { size: S });
+  const wTail = p.text('(Country name) Passport', right, l1, { size: S, align: 'right' });
+  blank(nameEnd + wHolder + 5, right - wTail - 4, l1, cust.nationality);
+  const wNo = p.text('No.', x, l2, { size: S });
+  const wResident = p.text('(hereby declare that I am permanently resident in India and not availing of', right, l2, { size: S, align: 'right' });
+  blank(x + wNo + 4, right - wResident - 4, l2, cust.passportNumber);
+  p.text('facilities for remittance of my Salary, Savings etc., abroad in terms of the existing regulations under FEMA 1999.', x, y + 40, { size: S });
+  y += 50;
 
-  p.text('Payment details', x, 416.6, { size: 12, bold: true });
-  const mid = 299.5;
-  const end = 571;
-  const cashInr = pay.cash || (Number(invoice.payment?.cashInr) > 0 ? `Rs. ${money(invoice.payment.cashInr)}` : '');
-  p.field('a) Cash', x, 440, mid, cashInr, { size: S });
-  p.field('PAN No: (Remitter)', 304, 440, end, pay.remitterPan || invoice.paidByPan || cust.panNumber, { size: S });
-  p.field('b) Cheque/DD No:', x, 469, mid, pay.chequeDdNo || (Number(invoice.payment?.chequeInr) > 0 ? `(Rs. ${money(invoice.payment.chequeInr)})` : ''), { size: S });
-  p.field('(Bank Name & Branch)', 304, 469, end, pay.bankNameBranch, { size: S });
-  p.field('Dated', x, 491, mid, pay.dated, { size: S });
-  p.field('drawn on', 304, 491, end, pay.drawnOn, { size: S });
-  p.field('c) Credit/Debit Card No:', x, 515, mid, pay.cardNo || (Number(invoice.payment?.cardInr) > 0 ? `(Rs. ${money(invoice.payment.cardInr)})` : ''), { size: S });
+  y = section(y + gap, 'Payment details');
+  const pair = (label1, v1, label2, v2) => {
+    cell(X0, MID, y, H, label1, v1);
+    cell(MID, X1, y, H, label2, v2);
+    y += H;
+  };
   // Fill the obvious ones from the bill so the counter doesn't have to type them
+  const paid = invoice.payment || {};
+  const rupees = (n) => (Number(n) > 0 ? `Rs. ${money(n)}` : '');
+  const bracketed = (n) => (rupees(n) ? `(${rupees(n)})` : '');
   const payer = invoice.paidByName || cust.fullName || '';
-  p.field('Name of card holder', 304, 515, end, pay.cardHolderName || (Number(invoice.payment?.cardInr) > 0 ? payer : ''), { size: S });
-  p.field('d) Bank transfer from account of:', x, 541.5, end, pay.bankTransferFrom || (Number(invoice.payment?.bankTransferInr) > 0 ? `${payer} (Rs. ${money(invoice.payment.bankTransferInr)})` : ''), { size: S });
-  p.line(25, 565, 573);
-  const wd1 = p.text('Date:', x, 596, { size: S });
-  p.value(fema.declarationDate || fmtDate(invoice.invoiceDate), x + wd1 + 5, 595.6, { size: 8.5 });
-  p.text('Signature of Customer', 571, 596, { size: S, align: 'right' });
-  await p.image(pdfDoc, invoice.signatures?.customerSignature, 470, 570, 100, 20);
-  p.line(25, 605, 573);
+  pair('a) Cash', pay.cash || rupees(paid.cashInr), 'PAN No: (Remitter)', pay.remitterPan || invoice.paidByPan || cust.panNumber);
+  pair('b) Cheque/DD No:', pay.chequeDdNo || bracketed(paid.chequeInr), '(Bank Name & Branch)', pay.bankNameBranch);
+  pair('Dated', pay.dated, 'drawn on', pay.drawnOn);
+  pair('c) Credit/Debit Card No:', pay.cardNo || bracketed(paid.cardInr), 'Name of card holder', pay.cardHolderName || (rupees(paid.cardInr) ? payer : ''));
+  cell(X0, X1, y, H, 'd) Bank transfer from account of:', pay.bankTransferFrom || (rupees(paid.bankTransferInr) ? `${payer} ${bracketed(paid.bankTransferInr)}` : ''));
+  y += H;
 
-  p.text('Certificate by the Full-Fledged Money Changer', 297.6, 623, { size: 10.5, bold: true, align: 'center', underline: true });
-  p.text('This is to certify that the remittance is not being made by /to ineligible entities and that the remittance is in conformity with', x, 648.8, { size: S });
-  p.text('the instructions issued by the Reserve Bank from time to time under the scheme.', x, 661.8, { size: S });
-  p.line(25, 685, 573);
-  const w = p.text('Name and designation of the authorized official:', x, 703, { size: S });
-  p.value(fema.ffmcOfficialNameDesignation || company.ffmcOfficialName, x + w + 6, 702.6, { size: 8, maxWidth: 540 - w });
-  const wd2 = p.text('Date:', x, 747, { size: S });
-  p.value(fema.ffmcDate || fmtDate(invoice.invoiceDate), x + wd2 + 5, 746.6, { size: 8.5 });
-  const wp = p.text('Place:', 260, 747, { size: S });
-  p.value(fema.ffmcPlace || company.ffmcPlace, 260 + wp + 5, 746.6, { size: 8.5 });
+  // Date on the left and a signature line on the right, as on Form A2
+  const signature = async (h, date, image) => {
+    p.rect(X0, y, X1, y + h, 0.5);
+    const w = p.text('Date:', x, y + h - 9, { size: 8 });
+    p.value(date, x + w + 4, y + h - 9, { size: 8.4 });
+    await p.image(pdfDoc, image, 420, y + h - 39, 120, 22);
+    p.line(400, y + h - 16, X1 - 8, y + h - 16, 0.5);
+    p.text('Signature of Customer', (400 + X1 - 8) / 2, y + h - 9, { size: 8, bold: true, align: 'center' });
+    y += h;
+  };
+  await signature(50, fema.declarationDate || fmtDate(invoice.invoiceDate), invoice.signatures?.customerSignature);
+
+  y = section(y + gap, 'Certificate by the Full-Fledged Money Changer');
+  y = paragraph(y, [
+    'This is to certify that the remittance is not being made by /to ineligible entities and that the remittance is in conformity with',
+    'the instructions issued by the Reserve Bank from time to time under the scheme.'
+  ]);
+  cell(X0, X1, y, H, 'Name and designation of the authorized official:', fema.ffmcOfficialNameDesignation || company.ffmcOfficialName);
+  y += H;
   // The printed form says "Signature of Customer" here too; it is where the FFMC official signs.
-  p.text('Signature of Customer', 571, 747, { size: S, align: 'right' });
-  await p.image(pdfDoc, invoice.signatures?.ffmcOfficialSignature || invoice.signatures?.authorisedSignatory, 470, 720, 100, 20);
+  await signature(76, fema.ffmcDate || fmtDate(invoice.invoiceDate), invoice.signatures?.ffmcOfficialSignature || invoice.signatures?.authorisedSignatory);
+  const wp = p.text('Place:', 200, y - 9, { size: 8 });
+  p.value(fema.ffmcPlace || company.ffmcPlace, 204 + wp, y - 9, { size: 8.4, maxWidth: 190 - wp });
+  anchors.officialSignLine = y - 16;
 };
 
 // A large, faint company logo with the company name under it, drawn first so it sits behind the bill.
@@ -976,7 +990,7 @@ export const stampBox = (position, pageKey, wanted, anchors = {}) => {
   const box = (x, y) => ({ x, y, size });
   if (position === 'signatory') {
     if (pageKey === 'page1' && anchors.signatoryTop) return box(504 - size / 2, anchors.signatoryTop - size * 0.55);
-    if (pageKey === 'page4') return box(500 - size / 2, 740 - size);
+    if (pageKey === 'page4') return box(481.5 - size / 2, (anchors.officialSignLine || 740) - size);
     return box(PAGE_W - margin - size, bottomY);
   }
   if (position === 'bottom-left') return box(margin, bottomY);

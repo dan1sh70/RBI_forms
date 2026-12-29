@@ -47,3 +47,28 @@ test('The PNR number is kept on the bill, and Form A2 still draws with it', asyn
     assert.deepEqual(await draw({ formA2: { airlineTicketNo: 'SINGAPORE AIRLINES - 6181234567890', pnrNo, dateOfTravel: '2026-12-28' } }), []);
   }
 });
+
+test('The Annexure and the declaration draw whole, blank or filled in, with a long address', async () => {
+  const company = { companyName: 'Test FX', address: '12 Sample Street, Sample Nagar, Near Sample Garden, Kolkata, West Bengal 700001' };
+  const filled = {
+    invoiceDate: '2026-12-27T06:00:00Z',
+    items: [item('USD', 'CN', 500, 93.5), item('EUR', 'CARD', 1200, 101)],
+    customerSnapshot: { fullName: 'Asha Rao', nationality: 'German', passportNumber: 'X0000000' },
+    annexure: { purposeCheckboxes: { others: true, othersSpecify: 'Attending a family wedding' }, hospitalNameAddress: 'Sample General Hospital, 100 Example Road, Bangkok 10110, Thailand' },
+    payment: { cashInr: 40000, cardInr: 30000, bankTransferInr: 78000 }
+  };
+  const lrsHistory = [1, 2, 3].map((n) => ({ date: `2026-0${n + 4}-10`, invoiceNumber: `INV/2026-27/000${n}`, usd: 1000 }));
+  for (const invoice of [{}, filled]) {
+    for (const count of [0, 1, 2, 3]) {
+      const pdfDoc = await PDFDocument.create();
+      const fonts = await embedBillFonts(pdfDoc);
+      const warnings = [];
+      const anchors = {};
+      for (const key of ['page3', 'page4']) {
+        await PAGE_DRAWERS[key](pdfDoc, pdfDoc.addPage([PAGE_W, PAGE_H]), fonts, { invoice, company, lrsHistory: lrsHistory.slice(0, count), warnings, anchors });
+      }
+      assert.deepEqual(warnings, []);
+      assert.ok(anchors.officialSignLine < PAGE_H - 30, 'the last signature stays on the page');
+    }
+  }
+});
