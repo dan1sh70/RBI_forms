@@ -21,9 +21,12 @@ const draw = async (kind, company, inv = invoice()) => {
   const drawn = [];
   const original = page.drawImage.bind(page);
   page.drawImage = (img, o) => { drawn.push(o); return original(img, o); };
+  const texts = [];
+  const originalText = page.drawText.bind(page);
+  page.drawText = (str, o) => { texts.push({ str, mid: o.x + o.font.widthOfTextAtSize(str, o.size) / 2, left: o.x, y: o.y }); return originalText(str, o); };
   const anchors = {};
   await PAGE_DRAWERS[kind](pdf, page, await embedBillFonts(pdf), { invoice: inv, company: { companyName: 'Test Forex', ...company }, warnings: [], anchors });
-  return { logo: drawn.find((o) => !o.opacity), end: anchors.contentBottom };
+  return { logo: drawn.find((o) => !o.opacity), end: anchors.contentBottom, texts };
 };
 
 test('without a chosen size the logo keeps its normal size and place', () => {
@@ -62,4 +65,35 @@ test('on a very full bill the logo gives way so the bill stays on one page', asy
   const large = await draw('page1', { logo, logoSize: 200 }, full);
   assert.ok(large.end <= Math.max(PAGE_H - 20, normal.end), `ends at ${large.end}, normal ${normal.end}`);
   assert.ok(large.logo.height >= 82 - 0.01);
+});
+
+const details = { address: 'Kolkata', contactNo: '9000000000', emailId: 'a@example.com' };
+const header = (r) => ['TEST FOREX', 'KOLKATA', 'Ph: 9000000000   |   Email: a@example.com']
+  .map((str) => r.texts.filter((t) => t.str === str).sort((a, b) => b.y - a.y)[0]); // the topmost: the watermark repeats the name
+
+test('the address and phone lines are centred under the company name', async () => {
+  const logo = await picture(600, 240);
+  for (const kind of ['page1', 'bos']) {
+    for (const company of [details, { ...details, logo }, { ...details, logo, logoSize: 200 }]) {
+      const r = await draw(kind, company);
+      const [name, address, contact] = header(r);
+      assert.ok(Math.abs(name.mid - address.mid) < 0.01 && Math.abs(name.mid - contact.mid) < 0.01, `${name.mid} ${address.mid} ${contact.mid}`);
+      if (company.logoSize !== 200) assert.ok(Math.abs(name.mid - 297.6) < 0.01, `centred at ${name.mid}`);
+      if (r.logo) assert.ok(contact.left >= r.logo.x + r.logo.width, 'text is clear of the logo');
+    }
+  }
+});
+
+test('the blank margin around a logo does not leave a gap in the header', async () => {
+  const mark = await sharp({ create: { width: 560, height: 200, channels: 3, background: '#a33' } }).png().toBuffer();
+  for (const background of ['#ffffff', { r: 0, g: 0, b: 0, alpha: 0 }]) {
+    const png = await sharp({ create: { width: 600, height: 600, channels: 4, background } }).composite([{ input: mark, left: 20, top: 200 }]).png().toBuffer();
+    const r = await draw('page1', { ...details, logo: `data:image/png;base64,${png.toString('base64')}`, logoSize: 180 });
+    // The visible mark keeps the size it had with its margin.
+    assert.ok(Math.abs(r.logo.height - (200 * 82 * 1.8) / 600) < 0.5, `height ${r.logo.height}`);
+    const plain = await draw('page1', details);
+    assert.ok(r.end - plain.end < 15, `header grew by ${r.end - plain.end}`);
+    const [name, , contact] = header(r);
+    assert.ok(Math.abs((name.y + contact.y) / 2 - (r.logo.y + r.logo.height / 2)) < 5, 'logo is level with the text');
+  }
 });

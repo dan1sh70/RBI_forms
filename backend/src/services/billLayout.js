@@ -69,10 +69,9 @@ class Painter {
   value(text, x, y, opts = {}) {
     return this.text(upper(text), x, y, { size: 8.5, color: VALUE_INK, ...opts });
   }
-  // Wrap a value over several lines; returns the number of lines used.
-  wrap(text, x, y, maxWidth, { size = 8, lineGap = 9.5, maxLines = 3, color = VALUE_INK, bold = false, align = 'left' } = {}) {
-    text = upper(text);
-    const words = safe(text).split(/\s+/).filter(Boolean);
+  // The lines a value takes when wrapped to maxWidth.
+  lines(text, maxWidth, { size = 8, bold = false } = {}) {
+    const words = safe(upper(text)).split(/\s+/).filter(Boolean);
     const lines = [];
     let cur = '';
     for (const w of words) {
@@ -83,6 +82,12 @@ class Painter {
       } else cur = next;
     }
     if (cur) lines.push(cur);
+    return lines;
+  }
+  // Wrap a value over several lines; returns the number of lines used.
+  wrap(text, x, y, maxWidth, { size = 8, lineGap = 9.5, maxLines = 3, color = VALUE_INK, bold = false, align = 'left' } = {}) {
+    text = upper(text);
+    const lines = this.lines(text, maxWidth, { size, bold });
     if (lines.length > maxLines) {
       this.warnings.push(`Text shortened: "${safe(text).slice(0, 30)}"`);
       lines.length = maxLines;
@@ -578,12 +583,25 @@ const drawWatermark = async (pdfDoc, page, fonts, company, warnings) => {
 export const LOGO_SIZE = { min: 50, max: 200, normal: 100 };
 export const logoScale = (percent) => Math.min(LOGO_SIZE.max, Math.max(LOGO_SIZE.min, Number(percent) || LOGO_SIZE.normal)) / 100;
 
-// Width and height of the logo picture, or null when there is none or it cannot be read.
-const logoDimensions = async (dataUrl) => {
+// The logo picture without the blank margin around it, or null when there is none or it cannot be read.
+// fullWidth / fullHeight are the uploaded picture's own size, which the logo size is worked out from.
+const readLogo = async (dataUrl) => {
   if (!dataUrl || !String(dataUrl).startsWith('data:image')) return null;
   try {
-    const { width, height } = await sharp(Buffer.from(String(dataUrl).split(',')[1], 'base64')).metadata();
-    return { width, height };
+    const raw = Buffer.from(String(dataUrl).split(',')[1], 'base64');
+    const { width, height } = await sharp(raw).metadata();
+    const whole = { src: dataUrl, width, height, fullWidth: width, fullHeight: height };
+    try {
+      // Flattened first, in its own step: sharp trims before it flattens, and would miss a transparent margin.
+      const flat = await sharp(raw).flatten({ background: '#ffffff' }).png().toBuffer();
+      const { info } = await sharp(flat).trim({ background: '#ffffff', threshold: 12 }).toBuffer({ resolveWithObject: true });
+      if (info.width === width && info.height === height) return whole;
+      const area = { left: Math.abs(info.trimOffsetLeft || 0), top: Math.abs(info.trimOffsetTop || 0), width: info.width, height: info.height };
+      const png = await sharp(raw).extract(area).png().toBuffer();
+      return { ...whole, src: `data:image/png;base64,${png.toString('base64')}`, width: info.width, height: info.height };
+    } catch {
+      return whole; // an all-white picture has nothing to trim to
+    }
   } catch {
     return null;
   }
@@ -592,17 +610,17 @@ const logoDimensions = async (dataUrl) => {
 // Where the logo prints: 112 x 82 points at normal size. A taller one first uses the free space above it.
 export const logoBox = (logo, scale) => {
   if (!logo) return { w: 0, h: 0, top: 26 };
-  const k = Math.min(112 / logo.width, 82 / logo.height) * scale;
+  const k = Math.min(112 / (logo.fullWidth || logo.width), 82 / (logo.fullHeight || logo.height)) * scale;
   const h = logo.height * k;
   return { w: logo.width * k, h, top: Math.max(10, Math.min(24, 96 - h)) };
 };
 
 // How far down the page a cash memo reaches with the logo at this scale.
-const cashMemoEnd = async (kind, { invoice, company, scale }) => {
+const cashMemoEnd = async (kind, { invoice, company, scale, logo }) => {
   const scratch = await PDFDocument.create();
   const anchors = {};
   await drawCashMemo(kind)(scratch, scratch.addPage([PAGE_W, PAGE_H]), await embedBillFonts(scratch), {
-    invoice: { ...invoice, signatures: {} }, company, warnings: [], anchors, measureAt: scale
+    invoice: { ...invoice, signatures: {} }, company, warnings: [], anchors, measureAt: scale, logo
   });
   return anchors.contentBottom;
 };
@@ -611,14 +629,14 @@ const cashMemoEnd = async (kind, { invoice, company, scale }) => {
  * The one-page cash memo layout. kind 'bos': the corporate Bill of Supply (GST-exempt dealer trade).
  * kind 'tax': the same clean layout as a retail Tax Invoice (the "Modern" bill template), with GST.
  */
-const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, warnings, anchors = {}, measureAt = 0 }) => {
+const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, warnings, anchors = {}, measureAt = 0, logo }) => {
   const tax = kind === 'tax';
   // measureAt: a trial run at that logo scale, only to learn where the content ends (nothing on it is kept).
-  const logo = await logoDimensions(company.logo);
+  if (logo === undefined) logo = await readLogo(company.logo);
   let scale = measureAt || logoScale(company.logoSize);
   if (!measureAt && logo) {
     // A large logo makes the header taller. On a very full bill it is reduced, never below normal, to stay on one page.
-    while (scale > 1 && (await cashMemoEnd(kind, { invoice, company, scale })) > PAGE_H - 20) scale = Math.max(1, scale - 0.1);
+    while (scale > 1 && (await cashMemoEnd(kind, { invoice, company, scale, logo })) > PAGE_H - 20) scale = Math.max(1, scale - 0.1);
   }
   // A bulk trade with an individual or corporate (not a dealer) carries GST.
   const gst = tax || Number(invoice.totalTaxes || 0) > 0;
@@ -650,24 +668,49 @@ const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, w
 
   if (!measureAt) await drawWatermark(pdfDoc, page, fonts, company, warnings);
 
-  // Header: logo left, company centred in the space beside it, bill title under it
+  // Header: logo left, company name and details centred under each other, bill title under it.
+  // They are centred on the page; when that leaves too little room beside the logo, all of them move to the space beside it.
+  const MID = 297.6;
   const box = logoBox(logo, scale);
-  if (logo && !measureAt) await p.image(pdfDoc, company.logo, X0, box.top, box.w, box.h, { resize: false });
-  const textLeft = Math.max(135, X0 + box.w + 10);
-  const textW = 535 - textLeft;
-  const cx = textLeft + textW / 2;
+  const textLeft = logo ? X0 + box.w + 10 : X0;
+  const name = upper(company.companyName);
+  const phone = company.contactNo && `Ph: ${company.contactNo}`;
+  const email = company.emailId && `Email: ${company.emailId}`;
+  const contact = [phone, email].filter(Boolean).join('   |   ');
+  const midW = 2 * (MID - textLeft);
+  const onPage =
+    p.width(name, 14, true) <= midW && p.width(upper(company.licenceCategory), 8.5, true) <= midW &&
+    p.width(contact, 7.5) <= midW && p.lines(company.address, midW).length <= 3;
+  const textW = onPage ? midW : X1 - textLeft;
+  const cx = onPage ? MID : textLeft + textW / 2;
   let nameSize = 14;
-  while (textW < 400 && nameSize > 9 && p.width(upper(company.companyName), nameSize, true) > textW) nameSize -= 0.5;
-  p.text(upper(company.companyName), 297.6, 36, { size: nameSize, bold: true, align: 'center', maxWidth: textW });
-  let hy = 51;
+  while (nameSize > 8 && p.width(name, nameSize, true) > textW) nameSize -= 0.5;
+  // Each line as [distance below the name, how to draw it at that height].
+  const lines = [[0, (y) => p.text(name, cx, y, { size: nameSize, bold: true, align: 'center', maxWidth: textW })]];
+  let next = 15;
   if (company.licenceCategory) {
-    p.text(upper(company.licenceCategory), cx, hy, { size: 8.5, bold: true, align: 'center', maxWidth: textW, color: MUTED });
-    hy += 11;
+    lines.push([next, (y) => p.text(upper(company.licenceCategory), cx, y, { size: 8.5, bold: true, align: 'center', maxWidth: textW, color: MUTED })]);
+    next += 11;
   }
-  hy += (p.wrap(company.address, cx, hy, textW, { size: 8, lineGap: 9.5, maxLines: textW < 400 ? 3 : 2, color: INK, align: 'center' }) - 1) * 9.5 + 10;
-  const contact = [company.contactNo && `Ph: ${company.contactNo}`, company.emailId && `Email: ${company.emailId}`].filter(Boolean).join('   |   ');
-  if (contact) p.text(contact, cx, hy, { size: 7.5, align: 'center', maxWidth: textW });
-  const headEnd = Math.max(98, box.top + box.h + 6, textW < 400 ? hy + 7 : 0);
+  const addressLines = Math.min(3, p.lines(company.address, textW).length);
+  if (addressLines) {
+    lines.push([next, (y) => p.wrap(company.address, cx, y, textW, { size: 8, lineGap: 9.5, color: INK, align: 'center' })]);
+    next += addressLines * 9.5 + 0.5;
+  }
+  for (const line of p.width(contact, 7.5) <= textW ? [contact] : [phone, email]) {
+    if (!line) continue;
+    lines.push([next, (y) => p.text(line, cx, y, { size: 7.5, align: 'center', maxWidth: textW })]);
+    next += 9.5;
+  }
+  // The logo and the text are level: the shorter of the two is centred on the taller one.
+  const above = 6; // from the middle of the name to its top
+  const textH = above + next - 5;
+  const top = Math.min(logo ? box.top : 28, 28);
+  const tallest = Math.max(box.h, textH);
+  const nameY = top + (tallest - textH) / 2 + above;
+  if (logo && !measureAt) await p.image(pdfDoc, logo.src, X0, top + (tallest - box.h) / 2, box.w, box.h, { resize: false });
+  lines.forEach(([dy, drawLine]) => drawLine(nameY + dy));
+  const headEnd = top + tallest + (tallest > box.h ? 9 : 6);
   p.line(X0, headEnd, X1, headEnd, 1.2);
   // Bulk dealer trades print as a Purchase Memo or a Sell Memo (a GST Bill of Supply).
   p.text(tax ? 'TAX INVOICE - CASH MEMO' : isSale ? 'SELL MEMO' : 'PURCHASE MEMO', 297.6, headEnd + 12, { size: 12, bold: true, align: 'center' });
