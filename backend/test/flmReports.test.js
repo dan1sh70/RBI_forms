@@ -75,7 +75,7 @@ test('every FLM report carries the exact name', () => {
     'FLM 7 - Surrender Statement',
     'FLM 8 - Monthly Sale Purchase Summary',
     'FLM 8 - Monthly CN Summary (New Format)',
-    'FLM 9 - Quarterly CN Summary (New Format)'
+    'Quarterly CN Summary (New Format)'
   ])
     assert.ok(titles.includes(want), want);
 });
@@ -101,7 +101,7 @@ test('transactions above USD use the threshold', async () => {
   assert.equal(low.table.rows.length, 3); // B2, B3, B5
 });
 
-test('summaries: FLM 1, FLM 2, new-format FLM 8 and FLM 9', async () => {
+test('summaries: FLM 1, FLM 2, new-format FLM 8 and quarterly CN summary', async () => {
   const f1 = (await run('flm1', { date: '2026-12-03' })).table;
   const closing = f1.rows.find((r) => r.label.startsWith('VI.'));
   assert.equal(closing.USD, 50000 + 100 - 12000);

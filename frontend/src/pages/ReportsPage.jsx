@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Download, FileSpreadsheet, Lock, Unlock, RefreshCw, Printer, DollarSign, FileArchive, ShieldAlert } from 'lucide-react';
+import { Download, FileSpreadsheet, Lock, Unlock, RefreshCw, Printer, DollarSign, CalendarRange, FileArchive, ShieldAlert } from 'lucide-react';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import PdfPreviewModal from '../components/PdfPreviewModal';
@@ -66,7 +66,7 @@ const FLM_LIST = [
   { id: 'flm7', code: 'FLM 7', name: 'Surrender Statement', period: 'range' },
   { id: 'flm8', code: 'FLM 8', name: 'Monthly Sale Purchase Summary', period: 'month', instrumentPick: true },
   { id: 'flm8n', code: 'FLM 8', name: 'Monthly CN Summary (New Format)', period: 'month' },
-  { id: 'flm9', code: 'FLM 9', name: 'Quarterly CN Summary (New Format)', period: 'quarter' },
+  { id: 'flm9', code: '', name: 'Quarterly CN Summary (New Format)', period: 'quarter' },
   { id: 'aboveusd', code: '', name: 'Transactions Above USD', period: 'range', usdPick: true }
 ];
 const istQuarter = () => {
@@ -381,7 +381,7 @@ export default function ReportsPage() {
         <div className="bg-white rounded-xl border border-slate-200 p-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1">
           {FLM_LIST.map((f) => (
             <button key={f.id} onClick={() => setFlmId(f.id)} aria-pressed={flmId === f.id} className={`report-pick ${flmId === f.id ? 'is-active' : ''}`}>
-              <span className="code">{f.code || <DollarSign className="w-3.5 h-3.5" aria-hidden="true" />}</span>
+              <span className="code">{f.code || (f.usdPick ? <DollarSign className="w-3.5 h-3.5" aria-hidden="true" /> : <CalendarRange className="w-3.5 h-3.5" aria-hidden="true" />)}</span>
               {f.name}
             </button>
           ))}

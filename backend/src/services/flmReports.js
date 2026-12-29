@@ -19,7 +19,7 @@ export const FLM_REPORTS = [
   { id: 'flm7', code: 'FLM 7', name: 'Surrender Statement', period: 'range' },
   { id: 'flm8', code: 'FLM 8', name: 'Monthly Sale Purchase Summary', period: 'month', instrumentPick: true },
   { id: 'flm8n', code: 'FLM 8', name: 'Monthly CN Summary (New Format)', period: 'month' },
-  { id: 'flm9', code: 'FLM 9', name: 'Quarterly CN Summary (New Format)', period: 'quarter' },
+  { id: 'flm9', code: '', name: 'Quarterly CN Summary (New Format)', period: 'quarter' },
   { id: 'aboveusd', code: '', name: 'Transactions Above USD', period: 'range', usdPick: true }
 ];
 
@@ -59,7 +59,7 @@ const particularsTable = (data) => ({
   }))
 });
 
-// New format: one row per currency (FLM 8 new format, FLM 9).
+// New format: one row per currency (FLM 8 new format, quarterly CN summary).
 const CURRENCY_COLUMNS = [
   { key: 'srNo', label: 'Sr.', width: 4, align: 'right' },
   { key: 'currency', label: 'Currency', width: 8 },

@@ -164,10 +164,10 @@ export const PAGES = [
     path: '/features/rbi-flm-reports',
     crumb: 'RBI FLM reports',
     updated: '2026-12-20',
-    title: 'RBI FLM Reports Software: FLM 1 to FLM 9 | HoldOnn',
+    title: 'RBI FLM Reports Software: FLM 1 to FLM 8 | HoldOnn',
     description:
-      'Prepare FLM 1 to FLM 9 from your bills and stock ledger, for one branch or all branches. View each report on screen and export it to Excel or PDF.',
-    h1: 'RBI FLM reports, from FLM 1 to FLM 9',
+      'Prepare FLM 1 to FLM 8 and a quarterly CN summary from your bills and stock ledger, for one branch or all branches. View each report on screen and export it to Excel or PDF.',
+    h1: 'RBI FLM reports, from FLM 1 to FLM 8',
     intro: 'HoldOnn builds the FLM registers and statements from issued bills and the stock ledger. Pick the branch and period, check the report on screen, then export it to Excel or PDF.',
     sections: [
       {
@@ -184,7 +184,7 @@ export const PAGES = [
             ['FLM 6', 'Bulk Sale', 'Date range'],
             ['FLM 7', 'Surrender Statement', 'Date range'],
             ['FLM 8', 'Monthly Sale Purchase Summary, and Monthly CN Summary (New Format)', 'Month'],
-            ['FLM 9', 'Quarterly CN Summary (New Format)', 'Quarter']
+            ['Quarterly', 'Quarterly CN Summary (New Format)', 'Quarter']
           ]
         }
       },
@@ -316,7 +316,7 @@ export const PAGES = [
     faqs: [
       { q: 'What is forex billing software?', a: 'Forex billing software is used by money changers to bill the purchase and sale of foreign currency. It also keeps currency stock and the records that RBI and tax rules ask for.' },
       { q: 'Does HoldOnn need to be installed?', a: 'No. HoldOnn runs in a web browser on a computer, tablet or phone. It can also be installed as an app from the browser.' },
-      { q: 'Which RBI reports does HoldOnn make?', a: 'HoldOnn makes FLM 1 to FLM 9, with export to Excel and PDF. It also has a report of transactions above a chosen US dollar amount.' },
+      { q: 'Which RBI reports does HoldOnn make?', a: 'HoldOnn makes FLM 1 to FLM 8 and a quarterly CN summary, with export to Excel and PDF. It also has a report of transactions above a chosen US dollar amount.' },
       { q: 'Can it handle several branches?', a: 'Yes. Each branch has its own counters, users and stock. Reports can be run for one branch or for the whole company.' },
       { q: 'Can staff see another branch’s bills?', a: 'No. Staff see the bills and stock of their own branch. One exception is the yearly LRS and TCS total, which is worked out by PAN across the company.' },
       { q: 'Is one company’s data separate from another’s?', a: 'Yes. Every company’s bills, customers, stock, branches and users are visible only to that company’s own users.' },

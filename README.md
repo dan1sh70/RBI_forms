@@ -43,7 +43,7 @@ Keep Coolify's own deploy on push off for this app, or code would go live withou
   - **FLM 1** Daily Summary and Balance Book (Annex IV layout), per instrument
   - **FLM 2 to FLM 7**: encashed TC balance, public purchase, bulk purchase, retail sales by passenger, bulk sale, surrender statement
   - **Registers** of purchases and sales, with the public or with ADs/FFMCs/franchisees/abroad; detail, summary by currency, or purpose-wise
-  - **FLM 8** monthly consolidated statement (due to RBI via APConnect by the 10th), also in the new CN format, and **FLM 9** quarterly CN summary
+  - **FLM 8** monthly consolidated statement (due to RBI via APConnect by the 10th), also in the new CN format, and a **quarterly CN summary**
   - **Transactions above a USD amount** you choose
   - **75% ratio** of notes sold to the public vs bought from ADs/FFMCs (RBI para 12(i)), by quarter
   - Branch-wise or consolidated (leave branch blank); Excel and PDF export of every report

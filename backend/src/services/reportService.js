@@ -47,7 +47,7 @@ export const SUMMARY_ROWS = [
 ];
 
 const r2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
-// purchaseInr / saleInr ride along for the new-format FLM 8 / FLM 9 (INR value of the period's deals).
+// purchaseInr / saleInr ride along for the new-format FLM 8 / quarterly CN summary (INR value of the period's deals).
 const emptyColumn = () => ({ ...Object.fromEntries(SUMMARY_ROWS.map((r) => [r.key, 0])), purchaseInr: 0, saleInr: 0 });
 const PURCHASE_LINES = new Set(['purchasePublic', 'purchaseAdMc', 'purchaseImport']);
 const SALE_LINES = new Set(['salePublic', 'saleAdFfmc', 'saleExport']);
