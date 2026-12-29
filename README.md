@@ -12,6 +12,15 @@ A production-oriented MERN stack platform for managing customers, foreign exchan
 3. Start backend: `npm run dev:backend`
 4. Start frontend: `npm run dev:frontend`
 
+## Going live
+
+Every push to `main` that passes the tests goes live on holdonn.com (`.github/workflows/ci.yml`, job *Deploy to holdonn.com*). The job asks Coolify to deploy and waits until the new version answers. It does nothing until these two repository secrets exist (Settings > Secrets and variables > Actions):
+
+- `COOLIFY_WEBHOOK`: the app's *Deploy Webhook* address, from its Webhooks page in Coolify.
+- `COOLIFY_TOKEN`: a Coolify API token with only the *deploy* permission.
+
+Keep Coolify's own deploy on push off for this app, or code would go live without waiting for the tests.
+
 ## Phase 1: core billing (branch `phase1-core-billing`)
 - **Stock ledger** (`backend/src/models/StockLedger.js`): every issued bill, branch transfer, opening entry and reversal posts here, per branch, currency and instrument (notes, card, TC). Balances come only from the ledger. On first start, each currency's old `stockBalance` becomes an opening entry.
 - **All buy and sell types**: dealing with the public, AD/FFMC, RMC, franchisee or a foreign correspondent; several currencies on one bill; commission per line; buy and sell rates per currency.

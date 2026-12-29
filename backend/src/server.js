@@ -36,8 +36,10 @@ app.use(morgan('dev'));
 
 app.use('/api', apiLimiter);
 
+// startedAt changes when a new version starts: the deploy step in CI waits for that.
+const startedAt = new Date().toISOString();
 app.get('/api/health', (req, res) => {
-  res.json({ success: true, status: 'ok', timestamp: new Date().toISOString() });
+  res.json({ success: true, status: 'ok', startedAt, timestamp: new Date().toISOString() });
 });
 
 app.use('/api/auth', authRoutes);

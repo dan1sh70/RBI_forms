@@ -589,7 +589,7 @@ const logoDimensions = async (dataUrl) => {
   }
 };
 
-// Where the logo prints: 84 x 64 points at normal size. A taller one first uses the free space above it.
+// Where the logo prints: 112 x 82 points at normal size. A taller one first uses the free space above it.
 export const logoBox = (logo, scale) => {
   if (!logo) return { w: 0, h: 0, top: 26 };
   const k = Math.min(112 / logo.width, 82 / logo.height) * scale;

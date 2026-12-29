@@ -59,3 +59,32 @@ jobs:
           has /llm.txt 'location: /llms.txt'
           has /llms.txt '# HoldOnn'
           has /robots.txt 'Sitemap: https://holdonn.com/sitemap.xml'
+
+  # Every push to main that passes both jobs above goes live on holdonn.com.
+  deploy:
+    name: Deploy to holdonn.com
+    needs: [backend, frontend]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    concurrency:
+      group: deploy-live
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      # Coolify always takes the newest main. If main has moved on, the newer push deploys itself
+      # once its own tests pass, so untested code does not go live from here.
+      - name: Check that this is still the newest version
+        id: newest
+        run: |
+          head="$(git ls-remote origin refs/heads/main | cut -f1)"
+          if [ "$head" = "$GITHUB_SHA" ]; then echo "yes=true" >> "$GITHUB_OUTPUT"; else echo "::notice::Skipped: a newer push to main will deploy."; fi
+      - name: Deploy and wait for the new version
+        if: steps.newest.outputs.yes == 'true'
+        env:
+          COOLIFY_WEBHOOK: ${{ secrets.COOLIFY_WEBHOOK }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          SITE_URL: https://holdonn.com
+        run: .github/scripts/deploy.sh

@@ -28,7 +28,7 @@ const draw = async (kind, company, inv = invoice()) => {
 
 test('without a chosen size the logo keeps its normal size and place', () => {
   assert.equal(logoScale(undefined), 1);
-  assert.deepEqual(logoBox({ width: 84, height: 64 }, 1), { w: 84, h: 64, top: 26 });
+  assert.deepEqual(logoBox({ width: 112, height: 82 }, 1), { w: 112, h: 82, top: 14 });
   assert.equal(logoScale(5), 0.5);
   assert.equal(logoScale(900), 2);
 });
@@ -36,7 +36,7 @@ test('without a chosen size the logo keeps its normal size and place', () => {
 test('the chosen size changes the logo on retail and bulk bills', async () => {
   const logo = await picture(600, 240);
   for (const kind of ['page1', 'bos']) {
-    for (const [logoSize, width] of [[50, 42], [100, 84], [200, 168]]) {
+    for (const [logoSize, width] of [[50, 56], [100, 112], [200, 224]]) {
       const r = await draw(kind, { logo, logoSize });
       assert.ok(Math.abs(r.logo.width - width) < 0.01, `${kind} at ${logoSize}%: ${r.logo.width}`);
     }
@@ -47,8 +47,8 @@ test('a tall logo pushes the bill down instead of covering it', async () => {
   const logo = await picture(240, 240);
   const normal = await draw('page1', { logo, logoSize: 100 });
   const large = await draw('page1', { logo, logoSize: 200 });
-  assert.ok(Math.abs(large.logo.height - 128) < 0.01);
-  assert.ok(Math.abs(large.end - normal.end - 48) < 0.01, `moved by ${large.end - normal.end}`);
+  assert.ok(Math.abs(large.logo.height - 164) < 0.01);
+  assert.ok(Math.abs(large.end - normal.end - 78) < 0.01, `moved by ${large.end - normal.end}`);
 });
 
 test('on a very full bill the logo gives way so the bill stays on one page', async () => {
@@ -61,5 +61,5 @@ test('on a very full bill the logo gives way so the bill stays on one page', asy
   const normal = await draw('page1', { logo, logoSize: 100 }, full);
   const large = await draw('page1', { logo, logoSize: 200 }, full);
   assert.ok(large.end <= Math.max(PAGE_H - 20, normal.end), `ends at ${large.end}, normal ${normal.end}`);
-  assert.ok(large.logo.height >= 64);
+  assert.ok(large.logo.height >= 82 - 0.01);
 });
