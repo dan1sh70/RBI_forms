@@ -10,6 +10,17 @@ const webPort = Number(process.env.HOLDONN_WEB_PORT || 5180);
 const apiTarget = `http://localhost:${process.env.HOLDONN_API_PORT || 5081}`;
 
 export default defineConfig({
+  build: {
+    rollupOptions: {
+      output: {
+        // The PDF viewer's worker comes as .mjs, which nginx sends as application/octet-stream.
+        // Browsers refuse to run that, so no bill would open. As .js it gets the right type, and
+        // the new name also gets past copies that browsers already keep with the wrong type.
+        assetFileNames: ({ names }) =>
+          names?.[0]?.endsWith('.mjs') ? 'assets/[name]-[hash].js' : 'assets/[name]-[hash][extname]'
+      }
+    }
+  },
   plugins: [
     react(),
     tailwindcss(),

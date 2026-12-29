@@ -86,8 +86,11 @@ export default function PdfPreviewModal({ documentId, fileName, onClose }) {
       const data = new Uint8Array(await res.arrayBuffer());
       if (!active) return;
       task = pdfjsLib.getDocument({ data });
-      const doc = await task.promise.catch(() => {
-        throw new Error('This file is not a readable PDF. Try Download instead.');
+      const doc = await task.promise.catch((err) => {
+        // Only blame the file when it really is the file; the viewer itself can also fail to start.
+        if (err?.name === 'InvalidPDFException') throw new Error('This file is not a readable PDF. Try Download instead.');
+        console.error('PDF viewer failed', err);
+        throw new Error('The bill viewer could not start. Reload the app, or use Download.');
       });
       if (!active) return;
       setPdfDoc(doc);
