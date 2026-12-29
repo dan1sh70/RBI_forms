@@ -30,14 +30,19 @@ const lrsHistoryFor = async (invoice) => {
   return rows.map((r) => ({ date: r.invoiceDate, invoiceNumber: r.invoiceNumber, usd: r.usdEquivalent || 0 }));
 };
 
-export const generateInvoicePdf = async ({ invoice, user, selectedForms = ['page1', 'page2', 'page3', 'page4'] }) => {
+// The pages to print, always in page order whatever order they were ticked in. No choice means every page.
+export const pagesToPrint = (corporate, selectedForms) => {
+  // A corporate bill is a single-page Bill of Supply.
+  const allowed = corporate ? ['bos'] : ['page1', 'page2', 'page3', 'page4'];
+  const wanted = allowed.filter((k) => Array.isArray(selectedForms) && selectedForms.includes(k));
+  return wanted.length ? wanted : allowed;
+};
+
+export const generateInvoicePdf = async ({ invoice, user, selectedForms }) => {
   fs.mkdirSync(STORAGE_DIR, { recursive: true });
   const company = (await CompanySettings.findOne()) || {};
   const corporate = invoice.billKind === 'bill_of_supply';
-  // A corporate bill is a single-page Bill of Supply.
-  const allowed = corporate ? ['bos'] : ['page1', 'page2', 'page3', 'page4'];
-  const wanted = (Array.isArray(selectedForms) ? selectedForms : []).filter((k) => allowed.includes(k));
-  const formsToBuild = wanted.length ? wanted : allowed;
+  const formsToBuild = pagesToPrint(corporate, selectedForms);
 
   const pdfDoc = await PDFDocument.create();
   pdfDoc.setTitle(`${invoice.invoiceNumber || 'Draft bill'} - ${company.companyName || ''}`);

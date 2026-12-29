@@ -163,7 +163,8 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
 
   const [submitting, setSubmitting] = useState(false);
   const [previewDoc, setPreviewDoc] = useState(null);
-  const [selectedForms, setSelectedForms] = useState(defaults.selectedForms?.length ? defaults.selectedForms : ['page1', 'page2', 'page3', 'page4']);
+  // Every bill starts with all four pages ticked. Leaving one out is for that bill only, and is not remembered.
+  const [selectedForms, setSelectedForms] = useState(['page1', 'page2', 'page3', 'page4']);
 
   const formOptions = [
     { id: 'page1', label: 'Page 1 — Tax Invoice / Cash Memo' },
@@ -642,7 +643,7 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
 
       const invoice = invRes.data.invoice;
       const pdfRes = await api.post(`/pdfs/generate/${invoice._id}`, { selectedForms });
-      saveDefaults(DEFAULTS_KEY, { currency: usable[0].currency, instrument: usable[0].instrument, purposeCode, purposeOfVisit, selectedForms });
+      saveDefaults(DEFAULTS_KEY, { currency: usable[0].currency, instrument: usable[0].instrument, purposeCode, purposeOfVisit });
       const doc = pdfRes.data.document;
       if (issueImmediately && mode === 'next') {
         toast.success(`Issued ${invoice.invoiceNumber}. Printing…`);

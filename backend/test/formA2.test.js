@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PDFDocument } from 'pdf-lib';
 import Invoice from '../src/models/Invoice.js';
+import { pagesToPrint } from '../src/services/pdfService.js';
 import { PAGE_DRAWERS, PAGE_W, PAGE_H, embedBillFonts, formA2Lines, formA2Remitter } from '../src/services/billLayout.js';
 
 const item = (currency, instrument, peAmount, rate, per = 1) => ({ currency, instrument, peAmount, rate, per, amount: (peAmount * rate) / per });
@@ -71,4 +72,13 @@ test('The Annexure and the declaration draw whole, blank or filled in, with a lo
       assert.ok(anchors.officialSignLine < PAGE_H - 30, 'the last signature stays on the page');
     }
   }
+});
+
+test('A retail bill prints all four pages unless some are left out, always in page order', () => {
+  const all = ['page1', 'page2', 'page3', 'page4'];
+  assert.deepEqual(pagesToPrint(false), all);
+  assert.deepEqual(pagesToPrint(false, []), all);
+  assert.deepEqual(pagesToPrint(false, ['page1', 'page2', 'page4', 'page3']), all);
+  assert.deepEqual(pagesToPrint(false, ['page3', 'page1']), ['page1', 'page3']);
+  assert.deepEqual(pagesToPrint(true, all), ['bos']);
 });
