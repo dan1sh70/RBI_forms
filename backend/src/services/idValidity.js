@@ -49,19 +49,3 @@ export const validateIndianPan = (panNumber = '', fullName = '') => {
   }
   return { valid: true };
 };
-
-export const validateIndianPassport = (passportNumber = '', expiryDate = null) => {
-  const pp = String(passportNumber || '').trim().toUpperCase().replace(/\s+/g, '');
-  if (!pp) return { valid: true };
-  if (!/^[A-PR-WY][1-9][0-9]{5}[1-9]$/.test(pp)) {
-    return { valid: false, reason: 'Invalid Indian Passport format (expected 1 letter [A-Z excl. Q,X,Z], digit 1-9, 5 digits, digit 1-9)' };
-  }
-  if (expiryDate) {
-    const exp = ymdOf(expiryDate);
-    const today = ymdOf(new Date());
-    if (exp && exp < today) {
-      return { valid: false, reason: `Passport ${pp} expired on ${fmt(exp)}` };
-    }
-  }
-  return { valid: true };
-};
