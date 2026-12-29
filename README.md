@@ -3,14 +3,22 @@
 A production-oriented MERN stack platform for managing customers, foreign exchange invoices, RBI/FEMA declarations, dynamic forms, and exact 4-page A4 PDF generation.
 
 ## Architecture
-- `backend/`: Express.js, Mongoose, JWT (HTTP-only cookies), Argon2/bcrypt, `pdf-lib`, `fontkit`, `sharp`, Zod validation, modular services.
-- `frontend/`: React + Vite + Tailwind CSS + React Router + Axios + React Hook Form + Zod + Lucide React + PDF.js (`pdfjs-dist`).
+- `backend/`: Express.js, Mongoose, JWT (HTTP-only cookies), bcrypt, `pdf-lib`, `fontkit`, `sharp`, `tesseract.js`, Zod validation, modular services.
+- `frontend/`: React + Vite + Tailwind CSS + React Router + Axios + React Hook Form + Zod + Lucide React + PDF.js (`pdfjs-dist`). Installable as an app (PWA).
 
 ## Setup
-1. Configure `backend/.env` (see `backend/.env.example`).
+Needs Node.js 22 (the version CI and the Docker images use).
+
+1. Copy `backend/.env.example` to `backend/.env` and fill it in. Never commit `.env`.
 2. Run `npm run install:all`.
-3. Start backend: `npm run dev:backend`
-4. Start frontend: `npm run dev:frontend`
+3. Start backend: `npm run dev:backend` (port 5081)
+4. Start frontend: `npm run dev:frontend`, then open http://localhost:5180
+
+If MongoDB is not reachable at `MONGODB_URI`, the backend starts an embedded one that keeps its data in `backend/.mongodb-data`.
+
+Tests: `npm --prefix backend test`. Frontend build: `npm run build:frontend`. CI runs both on every push and pull request to `main`.
+
+`docker-compose.yml` runs MongoDB, the backend and the frontend (nginx) together. Bills (PDFs) and the database are kept in volumes.
 
 ## Going live
 
@@ -27,28 +35,34 @@ Keep Coolify's own deploy on push off for this app, or code would go live withou
 - **GST** on the value of supply from CGST Rule 32(2)(b) plus commission, at 18% (CGST + SGST, or IGST across states).
 - **TCS** on sales to the public above the yearly per-PAN threshold, by purpose; rules are editable under Settings > TCS Rules.
 - **Full pax KYC** with PAN, payer PAN, mobile, DOB, PIN and passport checks; Aadhaar seeding status; TCS exemption with remarks; risk category.
-- **Reversal** of issued bills (admin only) with a reason, and **cancel** for drafts.
+- **Reversal** of issued bills (admin, or a manager in their own branch) with a reason, and **cancel** for drafts.
 - New screen: **Currency Stock**. New API: `POST /api/invoices/preview`, `POST /api/invoices/:id/reverse`, `POST /api/invoices/:id/cancel`, `/api/stock/*`, `/api/tcs-rules`.
-- Tests: `npm --prefix backend test`.
 
 ## Phase 2: RBI reports
 - **RBI Reports** screen (`/reports`), built from the stock ledger and bills:
   - **FLM 1** Daily Summary and Balance Book (Annex IV layout), per instrument
+  - **FLM 2 to FLM 7**: encashed TC balance, public purchase, bulk purchase, retail sales by passenger, bulk sale, surrender statement
   - **Registers** of purchases and sales, with the public or with ADs/FFMCs/franchisees/abroad; detail, summary by currency, or purpose-wise
-  - **FLM 8** monthly consolidated statement (due to RBI via APConnect by the 10th)
+  - **FLM 8** monthly consolidated statement (due to RBI via APConnect by the 10th), also in the new CN format, and **FLM 9** quarterly CN summary
+  - **Transactions above a USD amount** you choose
   - **75% ratio** of notes sold to the public vs bought from ADs/FFMCs (RBI para 12(i)), by quarter
   - Branch-wise or consolidated (leave branch blank); Excel and PDF export of every report
 - **Day-end close**: locks a branch's day (no issuing, reversing or stock moves dated that day); admin reopens with a reason. Closing stock is snapshotted.
 - Reversed bills net out of FLM totals and are listed, struck through, in the registers.
-- API: `/api/reports/flm1`, `/api/reports/flm8`, `/api/reports/register`, `/api/reports/sales-purchase-ratio` (add `export=xlsx|pdf`), `/api/day-close`.
+- API: `/api/reports/flm` (list), `/api/reports/flm/:id`, `/api/reports/flm1`, `/api/reports/flm8`, `/api/reports/register`, `/api/reports/sales-purchase-ratio` (add `export=xlsx|pdf`), `/api/day-close`.
 
 ## Phase 3: branches and controls
 - **Branch master** (Settings > Branches) with counters per branch. Every branch code used in bills and stock must exist. On first start, branches are created for codes already in use.
 - **Switch branch / counter** from the top bar. Users may switch to the branches listed for them (admins: any). Bills record the branch and counter.
-- **Roles and permissions** (`backend/src/services/permissions.js`): Administrator, Branch Manager, Counter Staff, Vendor/Agent. Managers reverse bills, issue for high-risk customers and reopen days, in their own branch only. Managers see all bills of their branch.
+- **Roles and permissions** (`backend/src/services/permissions.js`): Administrator, Branch Manager, Counter Staff, Vendor/Agent. Managers reverse bills, issue for high-risk customers and reopen days, in their own branch only. Managers see all bills of their branch. Only administrators see every branch; everyone else sees the branch they are working at.
 - **Financial-year lock** (Settings > Financial Years): nothing dated in a locked year can be issued, reversed or moved; unlocking needs a reason.
-- **RBI cash limits** (Settings > Cash Limits): customer cash for a journey must be below ₹50,000 (same-day bills for the PAN are added up); cash paid to a resident seller up to USD 1,000, to a foreign visitor/NRI up to USD 3,000. A payment split on the bill (cash, card, cheque, transfer); blank means all cash.
-- **Risk category**: high-risk customers' bills need a manager or admin to issue; staff save them as drafts. Warnings for Nepal/Bhutan travel, missing or expired ID, and PAN not linked to Aadhaar.
+- **RBI cash limits** (Settings > Limits & E-invoice): customer cash for a journey must be below ₹50,000 (same-day bills for the PAN are added up); cash paid to a resident seller up to USD 1,000, to a foreign visitor/NRI up to USD 3,000. A payment split on the bill (cash, card, cheque, transfer); blank means all cash.
+- **Risk category**: high-risk customers' bills need a manager or admin to issue; staff save them as drafts. Warnings for Nepal/Bhutan travel, no ID on file, and PAN not linked to Aadhaar.
+- **Expired ID** (`backend/src/services/idValidity.js`): no bill can be issued on a passport or other ID that has expired by the bill date, and an expired date cannot be entered on a customer. An ID is valid up to and including its expiry date.
+- **PAN and passport numbers**: a new customer's PAN must have a valid holder-type letter and must not have 0000 as its digits. Passport numbers are not checked for a format, because real ones were being refused.
+- **75-day passport limit** (`checkPassport75DayLimit` in `backend/src/services/complianceService.js`): a new bill is refused when the same passport already has a bill in the last 75 days and the total with the new one reaches ₹50,000. Drafts and reversed bills count; cancelled ones do not. The first bill in the 75 days is not limited by this rule.
+- **Draft editing lock**: `PUT /api/invoices/:id` is refused unless `billEditUnlocked` is on in the company's settings. It is off by default and no screen changes it yet. Drafts can still be issued or cancelled.
+- **Chartered Accountant role** (`ca`), not finished: the role and `GET /api/reports/audit-gst` exist, but no screen can give a user this role yet, and the endpoint returns the sales register, not a GST summary. For GST figures use the GST & TCS reports.
 
 ## Phase 4: going beyond
 
@@ -60,7 +74,6 @@ Keep Coolify's own deploy on push off for this app, or code would go live withou
 - **Dashboard.** Sold and bought today, 14-day chart, live stock by branch from the ledger, low-stock flags, day-close status, failed e-invoices.
 - **Send bills** by email (any SMTP server: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`) or WhatsApp (Meta Cloud API: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_NAME` for an approved utility template with a document header and body variables name, bill number, amount). Until set, the Send dialog lists what is missing. Every send is logged on the bill.
 - Tablet layout (1024px) checked on every page; Create Bill keeps the total pinned at the bottom on tablets.
-- `npm test` in `backend` runs 19 unit tests.
 
 ## GST, FIU-IND / CIMS and accounts reports
 
@@ -73,17 +86,30 @@ Three more tabs on the Reports screen (`backend/src/services/businessReports.js`
 - **Cash Book and Expenses** (`/cash-book`, `/expenses`): cash in and cash out that no bill covers (opening balance, bank deposit or withdrawal, owner's money, loans, count differences) and the running costs of the business. Voucher series CI, CO and EX per financial year. Entries are never edited, only cancelled with a reason by a manager or admin, and follow day-end close and financial year locks. They feed every Accounts report (`backend/src/services/cashEntryService.js`).
 - API: `GET /api/reports/business` (list), `GET /api/reports/business/:id` with `date`, `month` or `from`/`to`, `branchCode`, and `export=xlsx|pdf`.
 
+## Back-dated bills (late entries)
+
+For a deal that really happened on an earlier day, for example when the system was down. Off by default; an administrator turns it on in Settings > Back-dated bills, and chooses who may make them, how far back they may go (never before the current financial year) and whether they take the next number or a separate series (`INV/2026-27/L0001`).
+
+- A reason of at least 10 characters is required. The bill is marked as a late entry and audited with the real entry time and user.
+- Closed days and locked financial years stay locked, and the stock must have been there on the bill's date.
+- Screen: **Back-dated Bills** (`/bills/backdated`). Rules: `backend/src/services/backdateService.js`; API: `/api/backdate/policy`, `/api/backdate/register`.
+
 ## Printed bill layout
 
 The 4-page bill (Tax Invoice - Cash Memo, Form A2, Annexure, FEMA declaration) is drawn as vector pages in `backend/src/services/billLayout.js`, laid out like the money changer's existing printed bill. No template PDFs are needed. It adds what the paper form leaves blank: one receipt row per payment mode (cash, card, cheque, bank transfer), a tick on the chosen purpose code, the customer's earlier LRS purchases this year on the FEMA page, and the e-invoice QR for B2B bills.
 
-## Corporate billing (Bill of Supply to other dealers)
+- **One retail layout, Modern**, previewed under Bill Template (`/advanced/bill-template`). The old Classic layout was removed; companies saved with it print as Modern.
+- **Logo and stamp** (Settings > Company): the logo prints at 50% to 200% of its normal size; the stamp has a position, a size, and a choice of first page or all pages.
 
-- **Corporate Parties** (`/corporate/parties`): master of FFMCs, AD Cat-I/II banks, RMCs, franchisees and foreign correspondents (code, type, GSTIN, PAN, state code, address, contact, RBI licence, bank). Typing a GSTIN fills the PAN, state code and state.
-- **New Corporate Bill** (`/corporate/bills/new`): sale to or purchase from a party, several currencies (CN / card / TC), rate to 6 decimals, manual bill ref, place of supply, NEFT/RTGS or cheque reference. Stock moves through the same ledger and the bill lands in the dealer registers.
+## Bulk billing (Bill of Supply to other dealers)
+
+Called "bulk" on the screens and "corporate" in the code and web addresses.
+
+- **Banks & Parties** (`/corporate/parties`): master of FFMCs, AD Cat-I/II banks, RMCs, franchisees and foreign correspondents (code, type, GSTIN, PAN, state code, address, contact, RBI licence, bank). Typing a GSTIN fills the PAN, state code and state.
+- **New Bulk Bill** (`/corporate/bills/new`): sale to or purchase from a party, several currencies (CN / card / TC), rate to 6 decimals, manual bill ref, place of supply, NEFT/RTGS or cheque reference. Stock moves through the same ledger and the bill lands in the dealer registers.
 - **No GST**: inter se sale/purchase of foreign currency amongst authorised dealers is exempt (Notification 12/2017-CT(Rate), Sl. No. 27), so no tax, no TCS, no LRS and no e-invoice.
 - **Printed bill**: one A4 "BANKNOTES SELL / PURCHASE MEMO" (a Bill of Supply) laid out like the memo used by AD Cat-II dealers, with the company logo watermark. Licence category, RBI location and CIN for the header and footer are set in Settings > Company.
-- **Corporate Bills** (`/corporate/bills`): the All Bills list filtered to corporate bills, with issue, PDF, send and reverse.
+- **Bulk Bills** (`/corporate/bills`): the All Bills list filtered to bulk bills, with issue, PDF, send and reverse.
 - API: `/api/corporate-parties`; `POST /api/invoices` with `partyId` instead of `customerId`; `GET /api/invoices?billKind=bill_of_supply`.
 
 ## Licence renewal reminder
@@ -100,7 +126,8 @@ users and settings are only ever visible to its own users. The superadmin portal
 - put them on a plan (user and branch limits), start a free trial or a paid subscription,
 - renew or extend by hand (amount and payment reference are recorded), set an end date,
 - suspend and re-activate a company, add users, reset passwords, change roles,
-- see every superadmin action and each company's activity in the audit log.
+- see every superadmin action and each company's activity in the audit log,
+- add organisations (agencies) inside a company, each with its own owner login, staff and logo (`/platform/organisations`). Branches can be listed and added through `/api/platform/organisations/:id/branches`; they belong to the whole company, not only the agency, and there is no screen for this yet.
 
 When a subscription ends or a company is suspended, its users see an "Access paused"
 message at sign-in and inside the app. Nothing is deleted. Trials and subscriptions close
