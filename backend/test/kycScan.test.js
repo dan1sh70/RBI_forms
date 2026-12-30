@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseMrz, parsePan, mrzCheckDigit } from '../src/services/kycScanService.js';
+import { parseMrz, parsePan, combinePassport, combinePan, mrzCheckDigit } from '../src/services/kycScanService.js';
 
 test('MRZ check digit follows ICAO 9303 (7-3-1 weights)', () => {
   assert.equal(mrzCheckDigit('L898902C3'), '6'); // ICAO specimen passport number
@@ -57,4 +57,68 @@ test('parses an old-style PAN card and fixes an OCR slip in the number', () => {
 test('returns null when no document is found', () => {
   assert.equal(parseMrz('hello world'), null);
   assert.equal(parsePan('hello world'), null);
+});
+
+// Two code lines for an invented person, with correct check digits.
+const mrz = ({ no = 'Z1234567<', country = 'IND', dob = '870105', exp = '360304' } = {}) => {
+  const a = no + mrzCheckDigit(no);
+  const b = dob + mrzCheckDigit(dob);
+  const c = exp + mrzCheckDigit(exp);
+  const rest = `${'<'.repeat(14)}0`;
+  return `${`P<${country}KHAN<<ASARUDDIN`.padEnd(44, '<')}\n${a}${country}${b}M${c}${rest}${mrzCheckDigit(a + b + c + rest)}`;
+};
+const PRINTED = 'Surname\nKHAN\nGiven Name(s)\nASARUDDIN\n05/01/1987\n04/03/2036';
+
+test('a passport is trusted when check digits match and a second source agrees', () => {
+  const r = parseMrz(mrz());
+  assert.equal(r.composite, true);
+  const { fields, doubtful } = combinePassport([r, r], PRINTED);
+  assert.deepEqual(doubtful, []);
+  assert.equal(fields.valid, true);
+  assert.equal(fields.fullName, 'ASARUDDIN KHAN');
+});
+
+test('a passport value whose check digit fails is reported as doubtful', () => {
+  const bad = parseMrz(mrz().replace('IND870105', 'IND870106'));
+  const { doubtful } = combinePassport([bad, bad, bad], PRINTED);
+  assert.ok(doubtful.includes('dateOfBirth'));
+  assert.ok(!doubtful.includes('passportNumber'));
+});
+
+test('a name that is not printed on the page is doubtful, however often it was read', () => {
+  const r = parseMrz(mrz().replace('ASARUDDIN', 'ASARUDOIN'));
+  assert.ok(combinePassport([r, r, r, r], PRINTED).doubtful.includes('fullName'));
+});
+
+test('fillers misread as letters are dropped from a name when the page confirms the rest', () => {
+  const r = parseMrz(mrz().replace('ASARUDDIN<', 'ASARUDDINK'));
+  const { fields, doubtful } = combinePassport([r, r], PRINTED);
+  assert.equal(fields.fullName, 'ASARUDDIN KHAN');
+  assert.ok(!doubtful.includes('fullName'));
+});
+
+test('the code lines themselves do not count as the printed page', () => {
+  const r = parseMrz(mrz());
+  assert.ok(combinePassport([r, r], mrz()).doubtful.includes('fullName'));
+});
+
+test('6 and G share a check digit: a foreign number needs the printed number too', () => {
+  const r = parseMrz(mrz({ no: 'AB6123456', country: 'GBR' }));
+  assert.ok(combinePassport([r, r, r], PRINTED).doubtful.includes('passportNumber'));
+  assert.ok(!combinePassport([r, r, r], `${PRINTED}\nAB6123456`).doubtful.includes('passportNumber'));
+});
+
+test('a PAN is trusted only when the readings agree', () => {
+  const card = parsePan('Name\nASARUDDIN KHAN\nCRDPK9923Q\n05/01/1987');
+  assert.deepEqual(combinePan([card, card, card]).doubtful.filter((k) => k !== 'fatherName'), []);
+  assert.ok(combinePan([card, card], ['CRDPK9923Q', 'CRDPK9923Q', 'CRDPK9928Q']).doubtful.includes('panNumber'));
+});
+
+test('a PAN whose fifth letter does not fit the name is doubtful', () => {
+  const card = { ...parsePan('Name\nASARUDDIN KHAN\nCRDPK9923Q'), panNumber: 'CRDPX9923Q' };
+  assert.ok(combinePan([card, card, card, card]).doubtful.includes('panNumber'));
+});
+
+test('a doubled zero in a PAN is put right', () => {
+  assert.equal(parsePan('RLBPKO0726U').panNumber, 'RLBPK0726U');
 });

@@ -10,6 +10,7 @@ import { useAuth } from '../context/AuthContext';
 import BackdateCard, { useBackdatePolicy, backdateProblem, backdateReady } from '../components/BackdateCard';
 import ExpiredIdDialog from '../components/ExpiredIdDialog';
 import { todayYmd, pastExpiryMessage, expiredIdMessages } from '../utils/idExpiry';
+import ScanReview from '../components/ScanReview';
 import { enterToAdvance, focusField, loadDefaults, saveDefaults, printPdf, MOBILE_RE, PIN_RE, onlyMobileDigits } from '../utils/billSpeed';
 
 const COUNTERPARTIES = [
@@ -288,6 +289,7 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
   // A returning customer: show the KYC summary and go straight to the amount.
   const selectCustomer = (c) => {
     setMatches([]);
+    setScanReview(null);
     setEditKyc(false);
     setCustomer(c);
     setPanInput(c.panNumber || '');
@@ -420,82 +422,114 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payMode, payTotal]);
 
-  // Scan a PAN card or passport photo page: OCR runs on our server, fields are filled for the user to check.
+  // Scan a passport photo page or a PAN card. The reading is done on our server. Values it is sure of
+  // fill the empty fields; the rest wait in the review box until the staff member accepts them.
   const scanInput = useRef(null);
-  const [scanning, setScanning] = useState(false);
+  const scanDoc = useRef('passport');
+  const [scanning, setScanning] = useState('');
+  const [scanReview, setScanReview] = useState(null);
+  const startScan = (docType) => {
+    scanDoc.current = docType;
+    scanInput.current?.click();
+  };
   const shrinkImage = (file) =>
     new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => {
-        const scale = Math.min(1, 1800 / Math.max(img.width, img.height));
+        const scale = Math.min(1, 2600 / Math.max(img.width, img.height));
         const canvas = document.createElement('canvas');
         canvas.width = Math.round(img.width * scale);
         canvas.height = Math.round(img.height * scale);
-        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         URL.revokeObjectURL(img.src);
         resolve(canvas.toDataURL('image/jpeg', 0.9));
       };
       img.onerror = reject;
       img.src = URL.createObjectURL(file);
     });
+  const newScanCustomer = { country: 'India', riskCategory: 'LOW', aadhaarSeedingStatus: 'unknown' };
+  // A PAN that is sure (or accepted by the staff member): load the customer if already on file.
+  const applyPan = async (pan, extra = {}) => {
+    let existing = null;
+    try {
+      const { data: found } = await api.get(`/customers/pan/${pan}`);
+      if (found.found) existing = found.customer;
+    } catch {
+      /* lookup failure: treat as new */
+    }
+    if (existing) {
+      selectCustomer(existing);
+      return existing;
+    }
+    setPanInput(pan);
+    // Details already scanned from this customer's passport are kept.
+    setCustomer((c) => {
+      const base = c && !c._id && (!c.panNumber || c.panNumber === pan) ? c : newScanCustomer;
+      return { ...base, nationality: base.nationality || 'Indian', panNumber: pan, ...Object.fromEntries(Object.entries(extra).filter(([k, v]) => v && !base[k])) };
+    });
+    toast.success(`PAN ${pan} read.`);
+    return null;
+  };
   const handleScan = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    setScanning(true);
+    const docType = scanDoc.current;
+    const docName = docType === 'pan' ? 'PAN card' : 'passport';
+    setScanning(docType);
+    setScanReview(null);
     try {
       const image = await shrinkImage(file);
-      const { data } = await api.post('/kyc/scan', { image });
+      const { data } = await api.post('/kyc/scan', { image, docType });
       if (!data.found) {
-        toast.error('Could not read a PAN or passport in that photo. Try a sharper, straight-on photo in good light.');
+        if (data.otherDocument) toast.error(`This looks like a ${data.otherDocument === 'pan' ? 'PAN card. Use Scan PAN' : 'passport. Use Scan Passport'} instead.`);
+        else toast.error(`Could not read the ${docName}. Take the photo again: whole ${docType === 'pan' ? 'card' : 'photo page, with the two code lines at the bottom'}, flat, in focus, no glare.`, { duration: 7000 });
         return;
       }
       const f = data.fields;
-      const fillBlank = (c, patch) => {
-        const out = { ...c };
-        Object.entries(patch).forEach(([k, v]) => {
-          if (v && !out[k]) out[k] = v;
-        });
-        return out;
-      };
-      if (f.documentType === 'pan') {
-        setPanInput(f.panNumber);
-        let existing = null;
-        try {
-          const { data: found } = await api.get(`/customers/pan/${f.panNumber}`);
-          if (found.found) existing = found.customer;
-        } catch {
-          /* lookup failure: treat as new */
-        }
-        if (existing) {
-          setCustomer(existing);
-          toast.success(`PAN ${f.panNumber} read. Loaded existing customer ${existing.fullName}.`);
-        } else {
-          setCustomer((c) => fillBlank(c && c.panNumber === f.panNumber ? c : { nationality: 'Indian', country: 'India', riskCategory: 'LOW', aadhaarSeedingStatus: 'unknown', panNumber: f.panNumber }, {
-            fullName: f.fullName,
-            dateOfBirth: f.dateOfBirth
-          }));
-          toast.success(`PAN card read: ${f.panNumber}${f.fullName ? `, ${f.fullName}` : ''}. Please check the details.`);
-        }
+      const keys = docType === 'pan' ? ['panNumber', 'fullName', 'dateOfBirth'] : ['passportNumber', 'fullName', 'dateOfBirth', 'passportExpiryDate', 'nationality'];
+      const sure = Object.fromEntries(keys.filter((k) => f[k] && !data.doubtful.includes(k)).map((k) => [k, f[k]]));
+      const items = keys.filter((k) => !sure[k]).map((key) => ({ key, value: f[key] || '' }));
+      let form = customer || {};
+      if (docType === 'pan') {
+        if (sure.panNumber) {
+          const { panNumber, ...extra } = sure;
+          const keep = customer && !customer._id && (!customer.panNumber || customer.panNumber === panNumber);
+          form = (await applyPan(panNumber, extra)) || (keep ? { ...customer, panNumber } : { panNumber });
+        } else setCustomer((c) => ({ ...newScanCustomer, nationality: 'Indian', ...sure, ...Object.fromEntries(Object.entries(c || {}).filter(([, v]) => v)) }));
       } else {
-        setCustomer((c) => fillBlank(c || { country: 'India', riskCategory: 'LOW', aadhaarSeedingStatus: 'unknown', panNumber: panInput || '' }, {
-          fullName: f.fullName,
-          dateOfBirth: f.dateOfBirth,
-          nationality: f.nationality,
-          passportNumber: f.passportNumber,
-          passportExpiryDate: f.passportExpiryDate
-        }));
+        const expired = sure.passportExpiryDate && pastExpiryMessage(sure.passportExpiryDate, 'Passport', billYmd());
+        if (expired) {
+          delete sure.passportExpiryDate;
+          setExpiredMsgs([expired]);
+        }
+        setCustomer((c) => ({ ...newScanCustomer, panNumber: panInput && PAN_RE.test(panInput) ? panInput : '', ...sure, ...Object.fromEntries(Object.entries(c || {}).filter(([, v]) => v)) }));
         setKycMore(true);
-        const scanExpired = pastExpiryMessage(f.passportExpiryDate, 'Passport', billYmd());
-        if (scanExpired) setExpiredMsgs([scanExpired]);
-        else if (f.valid) toast.success(`Passport ${f.passportNumber} read and its check digits match. Add the issue date and place.`);
-        else toast(`Passport read, but some check digits do not match. Compare the fields with the passport carefully.`, { icon: '⚠️' });
       }
+      // A sure reading never replaces what the form already has: a difference is shown instead.
+      const same = (a, b) => String(a).slice(0, String(b).length).trim().toUpperCase() === String(b).trim().toUpperCase();
+      Object.entries(sure).forEach(([key, value]) => {
+        if (form[key] && !same(form[key], value)) items.push({ key, value, current: form[key] });
+      });
+      // A blank the form already holds needs no action.
+      const open = items.filter((i) => i.value || !form[i.key]);
+      setScanReview(open.length ? { docType, items: open } : null);
+      if (open.length) toast(`Some ${docName} details need your check.`, { icon: '⚠️' });
+      else if (docType === 'passport') toast.success(`Passport ${f.passportNumber} read and its check digits match. Add the issue date and place.`);
     } catch (err) {
       toast.error(err.response?.data?.message || 'Scan failed');
     } finally {
-      setScanning(false);
+      setScanning('');
     }
+  };
+  const dropReviewItem = (item) => setScanReview((r) => (r ? { ...r, items: r.items.filter((i) => i.key !== item.key) } : r));
+  const acceptReviewItem = (item) => {
+    dropReviewItem(item);
+    if (item.key === 'panNumber') applyPan(item.value);
+    else if (item.key === 'passportExpiryDate') pickExpiry(item.key, item.value, 'Passport');
+    else setCust({ [item.key]: item.value });
   };
   const dateVal = (v) => (v ? String(v).slice(0, 10) : '');
   // An expiry date already past cannot be picked: show the pop-up and clear the field.
@@ -769,18 +803,26 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
                 <Search className="w-4 h-4" />
                 Find
               </button>
-              <button
-                type="button"
-                onClick={() => scanInput.current?.click()}
-                disabled={scanning}
-                title="Take or upload a photo of a PAN card or the passport photo page"
-                className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 h-10 whitespace-nowrap bg-white border border-[#dfe5f3] text-navy-800 text-sm font-semibold rounded-xl hover:bg-navy-50 disabled:opacity-60"
-              >
-                {scanning ? <Loader2 className="w-4 h-4 animate-spin" /> : <ScanLine className="w-4 h-4" />}
-                {scanning ? 'Reading…' : 'Scan PAN / passport'}
-              </button>
+              {[
+                { id: 'passport', label: 'Scan Passport', hint: 'Take or upload a photo of the passport photo page' },
+                { id: 'pan', label: 'Scan PAN', hint: 'Take or upload a photo of the PAN card' }
+              ].map((d) => (
+                <button
+                  key={d.id}
+                  type="button"
+                  onClick={() => startScan(d.id)}
+                  disabled={Boolean(scanning)}
+                  title={d.hint}
+                  data-testid={`scan-${d.id}`}
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 h-10 whitespace-nowrap bg-white border border-[#dfe5f3] text-navy-800 text-sm font-semibold rounded-xl hover:bg-navy-50 disabled:opacity-60"
+                >
+                  {scanning === d.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <ScanLine className="w-4 h-4" />}
+                  {scanning === d.id ? 'Reading…' : d.label}
+                </button>
+              ))}
               <input ref={scanInput} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleScan} data-testid="kyc-scan-input" />
             </div>
+            <ScanReview review={scanReview} onUse={acceptReviewItem} onSkip={dropReviewItem} onRescan={() => startScan(scanReview.docType)} />
             {lastBill && customer?._id && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-teal-50 border border-teal-100 px-3 py-2 text-xs text-teal-900">
                 <span>

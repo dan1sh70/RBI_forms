@@ -152,7 +152,7 @@ export const scanKyc = async (req, res, next) => {
     const { scanDocument } = await import('../services/kycScanService.js');
     const result = await scanDocument(buffer, ['pan', 'passport'].includes(docType) ? docType : 'auto');
     await logAudit({ user: req.user, action: 'KYC_SCAN', resourceType: 'Customer', details: { documentType: result.documentType, found: result.found }, req });
-    res.json({ success: true, ...result, text: undefined });
+    res.json({ success: true, ...result });
   } catch (err) {
     next(err);
   }
