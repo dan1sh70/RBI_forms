@@ -67,7 +67,7 @@ const mrz = ({ no = 'Z1234567<', country = 'IND', dob = '870105', exp = '360304'
   const rest = `${'<'.repeat(14)}0`;
   return `${`P<${country}KHAN<<ASARUDDIN`.padEnd(44, '<')}\n${a}${country}${b}M${c}${rest}${mrzCheckDigit(a + b + c + rest)}`;
 };
-const PRINTED = 'Surname\nKHAN\nGiven Name(s)\nASARUDDIN\n05/01/1987\n04/03/2036';
+const PRINTED = 'Passport No.\nZ1234567\nSurname\nKHAN\nGiven Name(s)\nASARUDDIN\n05/01/1987\n04/03/2036';
 
 test('a passport is trusted when check digits match and a second source agrees', () => {
   const r = parseMrz(mrz());
@@ -121,4 +121,18 @@ test('a PAN whose fifth letter does not fit the name is doubtful', () => {
 
 test('a doubled zero in a PAN is put right', () => {
   assert.equal(parsePan('RLBPKO0726U').panNumber, 'RLBPK0726U');
+});
+
+test('A, K and U share a check digit: the first letter needs a second source', () => {
+  const r = parseMrz(mrz({ no: 'U1231007<' }));
+  const slip = parseMrz(mrz({ no: 'U1231007<' }).replace('U1231007', 'A1231007'));
+  assert.equal(slip.checks.passportNumber, true);
+  const page = PRINTED.replace('Z1234567', '');
+  assert.ok(combinePassport([slip, slip, slip].map((x) => ({ ...x, reader: 'page' })), page).doubtful.includes('passportNumber'));
+  assert.ok(!combinePassport([{ ...r, reader: 'page' }, { ...r, reader: 'code' }], page).doubtful.includes('passportNumber'));
+});
+
+test('an Indian number that is not one letter and seven digits is doubtful', () => {
+  const r = parseMrz(mrz({ no: 'YZ529097<' }));
+  assert.ok(combinePassport([r, r], `${PRINTED}\nYZ529097`).doubtful.includes('passportNumber'));
 });

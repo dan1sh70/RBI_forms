@@ -1,5 +1,6 @@
 import path from 'path';
 import { createRequire } from 'module';
+import { fileURLToPath } from 'url';
 import sharp from 'sharp';
 
 /**
@@ -172,10 +173,14 @@ export const combinePassport = (readings, pageText = '') => {
   }
   fields.nationality = fields.nationalityCode === 'IND' ? 'Indian' : fields.nationalityCode;
   if (doubtful.includes('nationalityCode')) doubtful.push('nationality');
-  // The check digit cannot tell 6 from G or 1 from L. The Indian layout settles that; for other
-  // countries the number must also be seen in the printed part of the page.
-  const indianShape = fields.nationalityCode === 'IND' && /^[A-Z]\d{7}$/.test(fields.passportNumber);
-  if (!indianShape && !numberSeen && /[6G1L]/.test(fields.passportNumber) && !doubtful.includes('passportNumber')) doubtful.push('passportNumber');
+  // The check digit cannot tell some characters apart (A, K and U; 6 and G; 1 and L), and one reader
+  // makes the same slip every time. So the number must also be seen in the printed part of the page,
+  // or be read alike by both readers. Only the Indian layout settles 6/G and 1/L.
+  const number = fields.passportNumber;
+  const indian = [fields.nationalityCode, fields.issuingCountry].includes('IND');
+  const readers = new Set(readings.filter((r) => r.checks.passportNumber && r.passportNumber === number).map((r) => r.reader));
+  const confirmed = numberSeen || (readers.size > 1 && (indian || !/[6G1L]/.test(number)));
+  if ((!confirmed || (indian && !/^[A-Z]\d{7}$/.test(number))) && !doubtful.includes('passportNumber')) doubtful.push('passportNumber');
 
   // Names have no check digit: the surname and the given names must each be printed on the page just
   // as read (a filler misread as a stray letter then fails), or all readings must agree.
@@ -277,20 +282,28 @@ export const combinePan = (readings, numbers = readings.map((r) => r.panNumber))
 
 // ---------- OCR ----------
 const require = createRequire(import.meta.url);
-let workerPromise = null;
-const getWorker = async () => {
-  if (!workerPromise) {
-    workerPromise = (async () => {
-      const { createWorker } = await import('tesseract.js');
-      const langDir = path.join(path.dirname(require.resolve('@tesseract.js-data/eng/package.json')), '4.0.0');
-      return createWorker('eng', 1, { langPath: langDir, gzip: true, cachePath: path.resolve(process.cwd(), 'storage', 'ocr-cache') });
-    })().catch((err) => {
-      workerPromise = null;
-      throw err;
-    });
-  }
-  return workerPromise;
+const workers = {};
+// Starts a reader once and keeps it; a failed start is tried again on the next scan.
+const once = (name, start) => {
+  workers[name] ||= start().catch((err) => {
+    delete workers[name];
+    throw err;
+  });
+  return workers[name];
 };
+const getWorker = () =>
+  once('eng', async () => {
+    const { createWorker } = await import('tesseract.js');
+    const langDir = path.join(path.dirname(require.resolve('@tesseract.js-data/eng/package.json')), '4.0.0');
+    return createWorker('eng', 1, { langPath: langDir, gzip: true, cachePath: path.resolve(process.cwd(), 'storage', 'ocr-cache') });
+  });
+// Trained only on the lettering of passport code lines (OCR-B). From DoubangoTelecom/tesseractMRZ,
+// BSD 3-Clause: see assets/ocr/LICENSE-mrz.txt.
+const getMrzWorker = () =>
+  once('mrz', async () => {
+    const { createWorker } = await import('tesseract.js');
+    return createWorker('mrz', 1, { langPath: fileURLToPath(new URL('../../assets/ocr', import.meta.url)), gzip: false, cacheMethod: 'none' });
+  });
 
 // Every scan changes the reader's settings, so scans take turns.
 let queue = Promise.resolve();
@@ -473,23 +486,28 @@ const straighten = async (worker, pages) => {
 
 const scanPassport = async (worker, pages, first) => {
   const texts = [first.text];
-  const readings = [parseMrz(first.text)].filter(Boolean);
+  const readings = [];
+  const add = (text, reader) => {
+    const r = parseMrz(text);
+    if (r) readings.push({ ...r, reader });
+    return r;
+  };
+  add(first.text, 'page');
+  const codeReader = await getMrzWorker();
   let box = mrzBox(first);
   let result = null;
   for (let i = 0; i < pages.length; i++) {
     if (i > 0 && i < 4) {
       const data = await read(worker, pages[i], PAGE);
       texts.push(data.text);
-      const r = parseMrz(data.text);
-      if (r) readings.push(r);
+      add(data.text, 'page');
       box = box || mrzBox(data);
     }
     // Without a sighting, try the lower half, where the code lines are printed.
     const area = box || { x0: 0, x1: pages[i].width, y0: pages[i].height / 2, y1: pages[i].height };
     for (const height of box ? [170, 240] : [1100]) {
-      const data = await read(worker, await crop(pages[i], area, height), MRZ_BLOCK);
-      const r = parseMrz(data.text);
-      if (r) readings.push(r);
+      const data = await read(codeReader, await crop(pages[i], area, height), MRZ_BLOCK);
+      const r = add(data.text, 'code');
       if (!box && r) break;
     }
     result = combinePassport(readings, texts.join('\n'));
