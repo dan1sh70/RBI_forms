@@ -519,17 +519,17 @@ const drawFema = async (pdfDoc, page, fonts, { invoice, company, lrsHistory = []
   cell(X0, X1, y, H, 'd) Bank transfer from account of:', pay.bankTransferFrom || (rupees(paid.bankTransferInr) ? `${payer} ${bracketed(paid.bankTransferInr)}` : ''));
   y += H;
 
-  // Date on the left and a signature line on the right, as on Form A2
-  const signature = async (h, date, image) => {
+  // Date on the left and the signature on the right, over a ruled line
+  const signature = async (h, date, image, label) => {
     p.rect(X0, y, X1, y + h, 0.5);
     const w = p.text('Date:', x, y + h - 9, { size: 8 });
     p.value(date, x + w + 4, y + h - 9, { size: 8.4 });
     await p.image(pdfDoc, image, 420, y + h - 39, 120, 22);
     p.line(400, y + h - 16, X1 - 8, y + h - 16, 0.5);
-    p.text('Signature of Customer', (400 + X1 - 8) / 2, y + h - 9, { size: 8, bold: true, align: 'center' });
+    p.text(label, (400 + X1 - 8) / 2, y + h - 9, { size: 8, bold: true, align: 'center' });
     y += h;
   };
-  await signature(50, fema.declarationDate || fmtDate(invoice.invoiceDate), invoice.signatures?.customerSignature);
+  await signature(50, fema.declarationDate || fmtDate(invoice.invoiceDate), invoice.signatures?.customerSignature, 'Signature of Customer');
 
   y = section(y + gap, 'Certificate by the Full-Fledged Money Changer');
   y = paragraph(y, [
@@ -538,8 +538,8 @@ const drawFema = async (pdfDoc, page, fonts, { invoice, company, lrsHistory = []
   ]);
   cell(X0, X1, y, H, 'Name and designation of the authorized official:', fema.ffmcOfficialNameDesignation || company.ffmcOfficialName);
   y += H;
-  // The printed form says "Signature of Customer" here too; it is where the FFMC official signs.
-  await signature(76, fema.ffmcDate || fmtDate(invoice.invoiceDate), invoice.signatures?.ffmcOfficialSignature || invoice.signatures?.authorisedSignatory);
+  // The money changer's own certificate, so its authorised signatory signs here, not the customer.
+  await signature(76, fema.ffmcDate || fmtDate(invoice.invoiceDate), invoice.signatures?.ffmcOfficialSignature || invoice.signatures?.authorisedSignatory, 'Authorised Signatory');
   const wp = p.text('Place:', 200, y - 9, { size: 8 });
   p.value(fema.ffmcPlace || company.ffmcPlace, 204 + wp, y - 9, { size: 8.4, maxWidth: 190 - wp });
   anchors.officialSignLine = y - 16;

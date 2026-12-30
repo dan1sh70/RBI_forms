@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PDFDocument } from 'pdf-lib';
+import sharp from 'sharp';
 import Invoice from '../src/models/Invoice.js';
 import { pagesToPrint } from '../src/services/pdfService.js';
 import { PAGE_DRAWERS, PAGE_W, PAGE_H, embedBillFonts, formA2Lines, formA2Remitter } from '../src/services/billLayout.js';
@@ -81,4 +82,41 @@ test('A retail bill prints all four pages unless some are left out, always in pa
   assert.deepEqual(pagesToPrint(false, ['page1', 'page2', 'page4', 'page3']), all);
   assert.deepEqual(pagesToPrint(false, ['page3', 'page1']), ['page1', 'page3']);
   assert.deepEqual(pagesToPrint(true, all), ['bos']);
+});
+
+test('On the declaration page the customer signs once and the authorised signatory signs the certificate', async () => {
+  const png = async (width, height) => `data:image/png;base64,${(await sharp({ create: { width, height, channels: 3, background: '#000' } }).png().toBuffer()).toString('base64')}`;
+  // Told apart by shape: the customer's is wide, the signatory's is square.
+  const customerSignature = await png(200, 40);
+  const authorisedSignatory = await png(40, 40);
+  const drawPage = async (signatures) => {
+    const pdfDoc = await PDFDocument.create();
+    const page = pdfDoc.addPage([PAGE_W, PAGE_H]);
+    const labels = {};
+    const images = [];
+    const drawText = page.drawText.bind(page);
+    page.drawText = (text, opts) => {
+      if (/^(Signature of Customer|Authorised Signatory)$/.test(text)) (labels[text] ||= []).push(opts.y);
+      return drawText(text, opts);
+    };
+    page.drawImage = (img, opts) => images.push({ wide: opts.width > opts.height * 2, y: opts.y });
+    await PAGE_DRAWERS.page4(pdfDoc, page, await embedBillFonts(pdfDoc), { invoice: { signatures }, company: {}, warnings: [] });
+    assert.equal(labels['Signature of Customer'].length, 1);
+    assert.equal(labels['Authorised Signatory'].length, 1);
+    return { images, customerY: labels['Signature of Customer'][0], officialY: labels['Authorised Signatory'][0] };
+  };
+  const above = (image, y) => image.y > y && image.y < y + 35;
+
+  const both = await drawPage({ customerSignature, authorisedSignatory });
+  assert.equal(both.images.length, 2);
+  assert.ok(above(both.images.find((i) => i.wide), both.customerY));
+  assert.ok(above(both.images.find((i) => !i.wide), both.officialY));
+
+  const onlyCustomer = await drawPage({ customerSignature });
+  assert.equal(onlyCustomer.images.length, 1);
+  assert.ok(above(onlyCustomer.images[0], onlyCustomer.customerY));
+
+  const onlyOfficial = await drawPage({ authorisedSignatory });
+  assert.equal(onlyOfficial.images.length, 1);
+  assert.ok(above(onlyOfficial.images[0], onlyOfficial.officialY));
 });
