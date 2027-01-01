@@ -2,6 +2,7 @@ import path from 'path';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
 import sharp from 'sharp';
+import { GST_STATES } from '../utils/gstState.js';
 
 /**
  * Read a PAN card or the photo page of a passport and pull out the KYC fields.
@@ -280,6 +281,127 @@ export const combinePan = (readings, numbers = readings.map((r) => r.panNumber))
   return { fields, doubtful };
 };
 
+// ---------- Passport back page (address) ----------
+const plain = (t) => t.toUpperCase().replace(/&/g, 'AND').replace(/[^A-Z]/g, '');
+const STATES = [
+  ...Object.entries(GST_STATES).filter(([code]) => code !== '97').map(([, name]) => [plain(name), name]),
+  // Older passports carry older names.
+  ['ORISSA', 'Odisha'], ['PONDICHERRY', 'Puducherry'], ['UTTARANCHAL', 'Uttarakhand'], ['NEWDELHI', 'Delhi'], ['NCTOFDELHI', 'Delhi'],
+  ['DADRAANDNAGARHAVELI', 'Dadra & Nagar Haveli and Daman & Diu'], ['DAMANANDDIU', 'Dadra & Nagar Haveli and Daman & Diu'], ['ANDAMANANDNICOBAR', 'Andaman & Nicobar Islands']
+];
+const nearly = (a, b, most) => {
+  let row = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length] <= most;
+};
+const findState = (text) => {
+  const t = plain(text).replace(/INDIA$/, '');
+  if (t.length < 3) return '';
+  const exact = STATES.find(([key]) => t === key);
+  if (exact) return exact[1];
+  const close = new Set(STATES.filter(([key]) => key.length >= 6 && nearly(t, key, key.length > 9 ? 2 : 1)).map(([, name]) => name));
+  return close.size === 1 ? [...close][0] : '';
+};
+
+// The first two digits of a PIN code belong to a postal circle, so the PIN and the state check each other.
+const PIN_STATES = [
+  [11, 11, 'Delhi'], [12, 13, 'Haryana'], [14, 16, 'Punjab|Chandigarh'], [17, 17, 'Himachal Pradesh'], [18, 19, 'Jammu & Kashmir|Ladakh'],
+  [20, 28, 'Uttar Pradesh|Uttarakhand'], [30, 34, 'Rajasthan'], [36, 39, 'Gujarat|Dadra & Nagar Haveli and Daman & Diu'], [40, 44, 'Maharashtra|Goa'],
+  [45, 49, 'Madhya Pradesh|Chhattisgarh'], [50, 53, 'Telangana|Andhra Pradesh|Puducherry'], [56, 59, 'Karnataka'], [60, 66, 'Tamil Nadu|Puducherry'],
+  [67, 69, 'Kerala|Lakshadweep|Puducherry'], [70, 74, 'West Bengal|Sikkim|Andaman & Nicobar Islands'], [75, 77, 'Odisha'], [78, 78, 'Assam'],
+  [79, 79, 'Arunachal Pradesh|Nagaland|Manipur|Mizoram|Tripura|Meghalaya|Assam'], [80, 85, 'Bihar|Jharkhand']
+];
+export const pinFitsState = (pin, state) => PIN_STATES.some(([from, to, names]) => +pin.slice(0, 2) >= from && +pin.slice(0, 2) <= to && names.split('|').includes(state));
+
+const BACK_LABEL = /FATHER|GUARDIAN|MOTHER|SPOUSE|OLD PASS|FILE N|PLACE OF ISSUE/;
+const PIN_RE = /\bP[I1L]N\b\s*(?:CODE)?\s*[:;.,-]*\s*([0-9OQDILZSBGA]{6})\b/;
+
+/**
+ * One reading of the address on the last page of an Indian passport, printed as up to three lines that
+ * end in "PIN:400069,MAHARASHTRA,INDIA". Lines may carry their place ({ text, x, y, h }, y = foot of the line).
+ */
+export const parseBackPage = (input) => {
+  const lines = (Array.isArray(input) ? input : String(input || '').split(/\r?\n/).map((text) => ({ text })))
+    .map((l) => ({ ...l, text: l.text.toUpperCase().replace(/\s+/g, ' ').trim() }))
+    .filter((l) => l.text);
+  const pinAt = lines.findIndex((l) => PIN_RE.test(l.text));
+  if (pinAt < 0) return null;
+  const m = lines[pinAt].text.match(PIN_RE);
+  const pinCode = toDigits(m[1]);
+  const after = lines[pinAt].text.slice(m.index + m[0].length).split(',').map((t) => t.trim()).filter(Boolean);
+  const state = after.map(findState).find(Boolean) || '';
+
+  // Walk up from the PIN line to the "Address" label. Photocopies can lose that small label, so a
+  // wide gap or the next label up also ends the address.
+  const body = [];
+  let low = lines[pinAt];
+  let pitch = 0; // from one address line to the next
+  for (const l of lines.slice(0, pinAt).reverse()) {
+    if (l.x !== undefined) {
+      if (Math.abs(l.x - lines[pinAt].x) > lines[pinAt].h * 2.5) continue; // the barcode or specks
+      const gap = low.y - l.y;
+      if (gap > (pitch ? pitch * 1.6 : low.h * 4)) break;
+      pitch = pitch || gap;
+    }
+    if (/\bA[DO]+RE?[S5]+/.test(l.text) || BACK_LABEL.test(l.text)) break;
+    body.unshift(l.text);
+    low = l;
+  }
+  const before = lines[pinAt].text.slice(0, m.index).replace(/^[^A-Z0-9]+/, '');
+  if (before.length > 2) body.push(before);
+  const tidy = (t) => t.replace(/[|!]/g, 'I').replace(/([A-Z]{3}|\d)\. ?(?=[A-Z])/g, '$1,').split(',').map((x) => x.replace(/^[^A-Z0-9#]+|[^A-Z0-9)]+$/g, '')).filter(Boolean).join(', ');
+  return { pinCode: /^[1-9]\d{5}$/.test(pinCode) ? pinCode : '', state, lines: body.length <= 4 ? body.map(tidy) : [] };
+};
+
+/** Looks like the back page: at least two of its printed labels. */
+const isBackPage = (text) => new Set(String(text).toUpperCase().match(/FATHER|GUARDIAN|MOTHER|SPOUSE|ADDRESS|OLD PASSPORT|FILE NO/g) || []).size >= 2;
+
+/**
+ * Combine several readings of the back page. The PIN and the state must be read alike more than once and
+ * fit each other; the rest of the address has nothing to check it against, so the readings must agree.
+ */
+export const combineBackPage = (readings) => {
+  const pin = tally(readings.map((r) => r.pinCode));
+  const state = tally(readings.map((r) => r.state));
+  if (!pin.value) return null;
+  // Line by line: a slip in one line of a reading does not spoil its other lines. Commas are easily
+  // missed, so they do not count as a difference and the reading that kept most of them is used.
+  const counts = readings.map((r) => r.lines.length);
+  const size = Math.max(0, ...counts.filter((n, i) => counts.indexOf(n) !== i));
+  const rows = readings.filter((r) => r.lines.length === size).map((r) => r.lines);
+  const commas = (t) => t.split(',').length;
+  const address = Array.from({ length: size }, (_, i) => {
+    const t = tally(rows.map((r) => r[i].replace(/[^A-Z0-9]/g, '')));
+    const same = rows.map((r) => r[i]).filter((l) => l.replace(/[^A-Z0-9]/g, '') === t.value);
+    return { ...t, value: t.value ? same.sort((x, y) => commas(y) - commas(x))[0] : '' };
+  });
+  const agreed = (t) => t.votes >= 2 && t.rival * 2 <= t.votes;
+  const doubtful = [];
+  const fits = Boolean(pin.value && state.value) && pinFitsState(pin.value, state.value);
+  if (!fits || !agreed(pin)) doubtful.push('pinCode');
+  if (!fits || !agreed(state)) doubtful.push('state');
+
+  // The town comes last. What is left fills the form's own boxes in the order it is printed.
+  const readable = address.length > 0 && address.every((l) => l.value);
+  const parts = readable ? address.flatMap((l) => l.value.split(', ')) : [];
+  // A lone digit or letter beside a word is often a misread comma or speck.
+  const stray = parts.some((t) => /^\d [A-Z]{3}|[A-Z]{3} [A-Z0-9]$/.test(t));
+  const city = parts.length > 1 ? parts.pop() : '';
+  const location = parts.length > 2 ? parts.pop() : '';
+  const [buildingFlat = '', ...street] = parts;
+  const fields = { documentType: 'passportBack', buildingFlat, streetName: street.join(', '), location, city, state: state.value, pinCode: pin.value, country: fits ? 'India' : '' };
+  if (!readable) doubtful.push('buildingFlat', 'city');
+  else {
+    if (stray || !address.every(agreed)) doubtful.push(...['buildingFlat', 'streetName', 'location'].filter((k) => fields[k]));
+    if (!city || stray || !agreed(address[address.length - 1])) doubtful.push('city');
+  }
+  return { fields, doubtful };
+};
+
 // ---------- OCR ----------
 const require = createRequire(import.meta.url);
 const workers = {};
@@ -354,6 +476,7 @@ const turn = (img, angle) => rawOf(fromRaw(img).rotate(angle, { background: '#ff
 
 const PAGE = { tessedit_pageseg_mode: '3', tessedit_char_whitelist: '' };
 const SPARSE = { tessedit_pageseg_mode: '11', tessedit_char_whitelist: '' };
+const BLOCK = { tessedit_pageseg_mode: '6', tessedit_char_whitelist: '' };
 const MRZ_BLOCK = { tessedit_pageseg_mode: '6', tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<' };
 const PAN_LINE = { tessedit_pageseg_mode: '7', tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789' };
 
@@ -460,7 +583,7 @@ const loadPages = async (buffer) => {
 
 // Words printed on every passport or PAN card, or a code line: proof that the picture is the right way up.
 const wayUp = (data) =>
-  (String(data.text).toUpperCase().match(/INDIA|REPUBLIC|PASSPORT|INCOME|DEPARTMENT|GOVT|PERMANENT|ACCOUNT|NUMBER|SURNAME|GIVEN|NAME|NATIONALITY|BIRTH|EXPIRY/g) || []).length +
+  (String(data.text).toUpperCase().match(/INDIA|REPUBLIC|PASSPORT|INCOME|DEPARTMENT|GOVT|PERMANENT|ACCOUNT|NUMBER|SURNAME|GIVEN|NAME|NATIONALITY|BIRTH|EXPIRY|FATHER|MOTHER|SPOUSE|ADDRESS/g) || []).length +
   (parseMrz(data.text) ? 3 : 0);
 
 const straighten = async (worker, pages) => {
@@ -546,8 +669,55 @@ const scanPan = async (worker, pages, first) => {
   return { result, texts };
 };
 
+// Lines of the back page. Every word is kept, sure or not: the readings are compared with each other
+// later. Marks in front of a line come from the barcode beside it.
+const backLines = (data) =>
+  (data.lines || []).flatMap((line) => {
+    const words = line.words.filter((w, i, all) => /[A-Za-z0-9]/.test(w.text) || all.slice(0, i).some((v) => /[A-Za-z0-9]/.test(v.text)));
+    if (!words.length) return [];
+    const heights = words.map((w) => w.bbox.y1 - w.bbox.y0).sort((a, b) => a - b);
+    return [{ text: words.map((w) => w.text).join(' '), x: words[0].bbox.x0, y: line.baseline.y0, h: heights[heights.length >> 1] }];
+  });
+
+// From the "Address" label to just under the PIN line, across the page.
+const addressBox = (data, img) => {
+  const lines = data.lines || [];
+  const pin = lines.find((l) => PIN_RE.test(l.text.toUpperCase()));
+  if (!pin) return null;
+  const { x, h } = backLines({ lines: [pin] })[0];
+  const label = lines.filter((l) => /ADDRESS/i.test(l.text) && l.bbox.y0 < pin.bbox.y0).pop();
+  return { x0: x - h * 0.7, x1: img.width, y0: label ? label.bbox.y0 - h * 0.5 : pin.baseline.y0 - h * 9, y1: Math.max(pin.baseline.y0, pin.baseline.y1) + h * 0.6, h };
+};
+
+const scanPassportBack = async (worker, pages, first) => {
+  const texts = [first.text];
+  const readings = [];
+  const add = (data) => {
+    const r = parseBackPage(backLines(data));
+    if (r) readings.push(r);
+  };
+  add(first);
+  let box = addressBox(first, pages[0]);
+  let result = null;
+  for (let i = 0; i < pages.length; i++) {
+    if (i > 0 && !box) {
+      const data = await read(worker, pages[i], PAGE);
+      texts.push(data.text);
+      add(data);
+      box = addressBox(data, pages[i]);
+    }
+    if (box) add(await read(worker, await crop(pages[i], box, ((box.y1 - box.y0) / box.h) * 42), BLOCK));
+    result = combineBackPage(readings);
+    if (result && readings.length >= 3 && !result.doubtful.length) break;
+  }
+  return { result, texts };
+};
+
+const SCANS = { passport: scanPassport, passportBack: scanPassportBack, pan: scanPan };
+export const SCAN_TYPES = Object.keys(SCANS);
+
 /**
- * Read a passport or a PAN card. `fields` holds the best reading of each value and `doubtful` lists
+ * Read a passport photo page, a passport back page or a PAN card. `fields` holds the best reading of each value and `doubtful` lists
  * the ones that could not be confirmed: those must be checked by a person before they are used.
  */
 export const scanDocument = (buffer, docType = 'auto') =>
@@ -556,12 +726,13 @@ export const scanDocument = (buffer, docType = 'auto') =>
     const { pages, first } = await straighten(worker, await loadPages(buffer));
     let texts = [];
     for (const type of docType === 'auto' ? ['passport', 'pan'] : [docType]) {
-      const scan = await (type === 'pan' ? scanPan : scanPassport)(worker, pages, first);
+      const scan = await SCANS[type](worker, pages, first);
       texts = scan.texts;
       if (scan.result) return { found: true, documentType: type, ...scan.result };
     }
     // Nothing found: was the other document put in front of the camera?
     const all = texts.join('\n');
-    const other = docType === 'passport' && findPan(all) ? 'pan' : docType === 'pan' && parseMrz(all) ? 'passport' : null;
+    const looksLike = { passport: () => parseMrz(all), pan: () => findPan(all), passportBack: () => isBackPage(all) };
+    const other = docType === 'auto' ? null : SCAN_TYPES.find((t) => t !== docType && looksLike[t]()) || null;
     return { found: false, documentType: null, fields: null, doubtful: [], otherDocument: other };
   });

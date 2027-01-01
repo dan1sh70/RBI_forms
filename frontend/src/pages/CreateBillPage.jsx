@@ -61,6 +61,13 @@ const hasRate = (c) => Number(c.sellRate) > 0 || Number(c.buyRate) > 0 || Number
 // "Issue, print & next" starts a fresh bill in place (no page reload) and keeps the bill just
 // issued at hand for a reprint.
 // With `backdated`, the same screen makes a back-dated bill (late entry): admin-only, with a date and a reason.
+const SCAN_DOCS = [
+  { id: 'passport', label: 'Scan Passport', name: 'passport', frame: 'whole photo page, with the two code lines at the bottom', hint: 'Take or upload a photo of the passport photo page' },
+  { id: 'passportBack', label: 'Scan Passport Back', name: 'passport back page', frame: 'whole last page, with the address and PIN code', hint: 'Take or upload a photo of the last page of the passport, for the address' },
+  { id: 'pan', label: 'Scan PAN', name: 'PAN card', frame: 'whole card', hint: 'Take or upload a photo of the PAN card' }
+];
+const ADDRESS_KEYS = ['buildingFlat', 'streetName', 'location', 'city', 'state', 'pinCode', 'country'];
+
 export default function CreateBillPage({ backdated = false }) {
   const [run, setRun] = useState({ n: 0, last: null });
   return <CreateBillForm key={run.n} backdated={backdated} lastIssued={run.last} onNext={(last = null) => { window.scrollTo({ top: 0 }); setRun((r) => ({ n: r.n + 1, last })); }} />;
@@ -424,7 +431,7 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payMode, payTotal]);
 
-  // Scan a passport photo page or a PAN card. The reading is done on our server. Values it is sure of
+  // Scan a passport photo page, a passport back page (address) or a PAN card. The reading is done on our server. Values it is sure of
   // fill the empty fields; the rest wait in the review box until the staff member accepts them.
   const scanInput = useRef(null);
   const scanDoc = useRef('passport');
@@ -474,23 +481,53 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
     toast.success(`PAN ${pan} read.`);
     return null;
   };
+  // The address from the passport back page. The GST state code is left for the staff member to choose.
+  const applyAddressScan = (f, doubtful) => {
+    const form = customer || {};
+    const same = (a, b) => String(a || '').trim().toUpperCase() === String(b || '').trim().toUpperCase();
+    // Mixing two addresses would give a wrong one: with an address on the form, every change waits in the box.
+    const hasAddress = Boolean(form.residentialAddress || form.buildingFlat || form.streetName || form.location || form.pinCode);
+    const fill = {};
+    const items = [];
+    ADDRESS_KEYS.forEach((key) => {
+      if (doubtful.includes(key)) items.push({ key, value: f[key] || '', current: form[key] });
+      else if (f[key] && !same(form[key], f[key])) {
+        if (hasAddress || form[key]) items.push({ key, value: f[key], current: form[key] });
+        else fill[key] = f[key];
+      } else if (!f[key] && hasAddress && form[key]) items.push({ key, value: '', clear: true, current: form[key] }); // left over from another address
+    });
+    if (Object.keys(fill).length) setCustomer((c) => ({ ...newScanCustomer, nationality: 'Indian', ...c, ...fill, residentialAddress: '' }));
+    setKycMore(true);
+    if (customer?._id && items.length) setEditKyc(true);
+    setScanReview(items.length ? { docType: 'passportBack', items } : null);
+    if (items.length) toast('Some address details need your check.', { icon: '⚠️' });
+    else if (Object.keys(fill).length) toast.success('Address filled in. Please compare it with the passport, and choose the GST state code.', { duration: 7000 });
+    else toast.success('The address on the form matches the passport.');
+  };
   const handleScan = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     const docType = scanDoc.current;
-    const docName = docType === 'pan' ? 'PAN card' : 'passport';
+    const docName = SCAN_DOCS.find((d) => d.id === docType).name;
     setScanning(docType);
     setScanReview(null);
     try {
       const image = await shrinkImage(file);
       const { data } = await api.post('/kyc/scan', { image, docType });
       if (!data.found) {
-        if (data.otherDocument) toast.error(`This looks like a ${data.otherDocument === 'pan' ? 'PAN card. Use Scan PAN' : 'passport. Use Scan Passport'} instead.`);
-        else toast.error(`Could not read the ${docName}. Take the photo again: whole ${docType === 'pan' ? 'card' : 'photo page, with the two code lines at the bottom'}, flat, in focus, no glare.`, { duration: 7000 });
+        if (data.otherDocument) {
+          const other = SCAN_DOCS.find((d) => d.id === data.otherDocument);
+          toast.error(`This looks like a ${other.name}. Use ${other.label} instead.`);
+        }
+        else toast.error(`Could not read the ${docName}. Take the photo again: ${SCAN_DOCS.find((d) => d.id === docType).frame}, flat, in focus, no glare.`, { duration: 7000 });
         return;
       }
       const f = data.fields;
+      if (docType === 'passportBack') {
+        applyAddressScan(f, data.doubtful);
+        return;
+      }
       const keys = docType === 'pan' ? ['panNumber', 'fullName', 'dateOfBirth'] : ['passportNumber', 'fullName', 'dateOfBirth', 'passportExpiryDate', 'nationality'];
       const sure = Object.fromEntries(keys.filter((k) => f[k] && !data.doubtful.includes(k)).map((k) => [k, f[k]]));
       const items = keys.filter((k) => !sure[k]).map((key) => ({ key, value: f[key] || '' }));
@@ -531,8 +568,13 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
     dropReviewItem(item);
     if (item.key === 'panNumber') applyPan(item.value);
     else if (item.key === 'passportExpiryDate') pickExpiry(item.key, item.value, 'Passport');
+    else if (ADDRESS_KEYS.includes(item.key)) {
+      setCust({ [item.key]: item.value, residentialAddress: '' });
+      if (item.key === 'state' && customer?.stateCode) toast('The state has changed. Check the GST state code too.', { icon: '⚠️' });
+    }
     else setCust({ [item.key]: item.value });
   };
+  const acceptAllReviewItems = (items) => items.forEach(acceptReviewItem);
   const dateVal = (v) => (v ? String(v).slice(0, 10) : '');
   // An expiry date already past cannot be picked: show the pop-up and clear the field.
   const pickExpiry = (field, value, docName) => {
@@ -805,10 +847,7 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
                 <Search className="w-4 h-4" />
                 Find
               </button>
-              {[
-                { id: 'passport', label: 'Scan Passport', hint: 'Take or upload a photo of the passport photo page' },
-                { id: 'pan', label: 'Scan PAN', hint: 'Take or upload a photo of the PAN card' }
-              ].map((d) => (
+              {SCAN_DOCS.map((d) => (
                 <button
                   key={d.id}
                   type="button"
@@ -824,7 +863,7 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
               ))}
               <input ref={scanInput} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleScan} data-testid="kyc-scan-input" />
             </div>
-            <ScanReview review={scanReview} onUse={acceptReviewItem} onSkip={dropReviewItem} onRescan={() => startScan(scanReview.docType)} />
+            <ScanReview review={scanReview} onUse={acceptReviewItem} onUseAll={acceptAllReviewItems} onSkip={dropReviewItem} onRescan={() => startScan(scanReview.docType)} />
             {lastBill && customer?._id && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-teal-50 border border-teal-100 px-3 py-2 text-xs text-teal-900">
                 <span>

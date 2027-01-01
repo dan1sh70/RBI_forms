@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseMrz, parsePan, combinePassport, combinePan, mrzCheckDigit } from '../src/services/kycScanService.js';
+import { parseMrz, parsePan, parseBackPage, combinePassport, combinePan, combineBackPage, pinFitsState, mrzCheckDigit } from '../src/services/kycScanService.js';
 
 test('MRZ check digit follows ICAO 9303 (7-3-1 weights)', () => {
   assert.equal(mrzCheckDigit('L898902C3'), '6'); // ICAO specimen passport number
@@ -135,4 +135,52 @@ test('A, K and U share a check digit: the first letter needs a second source', (
 test('an Indian number that is not one letter and seven digits is doubtful', () => {
   const r = parseMrz(mrz({ no: 'YZ529097<' }));
   assert.ok(combinePassport([r, r], `${PRINTED}\nYZ529097`).doubtful.includes('passportNumber'));
+});
+
+const BACK = `Name of Father / Legal Guardian
+ABDUL KHAN
+Name of Mother
+SALMA KHAN
+Name of Spouse
+Address
+FLAT NO 12, SAI KRUPA APARTMENTS,M G ROAD
+ANDHERI EAST,MUMBAI
+PIN:400069,MAHARASHTRA,INDIA
+Old Passport No. with Date and Place of Issue
+H1234567 12/03/2014 PUNE
+File No.
+BO1234567890123`;
+
+test('reads the address from the passport back page', () => {
+  const r = parseBackPage(BACK);
+  const { fields, doubtful } = combineBackPage([r, r]);
+  assert.deepEqual(doubtful, []);
+  assert.deepEqual(fields, {
+    documentType: 'passportBack', buildingFlat: 'FLAT NO 12', streetName: 'SAI KRUPA APARTMENTS, M G ROAD', location: 'ANDHERI EAST',
+    city: 'MUMBAI', state: 'Maharashtra', pinCode: '400069', country: 'India'
+  });
+  assert.equal('stateCode' in fields, false);
+});
+
+test('a PIN code that does not belong to the state makes both doubtful', () => {
+  assert.equal(pinFitsState('400069', 'Maharashtra'), true);
+  assert.equal(pinFitsState('400069', 'Kerala'), false);
+  const r = parseBackPage(BACK.replace('400069', '700069'));
+  const { doubtful } = combineBackPage([r, r, r]);
+  assert.ok(doubtful.includes('pinCode') && doubtful.includes('state'));
+});
+
+test('address readings that disagree are doubtful, a missed comma is not a disagreement', () => {
+  const a = parseBackPage(BACK);
+  const other = parseBackPage(BACK.replace('FLAT NO 12', 'FLAT NO 72'));
+  assert.ok(combineBackPage([a, other]).doubtful.includes('buildingFlat'));
+  const noComma = parseBackPage(BACK.replace('APARTMENTS,M G', 'APARTMENTS M G'));
+  assert.deepEqual(combineBackPage([noComma, a]).doubtful, []);
+  assert.equal(combineBackPage([noComma, a]).fields.streetName, 'SAI KRUPA APARTMENTS, M G ROAD');
+});
+
+test('an older state name and a small slip in the state are understood', () => {
+  assert.equal(parseBackPage(BACK.replace('400069,MAHARASHTRA', '751001,ORISSA')).state, 'Odisha');
+  assert.equal(parseBackPage(BACK.replace('MAHARASHTRA', 'MAHARASHTPA')).state, 'Maharashtra');
+  assert.equal(parseBackPage('no address here'), null);
 });
