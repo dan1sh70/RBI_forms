@@ -273,7 +273,7 @@ const drawFormA2 = async (pdfDoc, page, fonts, { invoice, company = {}, warnings
 
   // 4. Purpose
   y = section(y + gap, '4. Purpose of the transaction', '(all purpose codes are listed on the Annexure, Page 3)');
-  const code = a2.purposeCode || 'S0306';
+  const code = a2.purposeCode || '';
   const known = PURPOSES.find((x) => x.code === code)?.short || '';
   const typed = a2.purposeDescription || '';
   const description = known && typed && !sameName(known, typed) ? `${known} - ${typed}` : known || typed;
@@ -963,19 +963,8 @@ const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, w
     { size: 7.3 }
   );
 
-  // Declarations
-  let ny = rEnd + 12;
-  p.text('* Please count the amount received before leaving the counter. The company will not accept any liability for shortage thereafter.', X0, ny, { size: 6.6 });
-  ny += 9;
-  p.text(
-    gst
-      ? 'GST is charged on the value of supply worked out under Rule 32(2)(b) of the CGST Rules, 2017.'
-      : 'Exempt supply: inter se sale / purchase of foreign currency amongst authorised dealers (Notification 12/2017-CT(Rate), Sl. No. 27).',
-    X0, ny, { size: 6.6 }
-  );
-
-  // Signatures
-  const sl = ny + 46;
+  // Signatures, with room above them for the signing and the stamp
+  const sl = rEnd + 67;
   anchors.signatoryTop = sl;
   await p.image(pdfDoc, invoice.signatures?.customerSignature, 44, sl - 22, 120, 20);
   await p.image(pdfDoc, invoice.signatures?.authorisedSignatory, 440, sl - 22, 120, 20);

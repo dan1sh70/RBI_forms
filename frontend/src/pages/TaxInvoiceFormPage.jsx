@@ -24,7 +24,7 @@ export default function TaxInvoiceFormPage() {
   const [placeOfSupply, setPlaceOfSupply] = useState('MAHARASHTRA (27)');
   const [manualBillRef, setManualBillRef] = useState('');
   const [countryToVisit, setCountryToVisit] = useState('USA');
-  const [purposeOfVisit, setPurposeOfVisit] = useState('LEISURE TRAVEL');
+  const [purposeOfVisit, setPurposeOfVisit] = useState('');
   const [paidByName, setPaidByName] = useState('');
   const [paidByPan, setPaidByPan] = useState('');
   const [customerSignature, setCustomerSignature] = useState('');

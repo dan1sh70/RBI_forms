@@ -233,8 +233,8 @@ const invoiceSchema = new mongoose.Schema(
       transitCode: { type: String, default: '' },
       bsbCode: { type: String, default: '' },
       underLrs: { type: String, enum: ['Yes', 'No'], default: 'Yes' },
-      purposeCode: { type: String, default: 'S0306' },
-      purposeDescription: { type: String, default: 'Other travel' },
+      purposeCode: { type: String, default: '' },
+      purposeDescription: { type: String, default: '' },
       declarationDate: { type: String, default: '' }
     },
     annexure: {

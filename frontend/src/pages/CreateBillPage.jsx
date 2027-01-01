@@ -122,8 +122,9 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
   const [previewError, setPreviewError] = useState('');
 
   const [countryToVisit, setCountryToVisit] = useState('');
-  const [purposeOfVisit, setPurposeOfVisit] = useState(defaults.purposeOfVisit || 'Leisure Travel');
-  const [purposeCode, setPurposeCode] = useState(defaults.purposeCode || 'S0306');
+  const [purposeOfVisit, setPurposeOfVisit] = useState('');
+  // Never filled in for the staff: it is the customer's declaration, and it ticks the Annexure and Form A2.
+  const [purposeCode, setPurposeCode] = useState('');
   const [manualBillRef, setManualBillRef] = useState('');
   const [placeOfSupply, setPlaceOfSupply] = useState('');
   const [descriptionOfService] = useState('Foreign Exchange Services');
@@ -632,9 +633,10 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
       if (pastExpiryMessage(c.passportExpiryDate, 'Passport', billYmd())) p.push({ id: 'kyc-passport-expiry', label: 'Valid passport (expired)', kyc: true, expired: true });
       if (pastExpiryMessage(c.otherIdValidTill, c.otherIdType || 'ID', billYmd())) p.push({ id: 'kyc-other-id-expiry', label: `Valid ${c.otherIdType || 'ID'} (expired)`, kyc: true, expired: true });
     }
+    if (!purposeCode && transactionType === 'Sale' && counterpartyType === 'public') p.push({ id: 'bill-purpose', label: 'Purpose' });
     if (!lines.some((l) => Number(l.foreignAmount) > 0)) p.push({ id: 'fe-amount-0', label: 'Currency amount' });
     return p;
-  }, [customer, lines, late.date]);
+  }, [customer, lines, late.date, purposeCode, transactionType, counterpartyType]);
   const invalid = (id) => showErrors && problems.some((x) => x.id === id);
   const goToProblem = (prob) => {
     if (!prob) return;
@@ -710,8 +712,9 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
             higherStudies: purposeCode === 'S0305',
             medicalTreatment: purposeCode === 'S0304',
             filmShooting: purposeCode === 'S1101',
-            others: Boolean(annexure.othersSpecify),
-            othersSpecify: annexure.othersSpecify
+            // Business travel and pilgrimage have no box of their own, so they print under Others.
+            others: Boolean(annexure.othersSpecify) || ['S0301', 'S0303'].includes(purposeCode),
+            othersSpecify: annexure.othersSpecify || (['S0301', 'S0303'].includes(purposeCode) ? purposeOfVisit : '')
           }
         },
         femaDeclaration: { paymentDetails: femaPayment },
@@ -721,7 +724,7 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
 
       const invoice = invRes.data.invoice;
       const pdfRes = await api.post(`/pdfs/generate/${invoice._id}`, { selectedForms });
-      saveDefaults(DEFAULTS_KEY, { currency: usable[0].currency, instrument: usable[0].instrument, purposeCode, purposeOfVisit });
+      saveDefaults(DEFAULTS_KEY, { currency: usable[0].currency, instrument: usable[0].instrument });
       const doc = pdfRes.data.document;
       if (issueImmediately && mode === 'next') {
         toast.success(`Issued ${invoice.invoiceNumber}. Printing…`);
@@ -1006,7 +1009,8 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
                 />
               </Field>
               <Field label="Purpose">
-                <select value={purposeCode} onChange={(e) => { setPurposeCode(e.target.value); setPurposeOfVisit(e.target.selectedOptions[0].dataset.label); }} className={inputCls} title="Remembered from your last bill">
+                <select id="bill-purpose" value={purposeCode} onChange={(e) => { setPurposeCode(e.target.value); setPurposeOfVisit(e.target.selectedOptions[0].dataset.label); }} className={`${inputCls} ${invalid('bill-purpose') ? errCls : ''}`}>
+                  <option value="" data-label="">Select purpose</option>
                   <option value="S0301" data-label="Business Travel">S0301 Business travel</option>
                   <option value="S0303" data-label="Pilgrimage">S0303 Pilgrimage</option>
                   <option value="S0304" data-label="Medical Treatment">S0304 Medical treatment</option>

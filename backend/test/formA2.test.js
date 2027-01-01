@@ -120,3 +120,24 @@ test('On the declaration page the customer signs once and the authorised signato
   assert.equal(onlyOfficial.images.length, 1);
   assert.ok(above(onlyOfficial.images[0], onlyOfficial.officialY));
 });
+
+test('no purpose is filled in or ticked unless one was chosen', async () => {
+  const blank = new Invoice({ annexure: { currencyNotes: 'USD 500' } });
+  assert.equal(blank.formA2.purposeCode, '');
+  assert.equal(blank.formA2.purposeDescription, '');
+  // Everything drawn on a page, with "S0306" on Form A2 and the tick strokes on the Annexure.
+  const drawn = async (key, invoice) => {
+    const pdfDoc = await PDFDocument.create();
+    const page = pdfDoc.addPage([PAGE_W, PAGE_H]);
+    const seen = { texts: [], lines: 0 };
+    const [text, line] = [page.drawText.bind(page), page.drawLine.bind(page)];
+    page.drawText = (s, o) => { seen.texts.push(s); return text(s, o); };
+    page.drawLine = (o) => { seen.lines += 1; return line(o); };
+    await PAGE_DRAWERS[key](pdfDoc, page, await embedBillFonts(pdfDoc), { invoice, company: {}, warnings: [] });
+    return seen;
+  };
+  const chosen = new Invoice({ formA2: { purposeCode: 'S0306' }, annexure: { currencyNotes: 'USD 500' } });
+  assert.ok(!(await drawn('page2', blank)).texts.includes('S0306'));
+  assert.ok((await drawn('page2', chosen)).texts.includes('S0306'));
+  assert.ok((await drawn('page3', chosen)).lines > (await drawn('page3', blank)).lines);
+});

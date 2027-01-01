@@ -106,3 +106,10 @@ test('the bill prints its date without the time', async () => {
     assert.ok(!all.some((s) => /DATE & TIME|\d{1,2}:\d{2}/.test(s)), kind);
   }
 });
+
+test('no small-print notes are printed above the signatures', async () => {
+  for (const kind of ['page1', 'bos']) {
+    const { texts } = await draw(kind, {});
+    assert.ok(!texts.some((x) => /Please count|Exempt supply|GST is charged/.test(x.str)), kind);
+  }
+});

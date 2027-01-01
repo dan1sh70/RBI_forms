@@ -20,7 +20,7 @@ export default function FormA2Page() {
   const [foreignAmount, setForeignAmount] = useState(1000);
   const [exchangeRate, setExchangeRate] = useState(86.45);
   const [countryToVisit, setCountryToVisit] = useState('USA');
-  const [purposeCode, setPurposeCode] = useState('S0306');
+  const [purposeCode, setPurposeCode] = useState('');
   const [formA2, setFormA2] = useState({
     durationDays: '',
     airways: '',
@@ -156,7 +156,8 @@ export default function FormA2Page() {
           <option value="Yes">Under LRS: Yes</option>
           <option value="No">Under LRS: No</option>
         </select>
-        <select value={purposeCode} onChange={(e) => setPurposeCode(e.target.value)} className="px-3 py-2 border border-slate-200 rounded-lg">
+        <select required value={purposeCode} onChange={(e) => setPurposeCode(e.target.value)} className="px-3 py-2 border border-slate-200 rounded-lg">
+          <option value="">Select purpose *</option>
           <option value="S0301">S0301 — Business Travel</option>
           <option value="S0303">S0303 — Pilgrimage</option>
           <option value="S0304">S0304 — Medical Treatment</option>
