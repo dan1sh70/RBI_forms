@@ -172,6 +172,7 @@ const invoiceSchema = new mongoose.Schema(
       passportExpiryDate: Date,
       passportPlaceOfIssue: String,
       stateCode: String,
+      state: String,
       gstinUin: String
     },
     placeOfSupply: { type: String, default: '' },

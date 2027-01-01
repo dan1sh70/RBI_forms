@@ -63,8 +63,8 @@ export default function TaxInvoiceFormPage() {
 
   const handleGenerate = async (e) => {
     e.preventDefault();
-    if (!customer?.fullName || !customer?.panNumber || !customer?.mobile || !customer?.residentialAddress) {
-      return toast.error('Complete customer Name, PAN, Mobile, and Address');
+    if (!customer?.fullName || !customer?.panNumber || !customer?.residentialAddress) {
+      return toast.error('Complete customer Name, PAN and Address');
     }
     setSubmitting(true);
     try {
@@ -115,7 +115,7 @@ export default function TaxInvoiceFormPage() {
         {customer && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm pt-2">
             <input required placeholder="PAX / Customer Name *" value={customer.fullName || ''} onChange={(e) => setCustomer({ ...customer, fullName: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />
-            <input required {...MOBILE_INPUT_PROPS} placeholder="Mobile * (10 digits)" value={customer.mobile || ''} onChange={(e) => setCustomer({ ...customer, mobile: onlyMobileDigits(e.target.value) })} className="px-3 py-2 border border-slate-200 rounded-lg" />
+            <input {...MOBILE_INPUT_PROPS} placeholder="Mobile (optional, 10 digits)" value={customer.mobile || ''} onChange={(e) => setCustomer({ ...customer, mobile: onlyMobileDigits(e.target.value) })} className="px-3 py-2 border border-slate-200 rounded-lg" />
             <input placeholder="Passport No" value={customer.passportNumber || ''} onChange={(e) => setCustomer({ ...customer, passportNumber: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg font-mono uppercase" />
             <input required placeholder="Address *" value={customer.residentialAddress || ''} onChange={(e) => setCustomer({ ...customer, residentialAddress: e.target.value.toUpperCase() })} className="px-3 py-2 border border-slate-200 rounded-lg uppercase" />
           </div>

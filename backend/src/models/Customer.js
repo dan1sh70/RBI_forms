@@ -13,7 +13,7 @@ const customerSchema = new mongoose.Schema(
       match: [/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/, 'Invalid PAN format']
     },
     email: { type: String, trim: true, lowercase: true, default: '' },
-    mobile: { type: String, required: true, trim: true },
+    mobile: { type: String, trim: true, default: '' },
     nationality: { type: String, default: 'Indian', trim: true },
     residentialAddress: { type: String, required: true, trim: true },
     residentialStatus: { type: String, default: 'Resident Indian', trim: true },

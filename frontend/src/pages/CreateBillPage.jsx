@@ -11,7 +11,7 @@ import BackdateCard, { useBackdatePolicy, backdateProblem, backdateReady } from 
 import ExpiredIdDialog from '../components/ExpiredIdDialog';
 import { todayYmd, pastExpiryMessage, expiredIdMessages } from '../utils/idExpiry';
 import ScanReview from '../components/ScanReview';
-import { enterToAdvance, focusField, loadDefaults, saveDefaults, printPdf, MOBILE_RE, PIN_RE, onlyMobileDigits } from '../utils/billSpeed';
+import { enterToAdvance, focusField, loadDefaults, saveDefaults, printPdf, MOBILE_RE, NO_AUTOFILL, PIN_RE, onlyMobileDigits } from '../utils/billSpeed';
 
 const COUNTERPARTIES = [
   { id: 'public', label: 'Individual / Corporate (public)' },
@@ -265,7 +265,7 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
       }
     }, 350);
     return () => clearTimeout(previewTimer.current);
-  }, [lines, transactionType, counterpartyType, purposeCode, tourPackage, educationLoan, customer?._id, customer?.tcsExempt, customer?.stateCode, customer?.riskCategory, header.branchCode, payment, countryToVisit, placeOfSupply, late.date, late.time]);
+  }, [lines, transactionType, counterpartyType, purposeCode, tourPackage, educationLoan, customer?._id, customer?.tcsExempt, customer?.stateCode, customer?.state, customer?.riskCategory, header.branchCode, payment, countryToVisit, placeOfSupply, late.date, late.time]);
 
   const handlePanLookup = async () => {
     const pan = panInput.trim().toUpperCase();
@@ -284,7 +284,7 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
   };
 
   const setCust = (patch) => setCustomer((c) => ({ ...c, ...patch }));
-  const kycIncomplete = Boolean(customer?._id) && (!customer.fullName || !customer.mobile || !(customer.residentialAddress || customer.city));
+  const kycIncomplete = Boolean(customer?._id) && (!customer.fullName || !(customer.residentialAddress || customer.city));
 
   // A returning customer: show the KYC summary and go straight to the amount.
   const selectCustomer = (c) => {
@@ -303,10 +303,12 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
     setTimeout(() => focusField(firstAmountRef.current), 50);
   };
   // A new customer: whatever was typed in the search box (PAN, mobile, passport or name) is kept.
+  // Details already on the form stay only for the same person: once it has a PAN, searching for anyone
+  // else starts blank, so the last customer's address is never printed on the next one's bill.
   const startNewCustomer = (patch = {}) => {
     setMatches([]);
-    setCustomer((c) => ({ fullName: '', mobile: '', email: '', nationality: 'Indian', country: 'India', riskCategory: 'LOW', aadhaarSeedingStatus: 'unknown', ...(c && !c._id ? c : {}), ...patch }));
-    toast('New customer. Fill in name, mobile and city; the rest is optional.');
+    setCustomer((c) => ({ fullName: '', mobile: '', email: '', nationality: 'Indian', country: 'India', riskCategory: 'LOW', aadhaarSeedingStatus: 'unknown', ...(c && !c._id && (!c.panNumber || c.panNumber === patch.panNumber) ? c : {}), ...patch }));
+    toast('New customer. Fill in name and city; the rest is optional.');
     setTimeout(() => focusField(document.getElementById(patch.panNumber ? 'kyc-name' : 'kyc-pan')), 60);
   };
   // A PAN typed into a new customer's form may already be on file: load that customer instead.
@@ -580,7 +582,7 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
       const c = customer;
       if (!PAN_RE.test(c.panNumber || '')) p.push({ id: 'kyc-pan', label: 'PAN', kyc: true });
       if (!String(c.fullName || '').trim()) p.push({ id: 'kyc-name', label: 'Name', kyc: true });
-      if (!MOBILE_RE.test(String(c.mobile || ''))) p.push({ id: 'kyc-mobile', label: c.mobile ? 'Valid mobile' : 'Mobile', kyc: true });
+      if (c.mobile && !MOBILE_RE.test(String(c.mobile))) p.push({ id: 'kyc-mobile', label: 'Valid mobile (or leave it empty)', kyc: true });
       if (!c.residentialAddress && !String(c.city || '').trim()) p.push({ id: 'kyc-city', label: 'City', kyc: true });
       if (c.pinCode && (c.country || 'India') === 'India' && !PIN_RE.test(c.pinCode)) p.push({ id: 'kyc-pin', label: '6-digit PIN code', kyc: true });
       if (c.payerPan && !PAN_RE.test(c.payerPan)) p.push({ id: 'payer-pan', label: 'Payer PAN format', kyc: true });
@@ -841,7 +843,7 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
               <div className="flex flex-wrap items-start justify-between gap-3 pt-2 border-t border-slate-100 text-sm" data-testid="kyc-summary">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-1 text-xs">
                   <div><div className="text-slate-500">Name</div><div className="font-medium text-slate-900">{customer.fullName}</div></div>
-                  <div><div className="text-slate-500">Mobile</div><div className="text-slate-800">{customer.mobile}</div></div>
+                  <div><div className="text-slate-500">Mobile</div><div className="text-slate-800">{customer.mobile || '—'}</div></div>
                   <div><div className="text-slate-500">Passport</div><div className="text-slate-800">{customer.passportNumber || '—'}{customer.passportExpiryDate ? ` (till ${new Date(customer.passportExpiryDate).toLocaleDateString('en-IN')})` : ''}</div></div>
                   <div><div className="text-slate-500">Risk</div><div className="text-slate-800">{customer.riskCategory || 'LOW'}</div></div>
                   <div className="col-span-2 sm:col-span-4"><div className="text-slate-500">Address</div><div className="text-slate-800">{customer.residentialAddress || [customer.buildingFlat, customer.streetName, customer.city, customer.state, customer.pinCode].filter(Boolean).join(', ')}</div></div>
@@ -851,21 +853,21 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
             )}
             {customer && (!customer._id || editKyc || kycIncomplete) && (
               <div className="space-y-4 pt-2 border-t border-slate-100 text-sm">
-                {/* The four fields a bill needs come first; Enter walks name → mobile → city → country → amount. */}
+                {/* The fields a bill needs come first (mobile is optional); Enter walks name → mobile → city → country → amount. */}
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <Field label="PAN *">
-                    <input id="kyc-pan" data-next="#kyc-name" maxLength={10} value={customer.panNumber || ''}
+                    <input {...NO_AUTOFILL} id="kyc-pan" data-next="#kyc-name" maxLength={10} value={customer.panNumber || ''}
                       disabled={Boolean(customer._id)}
                       onChange={(e) => { const v = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); setCust({ panNumber: v }); if (PAN_RE.test(v)) checkPanExisting(v); }}
                       className={`${inputCls} font-mono uppercase disabled:bg-slate-50 ${invalid('kyc-pan') || (customer.panNumber?.length === 10 && !PAN_RE.test(customer.panNumber)) ? errCls : ''}`} placeholder="ABCDE1234F" />
                   </Field>
-                  <Field label="Full name *"><input id="kyc-name" data-next="#kyc-mobile" value={customer.fullName || ''} onChange={(e) => setCust({ fullName: e.target.value })} className={`${inputCls} ${invalid('kyc-name') ? errCls : ''}`} /></Field>
-                  <Field label="Mobile *">
-                    <input id="kyc-mobile" data-next="#kyc-city" inputMode="numeric" placeholder="10-digit mobile" value={customer.mobile || ''} onChange={(e) => setCust({ mobile: onlyMobileDigits(e.target.value) })}
+                  <Field label="Full name *"><input {...NO_AUTOFILL} id="kyc-name" data-next="#kyc-mobile" value={customer.fullName || ''} onChange={(e) => setCust({ fullName: e.target.value })} className={`${inputCls} ${invalid('kyc-name') ? errCls : ''}`} /></Field>
+                  <Field label="Mobile (optional)">
+                    <input {...NO_AUTOFILL} id="kyc-mobile" data-next="#kyc-city" inputMode="numeric" placeholder="10-digit mobile" value={customer.mobile || ''} onChange={(e) => setCust({ mobile: onlyMobileDigits(e.target.value) })}
                       className={`${inputCls} ${invalid('kyc-mobile') || (customer.mobile && !MOBILE_RE.test(String(customer.mobile))) ? errCls : ''}`} />
-                    {customer.mobile && !MOBILE_RE.test(String(customer.mobile)) && <p className="mt-1 text-xs text-red-600">Enter a 10-digit mobile number</p>}
+                    {customer.mobile && !MOBILE_RE.test(String(customer.mobile)) && <p className="mt-1 text-xs text-red-600">Enter a 10-digit mobile number, or leave it empty</p>}
                   </Field>
-                  <Field label="City *"><input id="kyc-city" data-next="#bill-country" value={customer.city || ''} onChange={(e) => setCust({ city: e.target.value, residentialAddress: '' })} className={`${inputCls} ${invalid('kyc-city') ? errCls : ''}`} /></Field>
+                  <Field label="City *"><input {...NO_AUTOFILL} id="kyc-city" data-next="#bill-country" value={customer.city || ''} onChange={(e) => setCust({ city: e.target.value, residentialAddress: '' })} className={`${inputCls} ${invalid('kyc-city') ? errCls : ''}`} /></Field>
                 </div>
                 {!customer._id && !kycMore && (
                   <button type="button" onClick={() => setKycMore(true)} className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline" data-testid="kyc-more">
@@ -875,31 +877,32 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
                 {(customer._id || kycMore) && (<>
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                   <Field label="Date of birth"><input type="date" max={todayYmd()} value={dateVal(customer.dateOfBirth)} onChange={(e) => setCust({ dateOfBirth: e.target.value })} className={inputCls} /></Field>
-                  <Field label="Email"><input value={customer.email || ''} onChange={(e) => setCust({ email: e.target.value })} className={inputCls} /></Field>
-                  <Field label="Occupation"><input value={customer.occupation || ''} onChange={(e) => setCust({ occupation: e.target.value })} className={inputCls} /></Field>
-                  <Field label="Nationality"><input value={customer.nationality || ''} onChange={(e) => setCust({ nationality: e.target.value })} className={inputCls} /></Field>
+                  <Field label="Email"><input {...NO_AUTOFILL} value={customer.email || ''} onChange={(e) => setCust({ email: e.target.value })} className={inputCls} /></Field>
+                  <Field label="Occupation"><input {...NO_AUTOFILL} value={customer.occupation || ''} onChange={(e) => setCust({ occupation: e.target.value })} className={inputCls} /></Field>
+                  <Field label="Nationality"><input {...NO_AUTOFILL} value={customer.nationality || ''} onChange={(e) => setCust({ nationality: e.target.value })} className={inputCls} /></Field>
                 </div>
 
                 <div className="text-xs font-medium text-slate-500">Address</div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <Field label="Building / flat"><input value={customer.buildingFlat || ''} onChange={(e) => setCust({ buildingFlat: e.target.value, residentialAddress: '' })} className={inputCls} /></Field>
-                  <Field label="Street"><input value={customer.streetName || ''} onChange={(e) => setCust({ streetName: e.target.value, residentialAddress: '' })} className={inputCls} /></Field>
-                  <Field label="Locality"><input value={customer.location || ''} onChange={(e) => setCust({ location: e.target.value, residentialAddress: '' })} className={inputCls} /></Field>
-                  <Field label="State"><StateSelect data-testid="kyc-state" value={customer.state} foreign={!/^(india)?$/i.test((customer.country || '').trim())} onChange={(p) => setCust({ ...p, residentialAddress: '' })} className={inputCls} /></Field>
-                  <Field label="PIN code"><input id="kyc-pin" inputMode="numeric" maxLength={6} value={customer.pinCode || ''} onChange={(e) => setCust({ pinCode: e.target.value, residentialAddress: '' })} className={`${inputCls} ${customer.pinCode?.length >= 6 && (customer.country || 'India') === 'India' && !PIN_RE.test(customer.pinCode) ? errCls : ''}`} /></Field>
-                  <Field label="Country"><input value={customer.country || ''} onChange={(e) => setCust({ country: e.target.value, residentialAddress: '' })} className={inputCls} /></Field>
-                  <Field label="GST state code"><StateCodeSelect data-testid="kyc-state-code" value={customer.stateCode} foreign={!/^(india)?$/i.test((customer.country || '').trim())} onChange={(p) => setCust('state' in p ? { ...p, residentialAddress: '' } : p)} className={inputCls} /></Field>
-                  <Field label="GSTIN / UIN"><input value={customer.gstinUin || ''} onChange={(e) => setCust({ gstinUin: e.target.value.toUpperCase() })} className={inputCls} /></Field>
+                  <Field label="Building / flat"><input {...NO_AUTOFILL} value={customer.buildingFlat || ''} onChange={(e) => setCust({ buildingFlat: e.target.value, residentialAddress: '' })} className={inputCls} /></Field>
+                  <Field label="Street"><input {...NO_AUTOFILL} value={customer.streetName || ''} onChange={(e) => setCust({ streetName: e.target.value, residentialAddress: '' })} className={inputCls} /></Field>
+                  <Field label="Locality"><input {...NO_AUTOFILL} value={customer.location || ''} onChange={(e) => setCust({ location: e.target.value, residentialAddress: '' })} className={inputCls} /></Field>
+                  {/* The home state and the GST state can differ, so neither one fills in the other. */}
+                  <Field label="State"><StateSelect {...NO_AUTOFILL} data-testid="kyc-state" value={customer.state} foreign={!/^(india)?$/i.test((customer.country || '').trim())} onChange={(p) => setCust({ state: p.state, residentialAddress: '' })} className={inputCls} /></Field>
+                  <Field label="PIN code"><input {...NO_AUTOFILL} id="kyc-pin" inputMode="numeric" maxLength={6} value={customer.pinCode || ''} onChange={(e) => setCust({ pinCode: e.target.value, residentialAddress: '' })} className={`${inputCls} ${customer.pinCode?.length >= 6 && (customer.country || 'India') === 'India' && !PIN_RE.test(customer.pinCode) ? errCls : ''}`} /></Field>
+                  <Field label="Country"><input {...NO_AUTOFILL} value={customer.country || ''} onChange={(e) => setCust({ country: e.target.value, residentialAddress: '' })} className={inputCls} /></Field>
+                  <Field label="GST state code"><StateCodeSelect {...NO_AUTOFILL} data-testid="kyc-state-code" value={customer.stateCode} foreign={!/^(india)?$/i.test((customer.country || '').trim())} onChange={(p) => setCust({ stateCode: p.stateCode })} className={inputCls} /></Field>
+                  <Field label="GSTIN / UIN"><input {...NO_AUTOFILL} value={customer.gstinUin || ''} onChange={(e) => setCust({ gstinUin: e.target.value.toUpperCase() })} className={inputCls} /></Field>
                 </div>
 
                 <div className="text-xs font-medium text-slate-500">Passport and other ID</div>
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                  <Field label="Passport no."><input value={customer.passportNumber || ''} onChange={(e) => setCust({ passportNumber: e.target.value.toUpperCase() })} className={`${inputCls} font-mono`} /></Field>
-                  <Field label="Issued at"><input value={customer.passportPlaceOfIssue || ''} onChange={(e) => setCust({ passportPlaceOfIssue: e.target.value })} className={inputCls} /></Field>
+                  <Field label="Passport no."><input {...NO_AUTOFILL} value={customer.passportNumber || ''} onChange={(e) => setCust({ passportNumber: e.target.value.toUpperCase() })} className={`${inputCls} font-mono`} /></Field>
+                  <Field label="Issued at"><input {...NO_AUTOFILL} value={customer.passportPlaceOfIssue || ''} onChange={(e) => setCust({ passportPlaceOfIssue: e.target.value })} className={inputCls} /></Field>
                   <Field label="Issue date"><input type="date" max={todayYmd()} value={dateVal(customer.passportIssueDate)} onChange={(e) => setCust({ passportIssueDate: e.target.value })} className={inputCls} /></Field>
                   <Field label="Expiry date"><input id="kyc-passport-expiry" data-testid="kyc-passport-expiry" type="date" min={billYmd()} value={dateVal(customer.passportExpiryDate)} onChange={(e) => pickExpiry('passportExpiryDate', e.target.value, 'Passport')} className={`${inputCls} ${invalid('kyc-passport-expiry') ? errCls : ''}`} /></Field>
                   <Field label="Other ID type">{sel(customer.otherIdType || '', (v) => setCust({ otherIdType: v }), ID_TYPES)}</Field>
-                  <Field label="ID no."><input value={customer.otherIdNumber || ''} onChange={(e) => setCust({ otherIdNumber: e.target.value.toUpperCase() })} className={inputCls} /></Field>
+                  <Field label="ID no."><input {...NO_AUTOFILL} value={customer.otherIdNumber || ''} onChange={(e) => setCust({ otherIdNumber: e.target.value.toUpperCase() })} className={inputCls} /></Field>
                   <Field label="Valid till"><input id="kyc-other-id-expiry" data-testid="kyc-other-id-expiry" type="date" min={billYmd()} value={dateVal(customer.otherIdValidTill)} onChange={(e) => pickExpiry('otherIdValidTill', e.target.value, customer.otherIdType || 'ID')} className={`${inputCls} ${invalid('kyc-other-id-expiry') ? errCls : ''}`} /></Field>
                   <Field label="Aadhaar–PAN seeding">
                     {sel(customer.aadhaarSeedingStatus || 'unknown', (v) => setCust({ aadhaarSeedingStatus: v }), [
@@ -912,9 +915,9 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
 
                 <div className="text-xs font-medium text-slate-500">Payer, risk and TCS</div>
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                  <Field label="Payer name (if not self)"><input value={customer.payerName || ''} onChange={(e) => setCust({ payerName: e.target.value })} className={inputCls} /></Field>
+                  <Field label="Payer name (if not self)"><input {...NO_AUTOFILL} value={customer.payerName || ''} onChange={(e) => setCust({ payerName: e.target.value })} className={inputCls} /></Field>
                   <Field label="Payer PAN (optional)">
-                    <input
+                    <input {...NO_AUTOFILL}
                       id="payer-pan"
                       maxLength={10}
                       placeholder="ABCDE1234F"
@@ -926,7 +929,7 @@ function CreateBillForm({ lastIssued, onNext, backdated = false }) {
                       <p className="mt-0.5 text-[11px] text-red-600">Use the format ABCDE1234F, or leave it empty if the pax pays.</p>
                     )}
                   </Field>
-                  <Field label="Relation to pax"><input value={customer.payerRelation || ''} onChange={(e) => setCust({ payerRelation: e.target.value })} className={inputCls} /></Field>
+                  <Field label="Relation to pax"><input {...NO_AUTOFILL} value={customer.payerRelation || ''} onChange={(e) => setCust({ payerRelation: e.target.value })} className={inputCls} /></Field>
                   <Field label="Risk category">{sel(customer.riskCategory || 'LOW', (v) => setCust({ riskCategory: v }), ['LOW', 'MEDIUM', 'HIGH'])}</Field>
                   <label className="flex items-center gap-2 text-xs text-slate-700 sm:col-span-1">
                     <input type="checkbox" checked={Boolean(customer.tcsExempt)} onChange={(e) => setCust({ tcsExempt: e.target.checked })} />

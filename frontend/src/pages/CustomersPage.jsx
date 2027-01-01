@@ -6,7 +6,7 @@ import Pagination, { usePaging } from '../components/Pagination';
 import api from '../api/client';
 import { useExpiredIdDialog } from '../components/ExpiredIdDialog';
 import { todayYmd, pastExpiryMessage } from '../utils/idExpiry';
-import { MOBILE_INPUT_PROPS, onlyMobileDigits } from '../utils/billSpeed';
+import { MOBILE_INPUT_PROPS, NO_AUTOFILL, onlyMobileDigits } from '../utils/billSpeed';
 
 const emptyCustomer = {
   fullName: '',
@@ -155,7 +155,7 @@ export default function CustomersPage() {
                     <td className="py-3 font-medium text-slate-900">{c.fullName}</td>
                     <td className="py-3 font-mono text-xs text-slate-700">{c.panNumber}</td>
                     <td className="py-3 font-mono text-xs text-slate-600">{c.passportNumber || '—'}</td>
-                    <td className="py-3 text-slate-600">{c.mobile}</td>
+                    <td className="py-3 text-slate-600">{c.mobile || '—'}</td>
                     <td className="py-3">
                       <span
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${
@@ -203,7 +203,7 @@ export default function CustomersPage() {
                 <label className="block text-xs font-medium text-slate-700 mb-1">Full Name *</label>
                 <input
                   required
-                  value={form.fullName}
+                  {...NO_AUTOFILL} value={form.fullName}
                   onChange={(e) => setForm({ ...form, fullName: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg"
                 />
@@ -220,11 +220,10 @@ export default function CustomersPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Mobile *</label>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Mobile (optional)</label>
                 <input
-                  required
                   {...MOBILE_INPUT_PROPS}
-                  value={form.mobile}
+                  {...NO_AUTOFILL} value={form.mobile}
                   onChange={(e) => setForm({ ...form, mobile: onlyMobileDigits(e.target.value) })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg"
                 />
@@ -233,7 +232,7 @@ export default function CustomersPage() {
                 <label className="block text-xs font-medium text-slate-700 mb-1">Email</label>
                 <input
                   type="email"
-                  value={form.email}
+                  {...NO_AUTOFILL} value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg"
                 />
@@ -242,7 +241,7 @@ export default function CustomersPage() {
                 <label className="block text-xs font-medium text-slate-700 mb-1">Residential Address *</label>
                 <input
                   required
-                  value={form.residentialAddress}
+                  {...NO_AUTOFILL} value={form.residentialAddress}
                   onChange={(e) => setForm({ ...form, residentialAddress: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg"
                 />

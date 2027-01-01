@@ -97,3 +97,12 @@ test('the blank margin around a logo does not leave a gap in the header', async 
     assert.ok(Math.abs((name.y + contact.y) / 2 - (r.logo.y + r.logo.height / 2)) < 5, 'logo is level with the text');
   }
 });
+
+test('the bill prints its date without the time', async () => {
+  for (const kind of ['page1', 'bos']) {
+    const { texts } = await draw(kind, {}, invoice({ issuedAt: new Date('2026-12-01T15:44:00Z') }));
+    const all = texts.map((x) => x.str);
+    assert.ok(all.includes('DATE') && all.some((s) => s.includes('01/12/2026')), kind);
+    assert.ok(!all.some((s) => /DATE & TIME|\d{1,2}:\d{2}/.test(s)), kind);
+  }
+});

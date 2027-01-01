@@ -14,7 +14,8 @@ const kycProblem = (c, changed = ['passportExpiryDate', 'otherIdValidTill']) => 
   if (c.panNumber !== undefined && !isValidPan(c.panNumber)) return 'Please enter a valid PAN (e.g. ABCDE1234F)';
   if (typeof c.payerPan === 'string') c.payerPan = c.payerPan.replace(/\s+/g, '').toUpperCase();
   if (c.payerPan && !isValidPan(c.payerPan)) return "Payer PAN must look like ABCDE1234F. Leave it empty if the pax pays.";
-  if (c.mobile !== undefined && !/^[0-9]{10}$/.test(String(c.mobile).replace(/[\s-]/g, ''))) {
+  // The mobile number is optional; one that is given must be complete.
+  if (c.mobile && !/^[0-9]{10}$/.test(String(c.mobile).replace(/[\s-]/g, ''))) {
     return 'Mobile number must be exactly 10 digits';
   }
   if (c.dateOfBirth) {

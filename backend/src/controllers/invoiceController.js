@@ -58,6 +58,7 @@ const buildCustomerSnapshot = (customer) => ({
   passportExpiryDate: customer.passportExpiryDate,
   passportPlaceOfIssue: customer.passportPlaceOfIssue,
   stateCode: customer.stateCode,
+  state: customer.state,
   gstinUin: customer.gstinUin
 });
 

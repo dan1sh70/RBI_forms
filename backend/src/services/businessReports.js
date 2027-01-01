@@ -77,7 +77,7 @@ export const settlementOf = (inv) => {
 
 const placeOfSupply = (inv, ownState) =>
   inv.placeOfSupply ||
-  stateLabel(toStateCode(inv.customerSnapshot?.stateCode || inv.partySnapshot?.stateCode) || stateOfGstin(gstinOf(inv))) ||
+  stateLabel(toStateCode(inv.customerSnapshot?.stateCode || inv.partySnapshot?.stateCode) || stateOfGstin(gstinOf(inv)) || toStateCode(inv.customerSnapshot?.state)) ||
   ownState;
 
 const isResident = (inv) => {

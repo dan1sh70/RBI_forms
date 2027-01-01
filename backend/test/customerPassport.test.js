@@ -31,3 +31,10 @@ test('registration still refuses an expired passport and a bad PAN', async (t) =
   assert.match(await register(t, { passportNumber: 'Z1234567', passportExpiryDate: '2020-01-01' }), /expired/);
   assert.match(await register(t, { panNumber: 'ABCDE1234F' }), /PAN/);
 });
+
+test('the mobile number is optional, but one that is given must be 10 digits', async (t) => {
+  for (const mobile of ['', undefined, null, '9876543210']) assert.equal(await register(t, { mobile }), null, String(mobile));
+  for (const mobile of ['98765', '98765432101', 'abcdefghij']) assert.match(await register(t, { mobile }), /10 digits/, mobile);
+  const record = { fullName: 'Asha Patel', panNumber: 'ABCPP1234F', residentialAddress: 'Lucknow' };
+  assert.equal(new Customer(record).validateSync(), undefined);
+});

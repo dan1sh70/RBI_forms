@@ -49,6 +49,9 @@ test('the printed place of supply agrees with the tax', () => {
   const company = { defaultPlaceOfSupply: 'Maharashtra (27)' };
   assert.equal(placeOfSupplyText({ customerSnapshot: { stateCode: '19' } }, company), 'West Bengal (19)');
   assert.equal(placeOfSupplyText({ placeOfSupply: 'GOA (30)', customerSnapshot: { stateCode: '19' } }, company), 'GOA (30)');
+  // The GST state code decides; the home state counts only when no code is chosen, as it does for the tax.
+  assert.equal(placeOfSupplyText({ customerSnapshot: { stateCode: '19', state: 'Uttar Pradesh' } }, company), 'West Bengal (19)');
+  assert.equal(placeOfSupplyText({ customerSnapshot: { stateCode: '', state: 'Uttar Pradesh' } }, company), 'Uttar Pradesh (09)');
   assert.equal(placeOfSupplyText({}, company), 'Maharashtra (27)');
 });
 

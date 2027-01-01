@@ -5,7 +5,7 @@ import { ArrowLeft, Save } from 'lucide-react';
 import api from '../api/client';
 import { useExpiredIdDialog } from '../components/ExpiredIdDialog';
 import { todayYmd, pastExpiryMessage } from '../utils/idExpiry';
-import { MOBILE_INPUT_PROPS, onlyMobileDigits } from '../utils/billSpeed';
+import { MOBILE_INPUT_PROPS, NO_AUTOFILL, onlyMobileDigits } from '../utils/billSpeed';
 
 const emptyCustomer = {
   fullName: '',
@@ -89,23 +89,23 @@ export default function CustomerFormPage() {
       <form onSubmit={handleSave} className="bg-white rounded-xl border border-slate-200 p-6 grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
         <div>
           <label className="block text-xs font-medium text-slate-700 mb-1">Full Name *</label>
-          <input required value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+          <input required {...NO_AUTOFILL} value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
         </div>
         <div>
           <label className="block text-xs font-medium text-slate-700 mb-1">PAN Number *</label>
           <input required maxLength={10} value={form.panNumber} onChange={(e) => setForm({ ...form, panNumber: e.target.value.toUpperCase() })} placeholder="ABCDE1234F" className="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono uppercase" />
         </div>
         <div>
-          <label className="block text-xs font-medium text-slate-700 mb-1">Mobile *</label>
-          <input required {...MOBILE_INPUT_PROPS} value={form.mobile} onChange={(e) => setForm({ ...form, mobile: onlyMobileDigits(e.target.value) })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+          <label className="block text-xs font-medium text-slate-700 mb-1">Mobile (optional)</label>
+          <input {...MOBILE_INPUT_PROPS} {...NO_AUTOFILL} value={form.mobile} onChange={(e) => setForm({ ...form, mobile: onlyMobileDigits(e.target.value) })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
         </div>
         <div>
           <label className="block text-xs font-medium text-slate-700 mb-1">Email</label>
-          <input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+          <input type="email" {...NO_AUTOFILL} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
         </div>
         <div className="sm:col-span-2">
           <label className="block text-xs font-medium text-slate-700 mb-1">Residential Address *</label>
-          <input required value={form.residentialAddress} onChange={(e) => setForm({ ...form, residentialAddress: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+          <input required {...NO_AUTOFILL} value={form.residentialAddress} onChange={(e) => setForm({ ...form, residentialAddress: e.target.value })} className="w-full px-3 py-2 border border-slate-200 rounded-lg" />
         </div>
         <div>
           <label className="block text-xs font-medium text-slate-700 mb-1">Nationality</label>

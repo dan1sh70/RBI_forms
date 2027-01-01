@@ -13,7 +13,7 @@ import QRCode from 'qrcode';
 // What was chosen on the bill, else the customer's own state, else ours: the same order the tax is worked out in.
 export const placeOfSupplyText = (invoice, company) =>
   invoice.placeOfSupply ||
-  stateLabel(toStateCode(invoice.customerSnapshot?.stateCode) || stateOfGstin(invoice.customerSnapshot?.gstinUin)) ||
+  stateLabel(toStateCode(invoice.customerSnapshot?.stateCode) || stateOfGstin(invoice.customerSnapshot?.gstinUin) || toStateCode(invoice.customerSnapshot?.state)) ||
   company.defaultPlaceOfSupply;
 
 export const PAGE_W = 595.28;
@@ -721,13 +721,11 @@ const drawCashMemo = (kind) => async (pdfDoc, page, fonts, { invoice, company, w
   // Strip: the four things people look for first
   const sTop = headEnd + 34;
   const sc = [X0, 161, 298, 435, X1];
-  const when = invoice.issuedAt || invoice.invoiceDate;
-  const time = when ? new Date(when).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }) : '';
   shade(X0, sTop, X1, sTop + 12);
   p.grid(sc, [sTop, sTop + 12, sTop + 27], 0.6);
   [
     ['INVOICE NO.', invoice.invoiceNumber || 'DRAFT'],
-    ['DATE & TIME', `${fmtDate(invoice.invoiceDate)} ${time}`.trim()],
+    ['DATE', fmtDate(invoice.invoiceDate)],
     ['PLACE OF SUPPLY', invoice.placeOfSupply || [party.stateCode, party.state].filter(Boolean).join(' ') || placeOfSupplyText(invoice, company)],
     ['MANUAL BILL REF', invoice.manualBillRef]
   ].forEach(([h, v], i) => {

@@ -95,6 +95,9 @@ export const onlyMobileDigits = (v) => {
   else if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
   return d.slice(0, 10);
 };
+// For customer fields: stops the browser from filling in a saved name, phone and city (often the staff
+// member's own). Chrome ignores "off" on address fields, but offers no saved address for a value it doesn't know.
+export const NO_AUTOFILL = { autoComplete: 'kyc-no-autofill' };
 // Props for every mobile input: numeric keypad, 10 digits max, and the browser's
 // own error message when fewer than 10 are entered.
 export const MOBILE_INPUT_PROPS = {
